@@ -5,26 +5,38 @@ Comprehensive B2B e-procurement platform similar to SAP Ariba/Coupa, featuring m
 
 ## Recent Changes (2026-01-18)
 
+### Authentication System ✅ (NEW)
+- **Replit Auth Integration**: OIDC-based authentication with Google, GitHub, Apple, email
+- **Session Management**: PostgreSQL-backed sessions with secure cookies
+- **Multi-tenant Security**: organizationId derived from authenticated user, not client input
+- **Role-based Access**: Admin-only routes for organization management
+- **Landing Page**: Professional landing page for unauthenticated users
+- **Protected API Routes**: All tenant resources require authentication
+
 ### Backend Implementation ✅
-- **Database Schema**: Full PostgreSQL schema with 9 tables (organizations, users, companies, requests, request_items, proposals, proposal_items, cost_centers)
+- **Database Schema**: Full PostgreSQL schema with 11 tables (organizations, users, companies, requests, request_items, proposals, proposal_items, cost_centers, auth_users, sessions)
 - **Storage Layer**: Complete DatabaseStorage implementation with Drizzle ORM
-- **REST API**: Full CRUD endpoints for all resources
+- **REST API**: Full CRUD endpoints for all resources with Zod validation
 - **Database Seeding**: Demo data populated with 1 organization, 3 users, 5 suppliers, 3 requests, 3 cost centers
 
 ### API Endpoints Available
-- `/api/organizations` - Organization management
-- `/api/users` - User management with RBAC
-- `/api/companies` - Supplier/buyer directory
-- `/api/cost-centers` - Budget and cost tracking
-- `/api/requests` - RFP/RFQ management
-- `/api/request-items` - Line items for requests
-- `/api/proposals` - Supplier proposals
-- `/api/proposal-items` - Line items for proposals
+- `/api/login` - Initiate OIDC login flow
+- `/api/logout` - End session and logout
+- `/api/me` - Get current user profile with organization
+- `/api/organizations` - Organization management (admin only for create/update)
+- `/api/users` - User management with RBAC (protected)
+- `/api/companies` - Supplier/buyer directory (protected)
+- `/api/cost-centers` - Budget and cost tracking (protected)
+- `/api/requests` - RFP/RFQ management (protected)
+- `/api/request-items` - Line items for requests (protected)
+- `/api/proposals` - Supplier proposals (protected)
+- `/api/proposal-items` - Line items for proposals (protected)
 
-### Frontend Integration Started
+### Frontend Integration ✅
 - API client library created (`client/src/lib/api.ts`)
-- RequestsPage updated to fetch real data from database
-- Ready for full frontend-backend integration
+- All pages fetch real data from database
+- useAuth hook for authentication state
+- Conditional routing: Landing page vs Dashboard based on auth
 
 ## Project Architecture
 
@@ -71,18 +83,17 @@ Users:
 - **Build**: Vite, TypeScript
 
 ## Next Steps
-1. **Implement Authentication** - Add user login/logout with session management and tenant isolation
-2. **Multi-tenant Security** - Derive organizationId from auth context instead of client input
-3. Add proposal evaluation workflow with scoring system
-4. Implement Brazilian fiscal compliance (ICMS, CFOP, NCM)
-5. Build AI-assisted RFP creation with LLM integration
-6. Add real-time notifications with WebSocket
-7. Implement file upload for documents
+1. Add proposal evaluation workflow with scoring system
+2. Implement Brazilian fiscal compliance (ICMS, CFOP, NCM)
+3. Build AI-assisted RFP creation with LLM integration
+4. Add real-time notifications with WebSocket
+5. Implement file upload for documents
+6. Add supplier portal for external suppliers to submit proposals
 
 ## Known Limitations (Current Demo)
-- Using hardcoded demo organization/user IDs for testing
-- No authentication system yet - API endpoints accept organizationId from client
-- Passwords stored in plain text in seed data (demo only)
+- Demo users linked by email (admin@acme.com.br, maria.santos@acme.com.br, joao.oliveira@acme.com.br)
+- New users must be added to the users table to access a tenant
+- No user registration flow yet - admin must add users manually
 
 ## Important Files
 - `shared/schema.ts` - Database schema definitions
