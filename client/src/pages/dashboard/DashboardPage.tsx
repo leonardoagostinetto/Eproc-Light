@@ -44,6 +44,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Link } from "wouter";
 
 const chartData = [
   { month: "Jan", requests: 120, savings: 45000 },
@@ -79,7 +80,9 @@ export default function DashboardPage() {
         </div>
         <div className="flex items-center gap-2">
            <Button variant="outline">Export Report</Button>
-           <Button>New Request</Button>
+           <Link href="/requests/new">
+             <Button className="bg-[#003467] text-white hover:bg-[#002850]">New Request</Button>
+           </Link>
         </div>
       </div>
 

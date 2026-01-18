@@ -39,6 +39,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Link } from "wouter";
 
 const requestsData = [
   { id: "RFQ-2026-001", title: "Enterprise Cloud Migration", type: "RFQ", supplier: "TechCorp Inc.", status: "Negotiation", amount: "$120,000", created: "2026-01-15", owner: "Sarah Connor" },
@@ -62,9 +63,11 @@ export default function RequestsPage() {
            <Button variant="outline" className="gap-2">
              <Download className="h-4 w-4" /> Export
            </Button>
-           <Button className="gap-2 shadow-md">
-             <Plus className="h-4 w-4" /> New Request
-           </Button>
+           <Link href="/requests/new">
+             <Button className="gap-2 shadow-md bg-[#003467] text-white hover:bg-[#002850]">
+               <Plus className="h-4 w-4" /> New Request
+             </Button>
+           </Link>
         </div>
       </div>
 
