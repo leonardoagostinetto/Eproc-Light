@@ -8,6 +8,7 @@ import {
   proposals,
   proposalItems,
   costCenters,
+  proposalEvaluations,
   type User, 
   type InsertUser,
   type Organization,
@@ -24,6 +25,8 @@ import {
   type InsertProposalItem,
   type CostCenter,
   type InsertCostCenter,
+  type ProposalEvaluation,
+  type InsertProposalEvaluation,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql, asc } from "drizzle-orm";
@@ -83,6 +86,13 @@ export interface IStorage {
   listProposalItems(proposalId: string): Promise<ProposalItem[]>;
   updateProposalItem(id: number, updates: Partial<InsertProposalItem>): Promise<ProposalItem | undefined>;
   deleteProposalItem(id: number): Promise<boolean>;
+  
+  // ============ PROPOSAL EVALUATIONS ============
+  getProposalEvaluation(id: string): Promise<ProposalEvaluation | undefined>;
+  getEvaluationByProposal(proposalId: string): Promise<ProposalEvaluation | undefined>;
+  createProposalEvaluation(evaluation: InsertProposalEvaluation): Promise<ProposalEvaluation>;
+  updateProposalEvaluation(id: string, updates: Partial<InsertProposalEvaluation>): Promise<ProposalEvaluation | undefined>;
+  listEvaluationsByRequest(requestId: string): Promise<ProposalEvaluation[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -300,6 +310,40 @@ export class DatabaseStorage implements IStorage {
   async deleteProposalItem(id: number): Promise<boolean> {
     const result = await db.delete(proposalItems).where(eq(proposalItems.id, id));
     return result.rowCount ? result.rowCount > 0 : false;
+  }
+
+  // ============ PROPOSAL EVALUATIONS ============
+  async getProposalEvaluation(id: string): Promise<ProposalEvaluation | undefined> {
+    const [evaluation] = await db.select().from(proposalEvaluations).where(eq(proposalEvaluations.id, id));
+    return evaluation || undefined;
+  }
+
+  async getEvaluationByProposal(proposalId: string): Promise<ProposalEvaluation | undefined> {
+    const [evaluation] = await db.select().from(proposalEvaluations).where(eq(proposalEvaluations.proposalId, proposalId));
+    return evaluation || undefined;
+  }
+
+  async createProposalEvaluation(evaluation: InsertProposalEvaluation): Promise<ProposalEvaluation> {
+    const [newEvaluation] = await db.insert(proposalEvaluations).values(evaluation).returning();
+    return newEvaluation;
+  }
+
+  async updateProposalEvaluation(id: string, updates: Partial<InsertProposalEvaluation>): Promise<ProposalEvaluation | undefined> {
+    const [evaluation] = await db.update(proposalEvaluations).set(updates).where(eq(proposalEvaluations.id, id)).returning();
+    return evaluation || undefined;
+  }
+
+  async listEvaluationsByRequest(requestId: string): Promise<ProposalEvaluation[]> {
+    const proposalsList = await db.select({ id: proposals.id }).from(proposals).where(eq(proposals.requestId, requestId));
+    const proposalIds = proposalsList.map(p => p.id);
+    if (proposalIds.length === 0) return [];
+    
+    const results: ProposalEvaluation[] = [];
+    for (const proposalId of proposalIds) {
+      const [evaluation] = await db.select().from(proposalEvaluations).where(eq(proposalEvaluations.proposalId, proposalId));
+      if (evaluation) results.push(evaluation);
+    }
+    return results;
   }
 }
 

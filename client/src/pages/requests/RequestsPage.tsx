@@ -30,7 +30,8 @@ import {
   Filter, 
   Download, 
   Search,
-  ArrowUpDown
+  ArrowUpDown,
+  GitCompare
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -207,6 +208,12 @@ export default function RequestsPage() {
                           <DropdownMenuContent align="end">
                             <DropdownMenuItem>Ver Detalhes</DropdownMenuItem>
                             <DropdownMenuItem>Ver Propostas</DropdownMenuItem>
+                            <Link href={`/requests/${req.id}/compare`}>
+                              <DropdownMenuItem data-testid={`button-compare-${req.id}`}>
+                                <GitCompare className="h-4 w-4 mr-2" />
+                                Comparar Propostas
+                              </DropdownMenuItem>
+                            </Link>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem>Editar Requisição</DropdownMenuItem>
                             {req.status === "draft" && (

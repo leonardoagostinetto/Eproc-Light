@@ -11,6 +11,7 @@ import {
   insertProposalSchema,
   insertProposalItemSchema,
   insertCostCenterSchema,
+  insertProposalEvaluationSchema,
 } from "@shared/schema";
 
 declare global {
@@ -694,6 +695,151 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error deleting proposal item:", error);
       res.status(500).json({ error: "Failed to delete proposal item" });
+    }
+  });
+
+  // ============ PROPOSAL EVALUATIONS ============
+  app.get("/api/evaluations", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { requestId } = req.query;
+      if (!requestId) {
+        return res.status(400).json({ error: "requestId query parameter required" });
+      }
+      const request = await storage.getRequest(requestId as string);
+      if (!request || request.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      const evaluations = await storage.listEvaluationsByRequest(requestId as string);
+      res.json(evaluations);
+    } catch (error) {
+      console.error("Error fetching evaluations:", error);
+      res.status(500).json({ error: "Failed to fetch evaluations" });
+    }
+  });
+
+  app.get("/api/evaluations/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const evaluation = await storage.getProposalEvaluation(req.params.id as string);
+      if (!evaluation) {
+        return res.status(404).json({ error: "Evaluation not found" });
+      }
+      const proposal = await storage.getProposal(evaluation.proposalId);
+      if (!proposal) {
+        return res.status(404).json({ error: "Proposal not found" });
+      }
+      const request = await storage.getRequest(proposal.requestId);
+      if (!request || request.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      res.json(evaluation);
+    } catch (error) {
+      console.error("Error fetching evaluation:", error);
+      res.status(500).json({ error: "Failed to fetch evaluation" });
+    }
+  });
+
+  app.get("/api/proposals/:proposalId/evaluation", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const proposal = await storage.getProposal(req.params.proposalId as string);
+      if (!proposal) {
+        return res.status(404).json({ error: "Proposal not found" });
+      }
+      const request = await storage.getRequest(proposal.requestId);
+      if (!request || request.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      const evaluation = await storage.getEvaluationByProposal(req.params.proposalId as string);
+      res.json(evaluation || null);
+    } catch (error) {
+      console.error("Error fetching proposal evaluation:", error);
+      res.status(500).json({ error: "Failed to fetch evaluation" });
+    }
+  });
+
+  app.post("/api/evaluations", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const proposal = await storage.getProposal(req.body.proposalId);
+      if (!proposal) {
+        return res.status(404).json({ error: "Proposal not found" });
+      }
+      const request = await storage.getRequest(proposal.requestId);
+      if (!request || request.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      // Calculate overall score from weighted criteria
+      const { priceScore, qualityScore, deliveryScore, technicalScore, 
+              priceWeight = 40, qualityWeight = 30, deliveryWeight = 15, technicalWeight = 15 } = req.body;
+      const overallScore = (
+        (priceScore * priceWeight) + 
+        (qualityScore * qualityWeight) + 
+        (deliveryScore * deliveryWeight) + 
+        (technicalScore * technicalWeight)
+      ) / 100;
+
+      const validated = insertProposalEvaluationSchema.parse({
+        ...req.body,
+        evaluatedById: req.appUser!.id,
+        overallScore: overallScore.toFixed(2),
+      });
+      
+      const evaluation = await storage.createProposalEvaluation(validated);
+      
+      // Update proposal status to under_review if it was submitted
+      if (proposal.status === "submitted") {
+        await storage.updateProposal(proposal.id, { status: "under_review" });
+      }
+      
+      res.status(201).json(evaluation);
+    } catch (error) {
+      console.error("Error creating evaluation:", error);
+      res.status(400).json({ error: "Invalid evaluation data" });
+    }
+  });
+
+  app.patch("/api/evaluations/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const existingEval = await storage.getProposalEvaluation(req.params.id as string);
+      if (!existingEval) {
+        return res.status(404).json({ error: "Evaluation not found" });
+      }
+      const proposal = await storage.getProposal(existingEval.proposalId);
+      if (!proposal) {
+        return res.status(404).json({ error: "Proposal not found" });
+      }
+      const request = await storage.getRequest(proposal.requestId);
+      if (!request || request.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      // Recalculate overall score if scores changed
+      const priceScore = req.body.priceScore ?? existingEval.priceScore;
+      const qualityScore = req.body.qualityScore ?? existingEval.qualityScore;
+      const deliveryScore = req.body.deliveryScore ?? existingEval.deliveryScore;
+      const technicalScore = req.body.technicalScore ?? existingEval.technicalScore;
+      const priceWeight = req.body.priceWeight ?? existingEval.priceWeight;
+      const qualityWeight = req.body.qualityWeight ?? existingEval.qualityWeight;
+      const deliveryWeight = req.body.deliveryWeight ?? existingEval.deliveryWeight;
+      const technicalWeight = req.body.technicalWeight ?? existingEval.technicalWeight;
+      
+      const overallScore = (
+        (priceScore * priceWeight) + 
+        (qualityScore * qualityWeight) + 
+        (deliveryScore * deliveryWeight) + 
+        (technicalScore * technicalWeight)
+      ) / 100;
+
+      const partialSchema = insertProposalEvaluationSchema.partial();
+      const validated = partialSchema.parse({
+        ...req.body,
+        overallScore: overallScore.toFixed(2),
+      });
+      
+      const evaluation = await storage.updateProposalEvaluation(req.params.id as string, validated);
+      res.json(evaluation);
+    } catch (error) {
+      console.error("Error updating evaluation:", error);
+      res.status(400).json({ error: "Invalid evaluation data" });
     }
   });
 

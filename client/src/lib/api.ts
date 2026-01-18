@@ -187,3 +187,18 @@ export const proposalItemsApi = {
       method: "DELETE",
     }).then(handleResponse),
 };
+
+// ============ EVALUATIONS ============
+export const evaluationsApi = {
+  list: (requestId: string) =>
+    fetch(`${API_BASE}/evaluations?requestId=${requestId}`).then(handleResponse),
+  get: (id: string) => fetch(`${API_BASE}/evaluations/${id}`).then(handleResponse),
+  getByProposal: (proposalId: string) =>
+    fetch(`${API_BASE}/proposals/${proposalId}/evaluation`).then(handleResponse),
+  create: (data: any) =>
+    fetch(`${API_BASE}/evaluations`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    }).then(handleResponse),
+};

@@ -243,3 +243,37 @@ export const proposalItemsRelations = relations(proposalItems, ({ one }) => ({
 export const insertProposalItemSchema = createInsertSchema(proposalItems).omit({ id: true, createdAt: true });
 export type InsertProposalItem = z.infer<typeof insertProposalItemSchema>;
 export type ProposalItem = typeof proposalItems.$inferSelect;
+
+// ============ PROPOSAL EVALUATIONS ============
+export const proposalEvaluations = pgTable("proposal_evaluations", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  proposalId: varchar("proposal_id", { length: 36 }).notNull(),
+  evaluatedById: varchar("evaluated_by_id", { length: 36 }).notNull(),
+  priceScore: integer("price_score").notNull().default(0), // 1-10
+  qualityScore: integer("quality_score").notNull().default(0), // 1-10
+  deliveryScore: integer("delivery_score").notNull().default(0), // 1-10
+  technicalScore: integer("technical_score").notNull().default(0), // 1-10
+  overallScore: decimal("overall_score", { precision: 5, scale: 2 }).notNull().default("0"),
+  priceWeight: integer("price_weight").notNull().default(40), // percentage weight
+  qualityWeight: integer("quality_weight").notNull().default(30),
+  deliveryWeight: integer("delivery_weight").notNull().default(15),
+  technicalWeight: integer("technical_weight").notNull().default(15),
+  notes: text("notes"),
+  recommendation: varchar("recommendation", { length: 20 }), // recommend, not_recommend, neutral
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const proposalEvaluationsRelations = relations(proposalEvaluations, ({ one }) => ({
+  proposal: one(proposals, {
+    fields: [proposalEvaluations.proposalId],
+    references: [proposals.id],
+  }),
+  evaluator: one(users, {
+    fields: [proposalEvaluations.evaluatedById],
+    references: [users.id],
+  }),
+}));
+
+export const insertProposalEvaluationSchema = createInsertSchema(proposalEvaluations).omit({ id: true, createdAt: true });
+export type InsertProposalEvaluation = z.infer<typeof insertProposalEvaluationSchema>;
+export type ProposalEvaluation = typeof proposalEvaluations.$inferSelect;

@@ -1,23 +1,22 @@
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { 
   ArrowLeft, 
-  Download, 
-  MessageSquare, 
   CheckCircle, 
   XCircle, 
-  FileText,
   Clock,
   DollarSign,
   Truck,
   Calendar,
   AlertCircle,
-  Package
+  Package,
+  FileText,
+  Building2
 } from "lucide-react";
-import { Link, useRoute } from "wouter";
+import { Link, useRoute, useLocation } from "wouter";
 import { 
   Table, 
   TableBody, 
@@ -26,300 +25,508 @@ import {
   TableHeader, 
   TableRow 
 } from "@/components/ui/table";
+import { proposalsApi, requestsApi, companiesApi, requestItemsApi } from "@/lib/api";
+import { format } from "date-fns";
+import { useToast } from "@/hooks/use-toast";
+
+type ProposalStatus = "submitted" | "under_review" | "accepted" | "rejected";
+
+interface Proposal {
+  id: string;
+  code: string;
+  requestId: string;
+  companyId: string;
+  currency: string;
+  paymentTerms: string | null;
+  validUntil: string | null;
+  freightType: string | null;
+  freightCost: string | null;
+  remarks: string | null;
+  totalAmount: string;
+  status: ProposalStatus;
+  createdAt: string;
+  submittedAt: string | null;
+}
+
+interface Request {
+  id: string;
+  code: string;
+  title: string;
+}
+
+interface Company {
+  id: string;
+  name: string;
+  location: string | null;
+  rating: string | null;
+  verified: boolean;
+}
+
+interface ProposalItem {
+  id: number;
+  proposalId: string;
+  requestItemId: number;
+  unitPrice: string;
+  quantity: number;
+  brandModel: string | null;
+  leadTime: string | null;
+  notes: string | null;
+  totalPrice: string;
+}
+
+interface RequestItem {
+  id: number;
+  name: string;
+  description: string | null;
+  unit: string;
+}
+
+const statusConfig: Record<ProposalStatus, { label: string; className: string }> = {
+  submitted: { label: "Enviada", className: "bg-blue-100 text-blue-700 border-blue-200" },
+  under_review: { label: "Em Análise", className: "bg-amber-100 text-amber-700 border-amber-200" },
+  accepted: { label: "Aceita", className: "bg-emerald-100 text-emerald-700 border-emerald-200" },
+  rejected: { label: "Rejeitada", className: "bg-red-100 text-red-700 border-red-200" },
+};
 
 export default function ProposalDetailPage() {
   const [, params] = useRoute("/proposals/:id");
-  const id = params?.id || "PROP-001";
+  const [, navigate] = useLocation();
+  const { toast } = useToast();
+  const proposalId = params?.id || "";
 
-  // Mock data reflecting the sophisticated fields from SupplierProposalPage
-  const proposalData = {
-    supplier: "TechCorp Inc.",
-    reference: "RFP-2026-002",
-    title: "Migração Nuvem Corporativa",
-    status: "Recebida",
-    currency: "BRL",
-    validity: "2026-02-15",
-    paymentTerms: "30/60 Dias",
-    freightType: "CIF (Incluso)",
-    freightCost: 0,
-    remarks: "Valores já incluem impostos (ICMS 18%). Instalação remota inclusa.",
-    items: [
-      { 
-        name: "Instâncias Cloud (c5.xlarge)", 
-        desc: "Instâncias reservadas 3 anos, região US-East", 
-        qty: 50, 
-        unit: "Unidade",
-        price: 1200.00,
-        brandModel: "AWS EC2 Reserved",
-        leadTime: "Imediato",
-        total: 60000.00 
-      },
-      { 
-        name: "Serviços de Migração", 
-        desc: "Serviços profissionais, 400 horas", 
-        qty: 1, 
-        unit: "Serviço",
-        price: 45000.00,
-        brandModel: "TechCorp Services",
-        leadTime: "5 dias úteis",
-        total: 45000.00 
-      },
-      { 
-        name: "Plano de Suporte (Premium)", 
-        desc: "Cobertura 24/7, resposta em 15min", 
-        qty: 12, 
-        unit: "Mês",
-        price: 833.33,
-        brandModel: "SLA Gold",
-        leadTime: "N/A",
-        total: 10000.00 
+  const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [request, setRequest] = useState<Request | null>(null);
+  const [company, setCompany] = useState<Company | null>(null);
+  const [proposalItems, setProposalItems] = useState<ProposalItem[]>([]);
+  const [requestItems, setRequestItems] = useState<Record<number, RequestItem>>({});
+  const [loading, setLoading] = useState(true);
+  const [updating, setUpdating] = useState(false);
+
+  useEffect(() => {
+    async function fetchData() {
+      if (!proposalId) return;
+      
+      try {
+        setLoading(true);
+        
+        const proposalData = await proposalsApi.get(proposalId) as Proposal;
+        setProposal(proposalData);
+
+        const [requestData, companyData, itemsData] = await Promise.all([
+          requestsApi.get(proposalData.requestId) as Promise<Request>,
+          companiesApi.get(proposalData.companyId) as Promise<Company>,
+          proposalsApi.getItems(proposalId) as Promise<ProposalItem[]>,
+        ]);
+
+        setRequest(requestData);
+        setCompany(companyData);
+        setProposalItems(itemsData);
+
+        const requestItemPromises = itemsData.map((item) =>
+          requestItemsApi.get(item.requestItemId) as Promise<RequestItem>
+        );
+        const fetchedRequestItems = await Promise.all(requestItemPromises);
+        
+        const requestItemsMap: Record<number, RequestItem> = {};
+        fetchedRequestItems.forEach((item) => {
+          requestItemsMap[item.id] = item;
+        });
+        setRequestItems(requestItemsMap);
+      } catch (error) {
+        console.error("Error fetching proposal details:", error);
+        toast({
+          title: "Erro",
+          description: "Não foi possível carregar os dados da proposta.",
+          variant: "destructive",
+        });
+      } finally {
+        setLoading(false);
       }
-    ]
+    }
+
+    fetchData();
+  }, [proposalId, toast]);
+
+  const handleStatusUpdate = async (newStatus: ProposalStatus) => {
+    if (!proposal) return;
+
+    try {
+      setUpdating(true);
+      await proposalsApi.update(proposal.id, { status: newStatus });
+      setProposal({ ...proposal, status: newStatus });
+      toast({
+        title: "Sucesso",
+        description: newStatus === "accepted" 
+          ? "Proposta aceita com sucesso!" 
+          : "Proposta rejeitada.",
+      });
+    } catch (error) {
+      console.error("Error updating proposal status:", error);
+      toast({
+        title: "Erro",
+        description: "Não foi possível atualizar o status da proposta.",
+        variant: "destructive",
+      });
+    } finally {
+      setUpdating(false);
+    }
   };
 
-  const subtotal = proposalData.items.reduce((acc, item) => acc + item.total, 0);
-  const total = subtotal + proposalData.freightCost;
+  const formatCurrency = (value: string | number, currency: string = "BRL") => {
+    const numValue = typeof value === "string" ? parseFloat(value) : value;
+    return numValue.toLocaleString("pt-BR", { style: "currency", currency });
+  };
+
+  const formatDate = (dateString: string | null) => {
+    if (!dateString) return "—";
+    return format(new Date(dateString), "dd/MM/yyyy");
+  };
+
+  const canUpdateStatus = proposal?.status === "submitted" || proposal?.status === "under_review";
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]" data-testid="loading-spinner">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#003467]"></div>
+      </div>
+    );
+  }
+
+  if (!proposal) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[400px] space-y-4" data-testid="proposal-not-found">
+        <AlertCircle className="h-12 w-12 text-muted-foreground" />
+        <p className="text-muted-foreground">Proposta não encontrada.</p>
+        <Link href="/proposals">
+          <Button variant="outline" data-testid="button-back-proposals">
+            <ArrowLeft className="h-4 w-4 mr-2" /> Voltar para Propostas
+          </Button>
+        </Link>
+      </div>
+    );
+  }
+
+  const subtotal = proposalItems.reduce((acc, item) => acc + parseFloat(item.totalPrice), 0);
+  const freightCost = parseFloat(proposal.freightCost || "0");
+  const total = parseFloat(proposal.totalAmount);
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto pb-20">
+    <div className="space-y-6 max-w-6xl mx-auto pb-20" data-testid="proposal-detail-page">
       <div className="flex items-center gap-2 text-muted-foreground text-sm">
-        <Link href="/proposals" className="hover:text-foreground transition-colors flex items-center gap-1">
+        <Link href="/proposals" className="hover:text-foreground transition-colors flex items-center gap-1" data-testid="link-back-proposals">
           <ArrowLeft className="h-4 w-4" /> Voltar para Propostas
         </Link>
         <span>/</span>
-        <span className="text-foreground font-medium">{id}</span>
+        <span className="text-foreground font-medium" data-testid="text-proposal-code">{proposal.code}</span>
       </div>
 
       <div className="flex flex-col md:flex-row md:items-start justify-between gap-6">
         <div>
           <div className="flex items-center gap-3 mb-2">
-            <h1 className="text-3xl font-heading font-bold text-foreground">Proposta {proposalData.supplier}</h1>
-            <Badge className="bg-blue-100 text-blue-700 border-blue-200 hover:bg-blue-200">{proposalData.status}</Badge>
+            <h1 className="text-3xl font-heading font-bold text-foreground" data-testid="text-proposal-title">
+              {proposal.code}
+            </h1>
+            <Badge 
+              className={statusConfig[proposal.status].className}
+              data-testid="badge-proposal-status"
+            >
+              {statusConfig[proposal.status].label}
+            </Badge>
           </div>
-          <p className="text-muted-foreground">Referência: <span className="font-mono text-foreground">{proposalData.reference}</span> • {proposalData.title}</p>
+          <p className="text-muted-foreground" data-testid="text-proposal-supplier">
+            <span className="font-semibold text-foreground">{company?.name || "Fornecedor"}</span>
+            {proposal.submittedAt && (
+              <> • Enviada em {formatDate(proposal.submittedAt)}</>
+            )}
+          </p>
         </div>
-        <div className="flex items-center gap-3">
-          <Button variant="outline" className="gap-2">
-            <MessageSquare className="h-4 w-4" /> Negociar
-          </Button>
-          <Button className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white">
-            <CheckCircle className="h-4 w-4" /> Adjudicar Proposta
-          </Button>
-          <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10">
-            <XCircle className="h-5 w-5" />
-          </Button>
+        
+        <div className="flex items-center gap-3" data-testid="proposal-actions">
+          <Link href="/proposals">
+            <Button variant="outline" className="gap-2" data-testid="button-back-list">
+              <ArrowLeft className="h-4 w-4" /> Voltar
+            </Button>
+          </Link>
+          {canUpdateStatus && (
+            <>
+              <Button 
+                className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white"
+                onClick={() => handleStatusUpdate("accepted")}
+                disabled={updating}
+                data-testid="button-accept-proposal"
+              >
+                <CheckCircle className="h-4 w-4" /> Aceitar Proposta
+              </Button>
+              <Button 
+                variant="outline"
+                className="gap-2 text-red-600 border-red-200 hover:bg-red-50"
+                onClick={() => handleStatusUpdate("rejected")}
+                disabled={updating}
+                data-testid="button-reject-proposal"
+              >
+                <XCircle className="h-4 w-4" /> Rejeitar
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-3">
-        <Card className="md:col-span-2 shadow-md border-none">
-          <CardHeader>
-            <CardTitle>Detalhes da Oferta</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Tabs defaultValue="items">
-              <TabsList className="grid w-full grid-cols-3 mb-6 bg-muted/50">
-                <TabsTrigger value="items">Itens & Valores</TabsTrigger>
-                <TabsTrigger value="commercial">Condições Comerciais</TabsTrigger>
-                <TabsTrigger value="docs">Anexos</TabsTrigger>
-              </TabsList>
-              
-              <TabsContent value="items" className="space-y-6">
-                <div className="rounded-md border">
-                  <Table>
-                    <TableHeader className="bg-muted/30">
-                      <TableRow>
-                        <TableHead>Item / Descrição</TableHead>
-                        <TableHead>Marca / Modelo</TableHead>
-                        <TableHead className="text-center">Prazo</TableHead>
-                        <TableHead className="text-right">Qtd</TableHead>
-                        <TableHead className="text-right">Unitário</TableHead>
-                        <TableHead className="text-right">Total</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {proposalData.items.map((item, i) => (
-                        <TableRow key={i}>
-                          <TableCell>
-                            <div className="font-bold text-[#003467]">{item.name}</div>
-                            <div className="text-xs text-muted-foreground">{item.desc}</div>
-                          </TableCell>
-                          <TableCell className="text-sm">{item.brandModel}</TableCell>
-                          <TableCell className="text-center text-sm">
-                             {item.leadTime !== 'N/A' && <Badge variant="outline" className="font-normal">{item.leadTime}</Badge>}
-                          </TableCell>
-                          <TableCell className="text-right text-sm">{item.qty} {item.unit}</TableCell>
-                          <TableCell className="text-right text-sm">
-                            {item.price.toLocaleString('pt-BR', { style: 'currency', currency: proposalData.currency })}
-                          </TableCell>
-                          <TableCell className="text-right font-bold text-[#003467]">
-                            {item.total.toLocaleString('pt-BR', { style: 'currency', currency: proposalData.currency })}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-                
-                <div className="bg-muted/20 p-6 rounded-lg border border-dashed border-gray-300">
-                  <div className="flex flex-col items-end space-y-3">
-                    <div className="flex justify-between w-full md:w-80 text-sm">
-                      <span className="text-muted-foreground">Subtotal Itens:</span>
-                      <span className="font-medium">{subtotal.toLocaleString('pt-BR', { style: 'currency', currency: proposalData.currency })}</span>
-                    </div>
-                    
-                    {proposalData.freightCost > 0 && (
-                      <div className="flex justify-between w-full md:w-80 text-sm">
-                        <span className="text-muted-foreground">Frete ({proposalData.freightType}):</span>
-                        <span className="font-medium">{proposalData.freightCost.toLocaleString('pt-BR', { style: 'currency', currency: proposalData.currency })}</span>
-                      </div>
-                    )}
+      <Card className="shadow-md border-none" data-testid="card-request-info">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <FileText className="h-4 w-4 text-[#003467]" /> Requisição Relacionada
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="font-mono text-sm text-[#003467] font-medium" data-testid="text-request-code">
+                {request?.code || "—"}
+              </p>
+              <p className="text-foreground" data-testid="text-request-title">
+                {request?.title || "—"}
+              </p>
+            </div>
+            {request && (
+              <Link href={`/requests`}>
+                <Button variant="outline" size="sm" data-testid="link-view-request">
+                  Ver Requisição
+                </Button>
+              </Link>
+            )}
+          </div>
+        </CardContent>
+      </Card>
 
-                    <div className="w-full md:w-80 border-t border-gray-300 my-2"></div>
-                    
-                    <div className="flex justify-between w-full md:w-80 text-xl font-bold">
-                      <span className="text-[#003467]">Valor Total:</span>
-                      <span className="text-[#3DDE59] bg-[#003467] px-3 py-1 rounded">
-                        {total.toLocaleString('pt-BR', { style: 'currency', currency: proposalData.currency })}
+      <div className="grid gap-6 md:grid-cols-3">
+        <Card className="md:col-span-2 shadow-md border-none" data-testid="card-proposal-details">
+          <CardHeader>
+            <CardTitle>Detalhes da Proposta</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div className="p-4 bg-emerald-50/50 rounded-lg border border-emerald-100" data-testid="detail-total-amount">
+                <div className="flex items-center gap-2 mb-2 text-emerald-800 font-bold text-sm">
+                  <DollarSign className="h-4 w-4" /> Valor Total
+                </div>
+                <div className="text-xl font-bold text-[#003467]">
+                  {formatCurrency(proposal.totalAmount, proposal.currency)}
+                </div>
+              </div>
+
+              <div className="p-4 bg-blue-50/50 rounded-lg border border-blue-100" data-testid="detail-payment-terms">
+                <div className="flex items-center gap-2 mb-2 text-blue-800 font-bold text-sm">
+                  <DollarSign className="h-4 w-4" /> Pagamento
+                </div>
+                <div className="text-lg font-medium text-foreground">
+                  {proposal.paymentTerms || "—"}
+                </div>
+              </div>
+
+              <div className="p-4 bg-amber-50/50 rounded-lg border border-amber-100" data-testid="detail-valid-until">
+                <div className="flex items-center gap-2 mb-2 text-amber-800 font-bold text-sm">
+                  <Calendar className="h-4 w-4" /> Válida Até
+                </div>
+                <div className="text-lg font-medium text-foreground">
+                  {formatDate(proposal.validUntil)}
+                </div>
+              </div>
+
+              <div className="p-4 bg-slate-50/50 rounded-lg border border-slate-100" data-testid="detail-freight">
+                <div className="flex items-center gap-2 mb-2 text-slate-800 font-bold text-sm">
+                  <Truck className="h-4 w-4" /> Frete
+                </div>
+                <div className="text-lg font-medium text-foreground">
+                  {proposal.freightType?.toUpperCase() || "—"}
+                  {freightCost > 0 && (
+                    <span className="text-sm text-muted-foreground ml-1">
+                      ({formatCurrency(freightCost, proposal.currency)})
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {proposal.remarks && (
+              <div className="space-y-2" data-testid="detail-remarks">
+                <h4 className="font-bold text-sm text-muted-foreground uppercase flex items-center gap-2">
+                  <AlertCircle className="h-4 w-4" /> Observações
+                </h4>
+                <div className="p-4 bg-muted/30 rounded-lg border text-sm text-muted-foreground">
+                  {proposal.remarks}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-4" data-testid="proposal-items-section">
+              <h4 className="font-bold text-foreground">Itens da Proposta</h4>
+              <div className="rounded-md border">
+                <Table>
+                  <TableHeader className="bg-muted/30">
+                    <TableRow>
+                      <TableHead>Item</TableHead>
+                      <TableHead>Marca / Modelo</TableHead>
+                      <TableHead className="text-center">Prazo</TableHead>
+                      <TableHead className="text-right">Qtd</TableHead>
+                      <TableHead className="text-right">Unitário</TableHead>
+                      <TableHead className="text-right">Total</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {proposalItems.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                          Nenhum item encontrado
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      proposalItems.map((item) => {
+                        const reqItem = requestItems[item.requestItemId];
+                        return (
+                          <TableRow key={item.id} data-testid={`row-item-${item.id}`}>
+                            <TableCell>
+                              <div className="font-bold text-[#003467]">
+                                {reqItem?.name || `Item #${item.requestItemId}`}
+                              </div>
+                              {item.notes && (
+                                <div className="text-xs text-muted-foreground">{item.notes}</div>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-sm">{item.brandModel || "—"}</TableCell>
+                            <TableCell className="text-center text-sm">
+                              {item.leadTime ? (
+                                <Badge variant="outline" className="font-normal">{item.leadTime}</Badge>
+                              ) : "—"}
+                            </TableCell>
+                            <TableCell className="text-right text-sm">
+                              {item.quantity} {reqItem?.unit || "un"}
+                            </TableCell>
+                            <TableCell className="text-right text-sm">
+                              {formatCurrency(item.unitPrice, proposal.currency)}
+                            </TableCell>
+                            <TableCell className="text-right font-bold text-[#003467]">
+                              {formatCurrency(item.totalPrice, proposal.currency)}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+
+              <div className="bg-muted/20 p-6 rounded-lg border border-dashed border-gray-300">
+                <div className="flex flex-col items-end space-y-3">
+                  <div className="flex justify-between w-full md:w-80 text-sm">
+                    <span className="text-muted-foreground">Subtotal Itens:</span>
+                    <span className="font-medium" data-testid="text-subtotal">
+                      {formatCurrency(subtotal, proposal.currency)}
+                    </span>
+                  </div>
+                  
+                  {freightCost > 0 && (
+                    <div className="flex justify-between w-full md:w-80 text-sm">
+                      <span className="text-muted-foreground">
+                        Frete ({proposal.freightType?.toUpperCase()}):
+                      </span>
+                      <span className="font-medium" data-testid="text-freight-cost">
+                        {formatCurrency(freightCost, proposal.currency)}
                       </span>
                     </div>
+                  )}
+
+                  <div className="w-full md:w-80 border-t border-gray-300 my-2"></div>
+                  
+                  <div className="flex justify-between w-full md:w-80 text-xl font-bold">
+                    <span className="text-[#003467]">Valor Total:</span>
+                    <span className="text-[#3DDE59] bg-[#003467] px-3 py-1 rounded" data-testid="text-total">
+                      {formatCurrency(total, proposal.currency)}
+                    </span>
                   </div>
                 </div>
-              </TabsContent>
-
-              <TabsContent value="commercial" className="space-y-6 animate-in fade-in-50">
-                <div className="grid grid-cols-2 gap-6">
-                   <div className="p-4 bg-blue-50/50 rounded-lg border border-blue-100">
-                      <div className="flex items-center gap-2 mb-2 text-blue-800 font-bold">
-                         <DollarSign className="h-4 w-4" /> Condição de Pagamento
-                      </div>
-                      <div className="text-lg font-medium text-foreground">{proposalData.paymentTerms}</div>
-                   </div>
-
-                   <div className="p-4 bg-amber-50/50 rounded-lg border border-amber-100">
-                      <div className="flex items-center gap-2 mb-2 text-amber-800 font-bold">
-                         <Calendar className="h-4 w-4" /> Validade da Proposta
-                      </div>
-                      <div className="text-lg font-medium text-foreground">Até {new Date(proposalData.validity).toLocaleDateString()}</div>
-                   </div>
-
-                   <div className="p-4 bg-slate-50/50 rounded-lg border border-slate-100">
-                      <div className="flex items-center gap-2 mb-2 text-slate-800 font-bold">
-                         <Truck className="h-4 w-4" /> Modalidade de Frete
-                      </div>
-                      <div className="text-lg font-medium text-foreground">{proposalData.freightType}</div>
-                   </div>
-
-                   <div className="p-4 bg-slate-50/50 rounded-lg border border-slate-100">
-                      <div className="flex items-center gap-2 mb-2 text-slate-800 font-bold">
-                         <Clock className="h-4 w-4" /> Prazo de Entrega (Geral)
-                      </div>
-                      <div className="text-lg font-medium text-foreground">Conforme itens</div>
-                   </div>
-                </div>
-
-                <div className="space-y-2">
-                   <h4 className="font-bold text-sm text-muted-foreground uppercase flex items-center gap-2">
-                     <AlertCircle className="h-4 w-4" /> Observações e Notas Fiscais
-                   </h4>
-                   <div className="p-4 bg-muted/30 rounded-lg border text-sm italic text-muted-foreground">
-                      "{proposalData.remarks}"
-                   </div>
-                </div>
-              </TabsContent>
-
-              <TabsContent value="docs" className="space-y-4">
-                 <div className="grid gap-4">
-                   <div className="flex items-center justify-between p-4 border rounded-lg hover:bg-muted/50 transition-colors bg-white shadow-sm">
-                      <div className="flex items-center gap-4">
-                        <div className="p-3 bg-red-50 text-red-600 rounded-lg">
-                          <FileText className="h-6 w-6" />
-                        </div>
-                        <div>
-                          <div className="font-bold text-foreground">Proposta_Tecnica_v1.pdf</div>
-                          <div className="text-xs text-muted-foreground">2.4 MB • Enviado em 16 Jan, 2026</div>
-                        </div>
-                      </div>
-                      <Button variant="outline" size="sm" className="gap-2">
-                        <Download className="h-4 w-4" /> Baixar
-                      </Button>
-                   </div>
-                   
-                   <div className="flex items-center justify-between p-4 border rounded-lg hover:bg-muted/50 transition-colors bg-white shadow-sm">
-                      <div className="flex items-center gap-4">
-                        <div className="p-3 bg-blue-50 text-blue-600 rounded-lg">
-                          <FileText className="h-6 w-6" />
-                        </div>
-                        <div>
-                          <div className="font-bold text-foreground">Datasheet_Dell_Precision.pdf</div>
-                          <div className="text-xs text-muted-foreground">1.1 MB • Enviado em 16 Jan, 2026</div>
-                        </div>
-                      </div>
-                      <Button variant="outline" size="sm" className="gap-2">
-                        <Download className="h-4 w-4" /> Baixar
-                      </Button>
-                   </div>
-                 </div>
-              </TabsContent>
-            </Tabs>
+              </div>
+            </div>
           </CardContent>
         </Card>
 
         <div className="space-y-6">
-          <Card className="shadow-md border-none">
+          <Card className="shadow-md border-none" data-testid="card-supplier-profile">
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
-                <Package className="h-4 w-4 text-[#003467]" /> Perfil do Fornecedor
+                <Building2 className="h-4 w-4 text-[#003467]" /> Fornecedor
               </CardTitle>
             </CardHeader>
             <CardContent>
               <div className="flex items-center gap-3 mb-4">
-                <div className="h-12 w-12 rounded-lg bg-[#003467] flex items-center justify-center font-bold text-white text-xl">T</div>
+                <div className="h-12 w-12 rounded-lg bg-[#003467] flex items-center justify-center font-bold text-white text-xl">
+                  {company?.name?.charAt(0) || "F"}
+                </div>
                 <div>
-                  <div className="font-bold text-lg leading-tight">TechCorp Inc.</div>
-                  <div className="text-xs text-muted-foreground">San Francisco, CA</div>
+                  <div className="font-bold text-lg leading-tight" data-testid="text-company-name">
+                    {company?.name || "—"}
+                  </div>
+                  <div className="text-xs text-muted-foreground" data-testid="text-company-location">
+                    {company?.location || "—"}
+                  </div>
                 </div>
               </div>
               <Separator className="my-3" />
               <div className="space-y-3 text-sm">
                 <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground">Avaliação Global</span>
-                  <div className="flex items-center gap-1 font-bold bg-amber-50 px-2 py-0.5 rounded text-amber-700 border border-amber-200">
-                    4.8 <span className="text-amber-500">★</span>
+                  <span className="text-muted-foreground">Avaliação</span>
+                  <div className="flex items-center gap-1 font-bold bg-amber-50 px-2 py-0.5 rounded text-amber-700 border border-amber-200" data-testid="text-company-rating">
+                    {company?.rating || "—"} <span className="text-amber-500">★</span>
                   </div>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground">Compliance</span>
-                  <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 flex items-center gap-1 text-xs font-bold">
-                    <CheckCircle className="h-3 w-3" /> Verificado
-                  </span>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground">Projetos Entregues</span>
-                  <span className="font-medium">12 (Últimos 12 meses)</span>
+                  <span className="text-muted-foreground">Status</span>
+                  {company?.verified ? (
+                    <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 flex items-center gap-1 text-xs font-bold" data-testid="badge-company-verified">
+                      <CheckCircle className="h-3 w-3" /> Verificado
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground text-xs" data-testid="badge-company-unverified">
+                      Não verificado
+                    </span>
+                  )}
                 </div>
               </div>
-              <Button variant="outline" className="w-full mt-6 text-xs border-[#003467] text-[#003467] hover:bg-[#003467]/5">
-                Ver Perfil Completo
-              </Button>
             </CardContent>
           </Card>
 
-          <Card className="shadow-sm">
+          <Card className="shadow-sm" data-testid="card-timeline">
             <CardHeader>
-              <CardTitle className="text-base">Linha do Tempo</CardTitle>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Clock className="h-4 w-4 text-[#003467]" /> Linha do Tempo
+              </CardTitle>
             </CardHeader>
             <CardContent>
               <div className="space-y-6 relative border-l-2 border-muted ml-2 pl-6 pb-2">
+                {proposal.status === "accepted" && (
+                  <div className="relative">
+                    <div className="absolute -left-[31px] top-0 h-4 w-4 rounded-full border-4 border-white ring-2 ring-emerald-500 bg-emerald-500" />
+                    <div className="text-sm font-bold text-foreground">Proposta Aceita</div>
+                    <div className="text-xs text-muted-foreground">Status atualizado</div>
+                  </div>
+                )}
+                {proposal.status === "rejected" && (
+                  <div className="relative">
+                    <div className="absolute -left-[31px] top-0 h-4 w-4 rounded-full border-4 border-white ring-2 ring-red-500 bg-red-500" />
+                    <div className="text-sm font-bold text-foreground">Proposta Rejeitada</div>
+                    <div className="text-xs text-muted-foreground">Status atualizado</div>
+                  </div>
+                )}
+                {proposal.submittedAt && (
+                  <div className="relative">
+                    <div className="absolute -left-[31px] top-0 h-4 w-4 rounded-full border-4 border-white ring-2 ring-blue-500 bg-blue-500" />
+                    <div className="text-sm font-bold text-foreground">Proposta Recebida</div>
+                    <div className="text-xs text-muted-foreground">{formatDate(proposal.submittedAt)}</div>
+                  </div>
+                )}
                 <div className="relative">
-                  <div className="absolute -left-[31px] top-0 h-4 w-4 rounded-full border-4 border-white ring-2 ring-emerald-500 bg-emerald-500" />
-                  <div className="text-sm font-bold text-foreground">Proposta Recebida</div>
-                  <div className="text-xs text-muted-foreground">16 Jan, 10:30</div>
-                </div>
-                <div className="relative">
-                  <div className="absolute -left-[31px] top-0 h-4 w-4 rounded-full border-4 border-white ring-2 ring-blue-500 bg-blue-500" />
-                  <div className="text-sm font-medium text-foreground">RFP Enviada</div>
-                  <div className="text-xs text-muted-foreground">10 Jan, 09:00</div>
+                  <div className="absolute -left-[31px] top-0 h-4 w-4 rounded-full border-4 border-white ring-2 ring-gray-400 bg-gray-400" />
+                  <div className="text-sm font-medium text-foreground">Proposta Criada</div>
+                  <div className="text-xs text-muted-foreground">{formatDate(proposal.createdAt)}</div>
                 </div>
               </div>
             </CardContent>
