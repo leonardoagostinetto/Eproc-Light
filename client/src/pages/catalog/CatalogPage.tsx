@@ -1,4 +1,18 @@
-import { useAppStore } from "@/lib/store";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import { 
+  Search, 
+  ShoppingCart, 
+  Filter, 
+  Star, 
+  Plus, 
+  Minus,
+  Check
+} from "lucide-react";
 import { Link } from "wouter";
 
 const products = [
@@ -11,8 +25,11 @@ const products = [
 ];
 
 export default function CatalogPage() {
-  const { cart, addToCart } = useAppStore();
-  const cartCount = cart.reduce((acc, item) => acc + item.quantity, 0);
+  const [cartCount, setCartCount] = useState(0);
+
+  const addToCart = () => {
+    setCartCount(prev => prev + 1);
+  };
 
   return (
     <div className="space-y-6">
@@ -78,10 +95,10 @@ export default function CatalogPage() {
               <div className="flex flex-col">
                 <span className="text-xs text-muted-foreground">Preço Unit.</span>
                 <span className="text-lg font-bold text-[#003467]">
-                  R$ {product.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  R$ {product.price.toFixed(2)}
                 </span>
               </div>
-              <Button size="sm" onClick={() => addToCart(product)} className="bg-white text-[#003467] border border-gray-200 hover:bg-[#3DDE59] hover:text-white hover:border-[#3DDE59] transition-all">
+              <Button size="sm" onClick={addToCart} className="bg-white text-[#003467] border border-gray-200 hover:bg-[#3DDE59] hover:text-white hover:border-[#3DDE59] transition-all">
                 <Plus className="h-4 w-4" /> Adicionar
               </Button>
             </CardFooter>

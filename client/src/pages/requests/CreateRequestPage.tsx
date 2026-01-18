@@ -51,32 +51,80 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-import { useAppStore } from "@/lib/store";
-
 export default function CreateRequestPage() {
   const [step, setStep] = useState(1);
   const [method, setMethod] = useState<'manual' | 'ai' | null>(null);
   const [, setLocation] = useLocation();
-  const addRequest = useAppStore((state) => state.addRequest);
-  
-  // ... rest of state ...
+  const [deliveryLocation, setDeliveryLocation] = useState("Matriz - Av. Paulista, 1000 - SP");
 
-  const handlePublish = () => {
-    addRequest({
-      title: formData.title,
-      type: formData.itemName ? "Requisição" : "RFQ", // Simple logic for type
-      supplier: method === 'ai' ? "A Definir (IA Sourcing)" : "Pendente",
-      status: "Aberta",
-      amount: "R$ 0,00", // Would be calculated in real app
-      owner: "Admin User", // Mock user
-      description: formData.objective
-    });
-    setLocation("/requests");
+  // State for mandatory fields validation
+  const [formData, setFormData] = useState({
+    title: "",
+    objective: "",
+    itemName: "",
+    deadline: "",
+    desiredDeliveryDate: "",
+    deliveryFlexible: false
+  });
+
+  // Effect to pre-fill data when AI method is selected
+  useEffect(() => {
+    if (method === 'ai') {
+      setFormData(prev => ({
+        ...prev,
+        title: "Renovação de Notebooks Alta Performance (Q1/2026)",
+        objective: "Aquisição de 50 unidades de notebooks de alta performance para atender a expansão do time de engenharia, com garantia on-site de 36 meses.",
+        itemName: "Notebook Workstation i9 32GB RAM",
+        desiredDeliveryDate: "2026-03-01",
+        deliveryFlexible: true
+      }));
+    }
+  }, [method]);
+
+  const updateField = (field: string, value: any) => {
+    setFormData(prev => ({ ...prev, [field]: value }));
   };
+
+  const getStepStatus = (stepIndex: number) => {
+    if (step === stepIndex) return 'active';
+    
+    // Check validation for completed steps
+    let isValid = false;
+    switch(stepIndex) {
+      case 2: // Scope
+        isValid = !!formData.title && !!formData.objective;
+        break;
+      case 3: // Details
+        isValid = !!formData.itemName;
+        break;
+      case 4: // Rules
+        isValid = !!formData.deadline;
+        break;
+      default:
+        isValid = true; // Other steps (1, 5, 6) assumed valid for now or don't have mandatory text fields
+    }
+
+    if (step > stepIndex) {
+      return isValid ? 'completed' : 'incomplete';
+    }
+    
+    return 'pending';
+  };
+
+  // Mock Budget Logic (RF-66 to RF-73)
+  const budget = {
+    total: 50000,
+    used: 35000,
+    pending: 5000,
+    currentRequest: 8000,
+  };
+  const budgetUtilization = ((budget.used + budget.pending + budget.currentRequest) / budget.total) * 100;
+  const isOverBudget = budgetUtilization > 100;
+  const isWarningBudget = budgetUtilization > 80 && !isOverBudget;
 
   const handleNext = () => {
     if (step < 6) setStep(step + 1);
-    else handlePublish();
+    else setLocation("/requests");
   };
 
   const handleBack = () => {
