@@ -368,7 +368,7 @@ export default function CreateRequestPage() {
                            </Select>
                         </div>
                         <div className="col-span-6 grid gap-2">
-                           <Label>Target Price (Unit.)</Label>
+                           <Label>Preço Alvo (Unit.)</Label>
                            <div className="relative">
                               <DollarSign className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                               <Input className="pl-9" defaultValue="12000.00" />
@@ -660,7 +660,7 @@ export default function CreateRequestPage() {
                                <div className="space-y-3">
                                   <div>
                                      <Label className="text-xs font-bold text-muted-foreground uppercase">Categoria</Label>
-                                     <div className="font-medium text-sm mt-1">Hardware / IT Infrastructure</div>
+                                     <div className="font-medium text-sm mt-1">Hardware / Infraestrutura de TI</div>
                                   </div>
                                   <div>
                                      <Label className="text-xs font-bold text-muted-foreground uppercase">Anexos da RFP</Label>
@@ -727,7 +727,7 @@ export default function CreateRequestPage() {
                          <CardContent className="pt-2 text-sm space-y-3">
                             <div className="flex items-center gap-2">
                                <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                               <span>Blind Sealed Bid (Sigilo de Ofertas)</span>
+                               <span>Oferta Sigilosa (Blind Sealed Bid)</span>
                             </div>
                             <div className="flex items-center gap-2">
                                <CheckCircle2 className="h-4 w-4 text-emerald-500" />
@@ -777,7 +777,7 @@ export default function CreateRequestPage() {
                                      <tr>
                                         <th className="px-4 py-2 rounded-l-md">Item</th>
                                         <th className="px-4 py-2">Qtd.</th>
-                                        <th className="px-4 py-2">Target Price</th>
+                                        <th className="px-4 py-2">Preço Alvo</th>
                                         <th className="px-4 py-2 rounded-r-md text-right">Total</th>
                                      </tr>
                                   </thead>

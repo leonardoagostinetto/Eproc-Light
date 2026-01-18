@@ -26,7 +26,7 @@ export default function SupplierOpportunityDetailsPage() {
     id: "RFP-2026-891",
     title: "Renovação de Notebooks Alta Performance (Q1/2026)",
     buyer: "Ahlex Brasil Ltda.",
-    status: "Open",
+    status: "Aberta",
     deadline: "15/02/2026",
     daysLeft: 2,
     location: "São Paulo, SP",
