@@ -236,7 +236,7 @@ export default function CreateRequestPage() {
               <Button variant="ghost" onClick={handleBack} disabled={step === 1}>
                 Voltar
               </Button>
-              <Button onClick={handleNext} className="gap-2 bg-[#003467] hover:bg-[#002850]">
+              <Button onClick={handleNext} className="gap-2 bg-[#003467] text-white hover:bg-[#002850] font-bold shadow-sm">
                 {step === 3 ? 'Enviar para Aprovação' : 'Próximo Passo'} <ArrowRight className="h-4 w-4" />
               </Button>
             </CardFooter>
