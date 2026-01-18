@@ -29,6 +29,11 @@ import AdminDashboardPage from "@/pages/admin/AdminDashboardPage";
 import AdminUsersPage from "@/pages/admin/AdminUsersPage";
 import AdminWorkflowPage from "@/pages/admin/AdminWorkflowPage";
 import AdminFiscalPage from "@/pages/admin/AdminFiscalPage";
+import AdminTenantsPage from "@/pages/admin/AdminTenantsPage";
+import AdminNetworkPage from "@/pages/admin/AdminNetworkPage";
+import AdminBillingPage from "@/pages/admin/AdminBillingPage";
+import AdminAIOpsPage from "@/pages/admin/AdminAIOpsPage";
+import AdminCRMPage from "@/pages/admin/AdminCRMPage";
 
 function Router() {
   return (
@@ -135,6 +140,31 @@ function Router() {
       <Route path="/admin/fiscal">
         <MainLayout>
           <AdminFiscalPage />
+        </MainLayout>
+      </Route>
+      <Route path="/admin/tenants">
+        <MainLayout>
+          <AdminTenantsPage />
+        </MainLayout>
+      </Route>
+      <Route path="/admin/network">
+        <MainLayout>
+          <AdminNetworkPage />
+        </MainLayout>
+      </Route>
+      <Route path="/admin/billing">
+        <MainLayout>
+          <AdminBillingPage />
+        </MainLayout>
+      </Route>
+      <Route path="/admin/ai-ops">
+        <MainLayout>
+          <AdminAIOpsPage />
+        </MainLayout>
+      </Route>
+      <Route path="/admin/crm">
+        <MainLayout>
+          <AdminCRMPage />
         </MainLayout>
       </Route>
 

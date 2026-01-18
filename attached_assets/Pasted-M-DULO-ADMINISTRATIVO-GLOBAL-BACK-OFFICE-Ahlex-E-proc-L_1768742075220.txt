@@ -1,0 +1,143 @@
+MÓDULO ADMINISTRATIVO GLOBAL (BACK-OFFICE)
+Ahlex E-proc Light - God View
+Versão 3.0 (Admin Extension) | Janeiro 2026 Elaborado pelo Arquiteto Chefe de E-Procurement
+
+1. VISÃO ESTRATÉGICA DO MÓDULO ADMIN
+O Módulo Administrativo não se destina aos clientes finais, mas sim à equipe de operação, suporte, financeiro e vendas da Ahlex. Ele deve permitir a governança total sobre os Tenants (empresas compradoras), a Network (fornecedores), a Monetização (cálculo de success-fee) e a Saúde da IA.
+
+Princípios de Design:
+
+Observabilidade Total: Nada acontece no sistema sem registro.
+
+Segurança Zero-Trust: Admins têm poderes, mas tudo é auditado.
+
+Foco em Revenue Assurance: Monitoramento em tempo real do "Saving" gerado para garantir o faturamento.
+
+2. NOVOS MÓDULOS E FUNCIONALIDADES (LADO ADMIN)
+2.1 Super Dashboard (Cockpit Executivo)
+O painel de entrada para a diretoria da Ahlex, focado em métricas de saúde do negócio SaaS.
+
+RF-ADM-01: O sistema deve exibir o GMV (Gross Merchandise Value) transacionado em tempo real (Total e por Região).
+
+RF-ADM-02: O sistema deve exibir o "Total Savings Gerado" (Economia acumulada dos clientes), base para o faturamento de success-fee.
+
+RF-ADM-03: O sistema deve mostrar mapa de calor global de atividades (RFPs ativas vs. Fornecedores respondendo).
+
+RF-ADM-04: O sistema deve exibir métricas de saúde da IA: Tokens consumidos, Taxa de sucesso de prompts, e Custo de API de LLM vs. Receita.
+
+RF-ADM-05: O sistema deve apresentar funil de conversão de Leads (Visitante -> Demo -> Trial -> Contrato Assinado).
+
+2.2 Gestão de Tenants (Empresas Compradoras)
+Gestão do ciclo de vida dos clientes B2B (Onboarding, Configuração e Churn).
+
+RF-ADM-06: O sistema deve permitir provisionamento de novos Tenants com configuração de "Features Flags" (ativar/desativar módulos como Leilão, Integração SAP, etc., conforme o plano contratado).
+
+RF-ADM-07: O sistema deve permitir a configuração da Hierarquia Multi-Unidade (RF-82) pelo suporte nível 2, em casos de suporte assistido.
+
+RF-ADM-08: O sistema deve permitir a definição de limites operacionais por Tenant (Máximo de Usuários, Máximo de RFPs/mês, Armazenamento).
+
+RF-ADM-09: (Crítico) O sistema deve possuir funcionalidade de "Impersonation" (Ghost Login), permitindo que um Admin acesse a visão do cliente para suporte, gerando um log de auditoria mandatório e notificando o cliente.
+
+RF-ADM-10: O sistema deve monitorar a saúde da integração ERP (SAP/Oracle) por Tenant, alertando falhas de sincronização (Heartbeat Monitor).
+
+2.3 Gestão da Rede de Fornecedores (Supplier Network)
+Gerenciamento da base global de 25 milhões de fornecedores e controle de riscos.
+
+RF-ADM-11: O sistema deve permitir a curadoria e "Blacklist Global" de fornecedores (bloqueio de CNPJ/TaxID em toda a plataforma por fraude).
+
+RF-ADM-12: O sistema deve fornecer ferramenta de desduplicação de cadastro de fornecedores (Merge de contas) usando IA para identificar similaridade.
+
+RF-ADM-13: O sistema deve permitir a validação manual ou automática (via APIs de Bureau) de documentos de fornecedores (Compliance Check).
+
+RF-ADM-14: O sistema deve exibir ranking de fornecedores com base em SLA de entrega e qualidade, transversal a todos os clientes (Reputação Global).
+
+2.4 Gestão Comercial e de Leads (CRM Integrado)
+Como o sistema possui fluxo de entrada rápido (48h), o admin deve gerenciar o pipeline.
+
+RF-ADM-15: O sistema deve capturar leads provenientes do Widget Embarcável (RF-52) e formulários do site.
+
+RF-ADM-16: O sistema deve permitir alteração de status de Lead (Novo, Qualificado, Em Negociação, Won, Lost).
+
+RF-ADM-17: O sistema deve gerenciar os períodos de "Trial Grátis", bloqueando automaticamente o acesso ou funcionalidades após o vencimento, a menos que renovado.
+
+RF-ADM-18: O sistema deve registrar histórico de interações comerciais com o Lead (notas, agendamentos de demo).
+
+2.5 Financeiro e Monetização (Billing Engine)
+O coração do modelo de negócio (Success Fee).
+
+RF-ADM-19: O sistema deve calcular automaticamente a "Economia Comprovada" (Baseline Price - Preço Fechado) por RFP adjudicada.
+
+RF-ADM-20: O sistema deve gerar relatórios de faturamento mensal detalhando: Taxa Fixa SaaS + % sobre Savings (configurável por contrato).
+
+RF-ADM-21: O sistema deve gerenciar status de pagamentos das faturas dos clientes (Integrado a gateway de pagamento ou ERP financeiro da Ahlex).
+
+RF-ADM-22: O sistema deve alertar sobre "Savings Negativos" ou anomalias de preço que possam impactar o cálculo de faturamento.
+
+2.6 AI Ops & Prompt Engineering
+Gestão da inteligência do sistema.
+
+RF-ADM-23: O sistema deve permitir a atualização dos System Prompts (instruções da IA) sem necessidade de deploy de código (Hot-swap de prompts).
+
+RF-ADM-24: O sistema deve manter log de "Alucinações" ou feedbacks negativos dos usuários sobre as sugestões da IA para retreino.
+
+RF-ADM-25: O sistema deve permitir configurar qual modelo de LLM (GPT-4, Claude, Llama) é utilizado por módulo ou por nível de cliente (Tierização de Inteligência).
+
+2.7 Monitoramento Técnico e Logs de Usabilidade
+RF-ADM-26: O sistema deve fornecer logs de auditoria imutáveis de TODAS as ações administrativas (quem acessou o que, quando e de qual IP).
+
+RF-ADM-27: O sistema deve rastrear performance de API (Latency, Error Rate) e uso de Webhooks.
+
+RF-ADM-28: (Usabilidade) O sistema deve gerar mapas de calor de cliques e funis de abandono dentro dos fluxos de criação de RFP e Checkout, para otimização de UX.
+
+RF-ADM-29: O sistema deve monitorar Jobs em background (envio de emails, processamento de planilhas) e permitir "Retry" manual em caso de falha.
+
+3. PERFIS DE ACESSO ADMINISTRATIVO
+Para garantir a segurança, o módulo Admin terá sua própria estrutura de RBAC (Role-Based Access Control):
+
+Super Admin: Acesso irrestrito a configurações globais, financeiro e gestão de outros admins.
+
+Suporte N1/N2: Acesso a "Impersonation" (Ghost Login), logs de usuário e reset de senhas. Sem acesso a financeiro global.
+
+Gerente de Contas (CSM): Acesso aos dashboards dos Tenants de sua carteira e relatórios de savings.
+
+Analista Financeiro: Acesso exclusivo ao módulo de Faturamento e Monetização.
+
+Engenheiro de IA: Acesso ao módulo AI Ops para ajuste de prompts e monitoramento de tokens.
+
+4. FLUXOS ADMINISTRATIVOS CRÍTICOS
+4.1 Fluxo de Auditoria de "Saving" (Disputa de Fatura)
+Cenário: O cliente contesta o valor da economia gerada e, consequentemente, a taxa de sucesso.
+
+Admin acessa o módulo Faturamento.
+
+Seleciona a RFP contestada.
+
+Visualiza o "Snapshot" do momento da adjudicação: Preço de referência (última compra ou média de mercado) vs. Preço da Proposta Vencedora.
+
+Admin pode extrair o PDF de auditoria assinado digitalmente pelo sistema no momento da compra.
+
+Admin pode ajustar manualmente o "Saving Considerado" caso haja erro de premissa, recalculando a fatura automaticamente.
+
+4.2 Fluxo de Intervenção em RFQ Travada
+Cenário: Um job de envio de e-mails falhou e os fornecedores não receberam os convites.
+
+Admin recebe alerta no Monitoramento Técnico.
+
+Acessa o Tenant e a RFQ específica.
+
+Visualiza o log de entrega de e-mails (Status: Bounced/Failed).
+
+Aciona funcionalidade "Reenviar Convites Pendentes".
+
+Verifica normalização do status no Dashboard em tempo real.
+
+5. RESUMO DE GAPS COBERTOS PELO MÓDULO ADMIN
+A introdução deste módulo cobre lacunas operacionais que surgiriam imediatamente após o lançamento:
+
+Governança Financeira: Sem o RF-ADM-19 e 20, a empresa não consegue cobrar o Success Fee de forma transparente.
+
+Suporte Escalável: Sem o RF-ADM-09 (Ghost Login), o suporte técnico seria cego e lento.
+
+Qualidade da IA: Sem o RF-ADM-24, a IA poderia degradar sem que a engenharia percebesse.
+
+Segurança da Rede: Sem o RF-ADM-11 (Blacklist), um fornecedor fraudulento poderia atacar múltiplos clientes.

@@ -24,21 +24,38 @@ import {
   Briefcase,
   Users,
   UserCircle,
-  ShieldAlert
+  ShieldAlert,
+  Globe,
+  DollarSign,
+  BrainCircuit,
+  Megaphone,
+  Briefcase as BriefcaseIcon
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 
 export function AppSidebar() {
   const [location] = useLocation();
 
-  // Show Supplier Menu if on supplier routes (Demo logic)
+  // Show Supplier Menu if on supplier routes
   const isSupplierMode = location.startsWith("/supplier");
+  const isAdminMode = location.startsWith("/admin");
 
   const supplierMenu = [
     { title: "Portal do Fornecedor", icon: Briefcase, url: "/supplier/dashboard" },
     { title: "Oportunidades", icon: FileText, url: "/supplier/opportunities" },
     { title: "Meus Pedidos", icon: ShoppingBag, url: "/supplier/orders" },
     { title: "Perfil e Documentos", icon: UserCircle, url: "/supplier/profile" },
+  ];
+
+  const adminMenu = [
+    { title: "Cockpit (Dashboard)", icon: LayoutDashboard, url: "/admin/dashboard" },
+    { title: "Tenants (Clientes)", icon: Building2, url: "/admin/tenants" },
+    { title: "Rede Fornecedores", icon: Globe, url: "/admin/network" },
+    { title: "Financeiro & Billing", icon: DollarSign, url: "/admin/billing" },
+    { title: "AI Ops & Prompts", icon: BrainCircuit, url: "/admin/ai-ops" },
+    { title: "CRM & Leads", icon: Megaphone, url: "/admin/crm" },
+    { title: "Governança & Users", icon: Users, url: "/admin/users" },
+    { title: "Config. Fiscais", icon: Settings, url: "/admin/fiscal" },
   ];
 
   const buyerMenu = [
@@ -56,7 +73,9 @@ export function AppSidebar() {
     { title: "Organização", icon: Users, url: "/settings/organization" },
   ];
 
-  const menuItems = isSupplierMode ? supplierMenu : buyerMenu;
+  let menuItems = buyerMenu;
+  if (isSupplierMode) menuItems = supplierMenu;
+  if (isAdminMode) menuItems = adminMenu;
 
   return (
     <Sidebar collapsible="icon" className="border-r-0 shadow-xl bg-[#003467]">
@@ -102,7 +121,7 @@ export function AppSidebar() {
           ))}
         </SidebarMenu>
 
-        {!isSupplierMode && (
+        {!isSupplierMode && !isAdminMode && (
           <SidebarGroup className="mt-6">
             <SidebarGroupLabel className="px-3 text-[10px] font-bold text-white/40 uppercase tracking-widest group-data-[collapsible=icon]:hidden mb-2">
               Ferramentas
@@ -140,7 +159,16 @@ export function AppSidebar() {
 
       <SidebarFooter className="border-t border-white/10 p-4 bg-[#003467]">
         <SidebarMenu>
-          {!isSupplierMode ? (
+          {isAdminMode ? (
+             <SidebarMenuItem>
+               <SidebarMenuButton asChild tooltip="Sair Admin" className="text-white/60 hover:text-white hover:bg-white/5 rounded-sm">
+                 <Link href="/dashboard">
+                   <LogOut className="h-4.5 w-4.5" />
+                   <span>Sair do Admin</span>
+                 </Link>
+               </SidebarMenuButton>
+             </SidebarMenuItem>
+          ) : !isSupplierMode ? (
              <>
                <SidebarMenuItem>
                  <SidebarMenuButton asChild tooltip="Modo Admin" className="text-white/60 hover:text-white hover:bg-white/5 rounded-sm">
@@ -170,12 +198,14 @@ export function AppSidebar() {
              </SidebarMenuItem>
           )}
           
-          <SidebarMenuItem>
-            <SidebarMenuButton tooltip="Sair" className="text-white/60 hover:text-[#3DDE59] hover:bg-white/5 rounded-sm">
-              <LogOut className="h-4.5 w-4.5" />
-              <span>Sair</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
+          {!isAdminMode && (
+            <SidebarMenuItem>
+              <SidebarMenuButton tooltip="Sair" className="text-white/60 hover:text-[#3DDE59] hover:bg-white/5 rounded-sm">
+                <LogOut className="h-4.5 w-4.5" />
+                <span>Sair</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
         </SidebarMenu>
       </SidebarFooter>
       <SidebarRail />
