@@ -53,9 +53,9 @@
   --color-sidebar-ring: hsl(var(--sidebar-ring));
 
   --font-sans: 'Inter', sans-serif;
-  --font-heading: 'Manrope', sans-serif;
+  --font-heading: 'Plus Jakarta Sans', sans-serif; /* Geometric match for Fieldwork */
   
-  --radius: 0.5rem;
+  --radius: 0.25rem; /* Sharper corners as per "Horizontal bars" and geometric feel */
   
   /* Corporate Shadcn Shadows */
   --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
@@ -66,105 +66,105 @@
 }
 
 :root {
-  /* Ahlex Brand Identity - "Confiável, Transparente, Eficiente" */
-  /* Based on "Automação de Compras" - Clean, Technological, Professional */
+  /* AHLEX BRAND MANUAL COLORS */
+  
+  /* Primary Green (Pantone 2270 C) - #3DDE59 */
+  /* Used for: Call to actions, success states, highlights, "Impact" */
+  --primary: 130 71% 55%; 
+  --primary-foreground: 211 100% 20%; /* Dark text on bright green for contrast */
 
-  /* Neutral/Background - Clean White & Soft Greys */
-  --background: 0 0% 100%;
-  --foreground: 220 15% 20%; /* Dark Charcoal for better readability than pure black */
+  /* Dark Blue (Pantone 2132 C) - #003467 */
+  /* Used for: Structure, headers, sidebars, deep backgrounds */
+  --sidebar: 211 100% 20%;
+  --sidebar-foreground: 0 0% 100%;
+  --sidebar-primary: 130 71% 55%; /* Green accent on dark sidebar */
+  --sidebar-primary-foreground: 211 100% 20%;
+  --sidebar-accent: 211 80% 25%; /* Slightly lighter blue for hover */
+  --sidebar-accent-foreground: 0 0% 100%;
+  --sidebar-border: 211 100% 15%;
+  --sidebar-ring: 130 71% 55%;
+
+  /* Neutral Off-White (Pantone N/A - #F5F5F5) */
+  --background: 0 0% 96%;
+  --foreground: 0 0% 15%; /* #262626 - Dark Grey */
 
   --card: 0 0% 100%;
-  --card-foreground: 220 15% 20%;
+  --card-foreground: 0 0% 15%;
 
   --popover: 0 0% 100%;
-  --popover-foreground: 220 15% 20%;
+  --popover-foreground: 0 0% 15%;
 
-  /* Primary Brand Color - Deep Tech Blue (inferred from logo description "azul/verde profissional") */
-  /* Let's use a sophisticated Deep Teal/Blue based on the description */
-  --primary: 195 85% 35%; /* Deep Teal Blue - Professional & Stable */
-  --primary-foreground: 0 0% 100%;
-
-  /* Secondary - Soft Grey-Blue for accents */
-  --secondary: 210 20% 96%;
-  --secondary-foreground: 220 15% 20%;
+  /* Secondary - Beige/Taupe (#988B7A) - Muted Earth Tone */
+  --secondary: 35 12% 90%; /* Light version for backgrounds */
+  --secondary-foreground: 0 0% 15%;
 
   --muted: 210 20% 96%;
-  --muted-foreground: 220 10% 45%;
+  --muted-foreground: 0 0% 40%; /* #736E6A */
 
-  --accent: 195 25% 95%; /* Very light tint of primary */
-  --accent-foreground: 195 85% 35%;
+  --accent: 130 71% 95%; /* Very light green tint */
+  --accent-foreground: 211 100% 20%;
 
   --destructive: 0 84% 60%;
   --destructive-foreground: 0 0% 98%;
 
-  --border: 220 15% 90%;
-  --input: 220 15% 90%;
-  --ring: 195 85% 35%;
+  --border: 0 0% 90%;
+  --input: 0 0% 90%;
+  --ring: 130 71% 55%; /* Green Focus Ring */
 
-  --radius: 0.5rem;
+  --radius: 0.25rem; /* 4px - Professional, slightly sharp */
 
-  /* Chart Colors - Professional & Distinct */
-  --chart-1: 195 85% 35%; /* Primary Teal */
-  --chart-2: 150 60% 45%; /* Growth Green */
-  --chart-3: 45 90% 55%;  /* Warning/Amber */
-  --chart-4: 210 70% 50%; /* Info Blue */
+  /* Chart Colors */
+  --chart-1: 130 71% 55%; /* Ahlex Green */
+  --chart-2: 211 100% 20%; /* Ahlex Blue */
+  --chart-3: 35 12% 54%;  /* Ahlex Taupe */
+  --chart-4: 0 0% 40%;    /* Ahlex Grey */
   --chart-5: 0 70% 60%;   /* Alert Red */
-
-  /* Sidebar - Dark Professional (Navy/Charcoal tone) */
-  --sidebar: 220 20% 12%; /* Very Dark Blue-Grey */
-  --sidebar-foreground: 210 20% 90%;
-  --sidebar-primary: 195 85% 35%;
-  --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 220 20% 18%;
-  --sidebar-accent-foreground: 0 0% 100%;
-  --sidebar-border: 220 20% 18%;
-  --sidebar-ring: 195 85% 35%;
 }
 
 .dark {
-  /* Dark Mode - Tech/Futuristic but Professional */
-  --background: 222 25% 10%;
-  --foreground: 210 20% 98%;
+  /* Dark Mode - Adapted for Deep Blue Theme */
+  --background: 211 50% 10%; /* Very dark blue */
+  --foreground: 0 0% 96%;
 
-  --card: 222 25% 12%;
-  --card-foreground: 210 20% 98%;
+  --card: 211 50% 12%;
+  --card-foreground: 0 0% 96%;
 
-  --popover: 222 25% 12%;
-  --popover-foreground: 210 20% 98%;
+  --popover: 211 50% 12%;
+  --popover-foreground: 0 0% 96%;
 
-  --primary: 195 70% 50%; /* Brighter Teal for Dark Mode */
-  --primary-foreground: 0 0% 100%;
+  --primary: 130 71% 55%; /* Keep Green vibrant */
+  --primary-foreground: 211 100% 20%;
 
-  --secondary: 217 20% 18%;
-  --secondary-foreground: 210 20% 98%;
+  --secondary: 211 30% 20%;
+  --secondary-foreground: 0 0% 96%;
 
-  --muted: 217 20% 18%;
-  --muted-foreground: 215 15% 65%;
+  --muted: 211 30% 20%;
+  --muted-foreground: 211 20% 70%;
 
-  --accent: 217 20% 18%;
-  --accent-foreground: 210 20% 98%;
+  --accent: 211 30% 20%;
+  --accent-foreground: 0 0% 96%;
 
   --destructive: 0 62.8% 30.6%;
-  --destructive-foreground: 210 20% 98%;
+  --destructive-foreground: 0 0% 96%;
 
-  --border: 217 20% 20%;
-  --input: 217 20% 20%;
-  --ring: 195 70% 50%;
+  --border: 211 30% 20%;
+  --input: 211 30% 20%;
+  --ring: 130 71% 55%;
 
-  --chart-1: 195 70% 50%;
-  --chart-2: 150 60% 45%;
-  --chart-3: 45 90% 55%;
-  --chart-4: 210 70% 50%;
+  --chart-1: 130 71% 55%;
+  --chart-2: 211 60% 40%;
+  --chart-3: 35 12% 54%;
+  --chart-4: 0 0% 60%;
   --chart-5: 0 70% 60%;
 
-  --sidebar: 222 25% 10%;
-  --sidebar-foreground: 210 20% 98%;
-  --sidebar-primary: 195 70% 50%;
-  --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 217 20% 18%;
-  --sidebar-accent-foreground: 210 20% 98%;
-  --sidebar-border: 217 20% 18%;
-  --sidebar-ring: 195 70% 50%;
+  --sidebar: 211 50% 8%;
+  --sidebar-foreground: 0 0% 96%;
+  --sidebar-primary: 130 71% 55%;
+  --sidebar-primary-foreground: 211 100% 20%;
+  --sidebar-accent: 211 30% 15%;
+  --sidebar-accent-foreground: 0 0% 96%;
+  --sidebar-border: 211 30% 15%;
+  --sidebar-ring: 130 71% 55%;
 }
 
 @layer base {
@@ -176,9 +176,6 @@
   }
   
   h1, h2, h3, h4, h5, h6 {
-    @apply font-heading tracking-tight text-foreground font-semibold;
+    @apply font-heading tracking-tight text-foreground font-bold;
   }
-  
-  /* Ahlex Brand - Custom Typography Tweaks based on "Fieldwork" */
-  /* Using Manrope as the closest free geometric sans match available via Google Fonts */
 }
