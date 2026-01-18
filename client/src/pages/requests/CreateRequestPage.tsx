@@ -13,6 +13,7 @@ import {
 import { 
   ArrowRight, 
   Check, 
+  ChevronDown,
   Calendar as CalendarIcon, 
   Paperclip, 
   Plus, 
@@ -34,11 +35,18 @@ import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 export default function CreateRequestPage() {
   const [step, setStep] = useState(1);
   const [method, setMethod] = useState<'manual' | 'ai' | null>(null);
   const [, setLocation] = useLocation();
+  const [deliveryLocation, setDeliveryLocation] = useState("Matriz - Av. Paulista, 1000 - SP");
 
   // Mock Budget Logic (RF-66 to RF-73)
   const budget = {
@@ -296,9 +304,37 @@ export default function CreateRequestPage() {
 
                         <div className="space-y-2">
                            <Label>Local de Entrega</Label>
-                           <div className="relative">
-                              <Building className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                              <Input className="pl-9" placeholder="Selecione ou digite o endereço..." defaultValue="Matriz - Av. Paulista, 1000 - SP" />
+                           <div className="relative flex items-center">
+                              <Building className="absolute left-3 h-4 w-4 text-muted-foreground z-10" />
+                              <Input 
+                                 className="pl-9 pr-12" 
+                                 placeholder="Selecione ou digite o endereço..." 
+                                 value={deliveryLocation}
+                                 onChange={(e) => setDeliveryLocation(e.target.value)}
+                              />
+                              <div className="absolute right-1">
+                                 <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                       <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground">
+                                          <ChevronDown className="h-4 w-4" />
+                                       </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end" className="w-[300px]">
+                                       <DropdownMenuItem onClick={() => setDeliveryLocation("Matriz - Av. Paulista, 1000 - SP")}>
+                                          Matriz - Av. Paulista, 1000 - SP
+                                       </DropdownMenuItem>
+                                       <DropdownMenuItem onClick={() => setDeliveryLocation("CD Logístico - Rod. Anhanguera, km 20 - SP")}>
+                                          CD Logístico - Rod. Anhanguera, km 20 - SP
+                                       </DropdownMenuItem>
+                                       <DropdownMenuItem onClick={() => setDeliveryLocation("Filial RJ - Av. Rio Branco, 50 - RJ")}>
+                                          Filial RJ - Av. Rio Branco, 50 - RJ
+                                       </DropdownMenuItem>
+                                       <DropdownMenuItem onClick={() => setDeliveryLocation("Fábrica - Manaus, AM")}>
+                                          Fábrica - Manaus, AM
+                                       </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                 </DropdownMenu>
+                              </div>
                            </div>
                         </div>
                       </div>
