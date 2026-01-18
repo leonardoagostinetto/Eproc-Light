@@ -32,6 +32,7 @@ export interface IStorage {
   // ============ USERS ============
   getUser(id: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
+  getUserByEmail(email: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
   getUsersByOrganization(organizationId: string): Promise<User[]>;
   updateUser(id: string, updates: Partial<InsertUser>): Promise<User | undefined>;
@@ -96,6 +97,11 @@ export class DatabaseStorage implements IStorage {
     return user || undefined;
   }
 
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.email, email));
+    return user || undefined;
+  }
+
   async createUser(insertUser: InsertUser): Promise<User> {
     const [user] = await db.insert(users).values(insertUser).returning();
     return user;
@@ -142,13 +148,13 @@ export class DatabaseStorage implements IStorage {
   }
 
   async listCompanies(organizationId: string, filters?: { type?: string; category?: string }): Promise<Company[]> {
-    let query = db.select().from(companies).where(eq(companies.organizationId, organizationId));
+    const conditions = [eq(companies.organizationId, organizationId)];
     
     if (filters?.type) {
-      query = query.where(eq(companies.type, filters.type)) as any;
+      conditions.push(eq(companies.type, filters.type));
     }
     
-    return await query.orderBy(desc(companies.createdAt));
+    return await db.select().from(companies).where(and(...conditions)).orderBy(desc(companies.createdAt));
   }
 
   async updateCompany(id: string, updates: Partial<InsertCompany>): Promise<Company | undefined> {

@@ -1,6 +1,7 @@
-import type { Express } from "express";
+import type { Express, Request, Response, NextFunction, RequestHandler } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { isAuthenticated } from "./replit_integrations/auth";
 import { 
   insertUserSchema, 
   insertOrganizationSchema,
@@ -12,13 +13,96 @@ import {
   insertCostCenterSchema,
 } from "@shared/schema";
 
+declare global {
+  namespace Express {
+    interface Request {
+      organizationId?: string;
+      appUser?: {
+        id: string;
+        organizationId: string;
+        email: string;
+        name: string;
+        role: string;
+      };
+    }
+  }
+}
+
+const requireOrganization: RequestHandler = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const user = req.user as any;
+    if (!user?.claims?.email) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+
+    const appUser = await storage.getUserByEmail(user.claims.email);
+    if (!appUser) {
+      return res.status(403).json({ error: "No organization access" });
+    }
+
+    req.organizationId = appUser.organizationId;
+    req.appUser = {
+      id: appUser.id,
+      organizationId: appUser.organizationId,
+      email: appUser.email,
+      name: appUser.name,
+      role: appUser.role,
+    };
+    next();
+  } catch (error) {
+    console.error("Error in requireOrganization middleware:", error);
+    res.status(500).json({ error: "Internal server error" });
+  }
+};
+
+const protectedRoute: RequestHandler[] = [isAuthenticated, requireOrganization];
+
+const requireAdmin: RequestHandler = async (req: Request, res: Response, next: NextFunction) => {
+  if (!req.appUser || req.appUser.role !== 'admin') {
+    return res.status(403).json({ error: "Admin access required" });
+  }
+  next();
+};
+
+const adminRoute: RequestHandler[] = [isAuthenticated, requireOrganization, requireAdmin];
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+
+  // ============ CURRENT USER (ME) ============
+  app.get("/api/me", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const user = req.user as any;
+      if (!user?.claims?.email) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const appUser = await storage.getUserByEmail(user.claims.email);
+      if (!appUser) {
+        return res.status(403).json({ error: "No organization access" });
+      }
+
+      const organization = await storage.getOrganization(appUser.organizationId);
+
+      res.json({
+        id: appUser.id,
+        email: appUser.email,
+        name: appUser.name,
+        role: appUser.role,
+        department: appUser.department,
+        organizationId: appUser.organizationId,
+        organization: organization ? { id: organization.id, name: organization.name } : null,
+      });
+    } catch (error) {
+      console.error("Error fetching current user:", error);
+      res.status(500).json({ error: "Failed to fetch user profile" });
+    }
+  });
   
   // ============ ORGANIZATIONS ============
-  app.get("/api/organizations", async (req, res) => {
+  app.get("/api/organizations", async (req: Request, res: Response) => {
     try {
       const organizations = await storage.listOrganizations();
       res.json(organizations);
@@ -28,9 +112,9 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/organizations/:id", async (req, res) => {
+  app.get("/api/organizations/:id", async (req: Request, res: Response) => {
     try {
-      const organization = await storage.getOrganization(req.params.id);
+      const organization = await storage.getOrganization(req.params.id as string);
       if (!organization) {
         return res.status(404).json({ error: "Organization not found" });
       }
@@ -41,7 +125,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/organizations", async (req, res) => {
+  app.post("/api/organizations", adminRoute, async (req: Request, res: Response) => {
     try {
       const validated = insertOrganizationSchema.parse(req.body);
       const organization = await storage.createOrganization(validated);
@@ -52,11 +136,14 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/organizations/:id", async (req, res) => {
+  app.patch("/api/organizations/:id", adminRoute, async (req: Request, res: Response) => {
     try {
+      if (req.organizationId !== req.params.id) {
+        return res.status(403).json({ error: "Can only modify your own organization" });
+      }
       const partialSchema = insertOrganizationSchema.partial();
       const validated = partialSchema.parse(req.body);
-      const organization = await storage.updateOrganization(req.params.id, validated);
+      const organization = await storage.updateOrganization(req.params.id as string, validated);
       if (!organization) {
         return res.status(404).json({ error: "Organization not found" });
       }
@@ -68,13 +155,9 @@ export async function registerRoutes(
   });
 
   // ============ USERS ============
-  app.get("/api/users", async (req, res) => {
+  app.get("/api/users", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const { organizationId } = req.query;
-      if (!organizationId || typeof organizationId !== 'string') {
-        return res.status(400).json({ error: "organizationId is required" });
-      }
-      const users = await storage.getUsersByOrganization(organizationId);
+      const users = await storage.getUsersByOrganization(req.organizationId!);
       res.json(users);
     } catch (error) {
       console.error("Error fetching users:", error);
@@ -82,11 +165,14 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/users/:id", async (req, res) => {
+  app.get("/api/users/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const user = await storage.getUser(req.params.id);
+      const user = await storage.getUser(req.params.id as string);
       if (!user) {
         return res.status(404).json({ error: "User not found" });
+      }
+      if (user.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
       }
       res.json(user);
     } catch (error) {
@@ -95,9 +181,12 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/users", async (req, res) => {
+  app.post("/api/users", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const validated = insertUserSchema.parse(req.body);
+      const validated = insertUserSchema.parse({
+        ...req.body,
+        organizationId: req.organizationId,
+      });
       const user = await storage.createUser(validated);
       res.status(201).json(user);
     } catch (error) {
@@ -106,14 +195,15 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/users/:id", async (req, res) => {
+  app.patch("/api/users/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const partialSchema = insertUserSchema.partial();
-      const validated = partialSchema.parse(req.body);
-      const user = await storage.updateUser(req.params.id, validated);
-      if (!user) {
+      const existingUser = await storage.getUser(req.params.id as string);
+      if (!existingUser || existingUser.organizationId !== req.organizationId) {
         return res.status(404).json({ error: "User not found" });
       }
+      const partialSchema = insertUserSchema.partial();
+      const validated = partialSchema.parse(req.body);
+      const user = await storage.updateUser(req.params.id as string, validated);
       res.json(user);
     } catch (error) {
       console.error("Error updating user:", error);
@@ -122,17 +212,14 @@ export async function registerRoutes(
   });
 
   // ============ COMPANIES ============
-  app.get("/api/companies", async (req, res) => {
+  app.get("/api/companies", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const { organizationId, type, category } = req.query;
-      if (!organizationId || typeof organizationId !== 'string') {
-        return res.status(400).json({ error: "organizationId is required" });
-      }
+      const { type, category } = req.query;
       const filters: any = {};
       if (type) filters.type = type;
       if (category) filters.category = category;
       
-      const companies = await storage.listCompanies(organizationId, filters);
+      const companies = await storage.listCompanies(req.organizationId!, filters);
       res.json(companies);
     } catch (error) {
       console.error("Error fetching companies:", error);
@@ -140,11 +227,14 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/companies/:id", async (req, res) => {
+  app.get("/api/companies/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const company = await storage.getCompany(req.params.id);
+      const company = await storage.getCompany(req.params.id as string);
       if (!company) {
         return res.status(404).json({ error: "Company not found" });
+      }
+      if (company.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
       }
       res.json(company);
     } catch (error) {
@@ -153,9 +243,12 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/companies", async (req, res) => {
+  app.post("/api/companies", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const validated = insertCompanySchema.parse(req.body);
+      const validated = insertCompanySchema.parse({
+        ...req.body,
+        organizationId: req.organizationId,
+      });
       const company = await storage.createCompany(validated);
       res.status(201).json(company);
     } catch (error) {
@@ -164,14 +257,15 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/companies/:id", async (req, res) => {
+  app.patch("/api/companies/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const partialSchema = insertCompanySchema.partial();
-      const validated = partialSchema.parse(req.body);
-      const company = await storage.updateCompany(req.params.id, validated);
-      if (!company) {
+      const existingCompany = await storage.getCompany(req.params.id as string);
+      if (!existingCompany || existingCompany.organizationId !== req.organizationId) {
         return res.status(404).json({ error: "Company not found" });
       }
+      const partialSchema = insertCompanySchema.partial();
+      const validated = partialSchema.parse(req.body);
+      const company = await storage.updateCompany(req.params.id as string, validated);
       res.json(company);
     } catch (error) {
       console.error("Error updating company:", error);
@@ -180,13 +274,9 @@ export async function registerRoutes(
   });
 
   // ============ COST CENTERS ============
-  app.get("/api/cost-centers", async (req, res) => {
+  app.get("/api/cost-centers", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const { organizationId } = req.query;
-      if (!organizationId || typeof organizationId !== 'string') {
-        return res.status(400).json({ error: "organizationId is required" });
-      }
-      const costCenters = await storage.listCostCenters(organizationId);
+      const costCenters = await storage.listCostCenters(req.organizationId!);
       res.json(costCenters);
     } catch (error) {
       console.error("Error fetching cost centers:", error);
@@ -194,11 +284,14 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/cost-centers/:id", async (req, res) => {
+  app.get("/api/cost-centers/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const costCenter = await storage.getCostCenter(req.params.id);
+      const costCenter = await storage.getCostCenter(req.params.id as string);
       if (!costCenter) {
         return res.status(404).json({ error: "Cost center not found" });
+      }
+      if (costCenter.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
       }
       res.json(costCenter);
     } catch (error) {
@@ -207,9 +300,12 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/cost-centers", async (req, res) => {
+  app.post("/api/cost-centers", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const validated = insertCostCenterSchema.parse(req.body);
+      const validated = insertCostCenterSchema.parse({
+        ...req.body,
+        organizationId: req.organizationId,
+      });
       const costCenter = await storage.createCostCenter(validated);
       res.status(201).json(costCenter);
     } catch (error) {
@@ -218,14 +314,15 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/cost-centers/:id", async (req, res) => {
+  app.patch("/api/cost-centers/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const partialSchema = insertCostCenterSchema.partial();
-      const validated = partialSchema.parse(req.body);
-      const costCenter = await storage.updateCostCenter(req.params.id, validated);
-      if (!costCenter) {
+      const existingCostCenter = await storage.getCostCenter(req.params.id as string);
+      if (!existingCostCenter || existingCostCenter.organizationId !== req.organizationId) {
         return res.status(404).json({ error: "Cost center not found" });
       }
+      const partialSchema = insertCostCenterSchema.partial();
+      const validated = partialSchema.parse(req.body);
+      const costCenter = await storage.updateCostCenter(req.params.id as string, validated);
       res.json(costCenter);
     } catch (error) {
       console.error("Error updating cost center:", error);
@@ -234,18 +331,15 @@ export async function registerRoutes(
   });
 
   // ============ REQUESTS/RFPs ============
-  app.get("/api/requests", async (req, res) => {
+  app.get("/api/requests", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const { organizationId, status, createdById } = req.query;
-      if (!organizationId || typeof organizationId !== 'string') {
-        return res.status(400).json({ error: "organizationId is required" });
-      }
+      const { status, createdById } = req.query;
       
       const filters: any = {};
       if (status && typeof status === 'string') filters.status = status;
       if (createdById && typeof createdById === 'string') filters.createdById = createdById;
       
-      const requests = await storage.listRequests(organizationId, filters);
+      const requests = await storage.listRequests(req.organizationId!, filters);
       res.json(requests);
     } catch (error) {
       console.error("Error fetching requests:", error);
@@ -253,11 +347,14 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/requests/:id", async (req, res) => {
+  app.get("/api/requests/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const request = await storage.getRequest(req.params.id);
+      const request = await storage.getRequest(req.params.id as string);
       if (!request) {
         return res.status(404).json({ error: "Request not found" });
+      }
+      if (request.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
       }
       res.json(request);
     } catch (error) {
@@ -266,9 +363,13 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/requests", async (req, res) => {
+  app.post("/api/requests", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const validated = insertRequestSchema.parse(req.body);
+      const validated = insertRequestSchema.parse({
+        ...req.body,
+        organizationId: req.organizationId,
+        createdById: req.appUser!.id,
+      });
       const request = await storage.createRequest(validated);
       res.status(201).json(request);
     } catch (error) {
@@ -277,14 +378,15 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/requests/:id", async (req, res) => {
+  app.patch("/api/requests/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const partialSchema = insertRequestSchema.partial();
-      const validated = partialSchema.parse(req.body);
-      const request = await storage.updateRequest(req.params.id, validated);
-      if (!request) {
+      const existingRequest = await storage.getRequest(req.params.id as string);
+      if (!existingRequest || existingRequest.organizationId !== req.organizationId) {
         return res.status(404).json({ error: "Request not found" });
       }
+      const partialSchema = insertRequestSchema.partial();
+      const validated = partialSchema.parse(req.body);
+      const request = await storage.updateRequest(req.params.id as string, validated);
       res.json(request);
     } catch (error) {
       console.error("Error updating request:", error);
@@ -292,12 +394,13 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/requests/:id/publish", async (req, res) => {
+  app.post("/api/requests/:id/publish", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const request = await storage.publishRequest(req.params.id);
-      if (!request) {
+      const existingRequest = await storage.getRequest(req.params.id as string);
+      if (!existingRequest || existingRequest.organizationId !== req.organizationId) {
         return res.status(404).json({ error: "Request not found" });
       }
+      const request = await storage.publishRequest(req.params.id as string);
       res.json(request);
     } catch (error) {
       console.error("Error publishing request:", error);
@@ -306,9 +409,13 @@ export async function registerRoutes(
   });
 
   // ============ REQUEST ITEMS ============
-  app.get("/api/requests/:requestId/items", async (req, res) => {
+  app.get("/api/requests/:requestId/items", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const items = await storage.listRequestItems(req.params.requestId);
+      const request = await storage.getRequest(req.params.requestId as string);
+      if (!request || request.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Request not found" });
+      }
+      const items = await storage.listRequestItems(req.params.requestId as string);
       res.json(items);
     } catch (error) {
       console.error("Error fetching request items:", error);
@@ -316,11 +423,15 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/request-items/:id", async (req, res) => {
+  app.get("/api/request-items/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const item = await storage.getRequestItem(parseInt(req.params.id));
+      const item = await storage.getRequestItem(parseInt(req.params.id as string));
       if (!item) {
         return res.status(404).json({ error: "Request item not found" });
+      }
+      const request = await storage.getRequest(item.requestId);
+      if (!request || request.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
       }
       res.json(item);
     } catch (error) {
@@ -329,8 +440,12 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/request-items", async (req, res) => {
+  app.post("/api/request-items", protectedRoute, async (req: Request, res: Response) => {
     try {
+      const request = await storage.getRequest(req.body.requestId);
+      if (!request || request.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const validated = insertRequestItemSchema.parse(req.body);
       const item = await storage.createRequestItem(validated);
       res.status(201).json(item);
@@ -340,12 +455,17 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/request-items/:id", async (req, res) => {
+  app.patch("/api/request-items/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const item = await storage.updateRequestItem(parseInt(req.params.id), req.body);
-      if (!item) {
+      const existingItem = await storage.getRequestItem(parseInt(req.params.id as string));
+      if (!existingItem) {
         return res.status(404).json({ error: "Request item not found" });
       }
+      const request = await storage.getRequest(existingItem.requestId);
+      if (!request || request.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      const item = await storage.updateRequestItem(parseInt(req.params.id as string), req.body);
       res.json(item);
     } catch (error) {
       console.error("Error updating request item:", error);
@@ -353,12 +473,17 @@ export async function registerRoutes(
     }
   });
 
-  app.delete("/api/request-items/:id", async (req, res) => {
+  app.delete("/api/request-items/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const deleted = await storage.deleteRequestItem(parseInt(req.params.id));
-      if (!deleted) {
+      const existingItem = await storage.getRequestItem(parseInt(req.params.id as string));
+      if (!existingItem) {
         return res.status(404).json({ error: "Request item not found" });
       }
+      const request = await storage.getRequest(existingItem.requestId);
+      if (!request || request.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      await storage.deleteRequestItem(parseInt(req.params.id as string));
       res.status(204).send();
     } catch (error) {
       console.error("Error deleting request item:", error);
@@ -367,16 +492,24 @@ export async function registerRoutes(
   });
 
   // ============ PROPOSALS ============
-  app.get("/api/proposals", async (req, res) => {
+  app.get("/api/proposals", protectedRoute, async (req: Request, res: Response) => {
     try {
       const { requestId, companyId } = req.query;
       
       if (requestId && typeof requestId === 'string') {
+        const request = await storage.getRequest(requestId);
+        if (!request || request.organizationId !== req.organizationId) {
+          return res.status(403).json({ error: "Access denied" });
+        }
         const proposals = await storage.listProposals(requestId);
         return res.json(proposals);
       }
       
       if (companyId && typeof companyId === 'string') {
+        const company = await storage.getCompany(companyId);
+        if (!company || company.organizationId !== req.organizationId) {
+          return res.status(403).json({ error: "Access denied" });
+        }
         const proposals = await storage.listProposalsByCompany(companyId);
         return res.json(proposals);
       }
@@ -388,11 +521,15 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/proposals/:id", async (req, res) => {
+  app.get("/api/proposals/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const proposal = await storage.getProposal(req.params.id);
+      const proposal = await storage.getProposal(req.params.id as string);
       if (!proposal) {
         return res.status(404).json({ error: "Proposal not found" });
+      }
+      const request = await storage.getRequest(proposal.requestId);
+      if (!request || request.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
       }
       res.json(proposal);
     } catch (error) {
@@ -401,9 +538,16 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/proposals", async (req, res) => {
+  app.post("/api/proposals", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const validated = insertProposalSchema.parse(req.body);
+      const request = await storage.getRequest(req.body.requestId);
+      if (!request) {
+        return res.status(404).json({ error: "Request not found" });
+      }
+      const validated = insertProposalSchema.parse({
+        ...req.body,
+        submittedById: req.appUser!.id,
+      });
       const proposal = await storage.createProposal(validated);
       res.status(201).json(proposal);
     } catch (error) {
@@ -412,14 +556,19 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/proposals/:id", async (req, res) => {
+  app.patch("/api/proposals/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const partialSchema = insertProposalSchema.partial();
-      const validated = partialSchema.parse(req.body);
-      const proposal = await storage.updateProposal(req.params.id, validated);
-      if (!proposal) {
+      const existingProposal = await storage.getProposal(req.params.id as string);
+      if (!existingProposal) {
         return res.status(404).json({ error: "Proposal not found" });
       }
+      const request = await storage.getRequest(existingProposal.requestId);
+      if (!request || request.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      const partialSchema = insertProposalSchema.partial();
+      const validated = partialSchema.parse(req.body);
+      const proposal = await storage.updateProposal(req.params.id as string, validated);
       res.json(proposal);
     } catch (error) {
       console.error("Error updating proposal:", error);
@@ -427,12 +576,17 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/proposals/:id/submit", async (req, res) => {
+  app.post("/api/proposals/:id/submit", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const proposal = await storage.submitProposal(req.params.id);
-      if (!proposal) {
+      const existingProposal = await storage.getProposal(req.params.id as string);
+      if (!existingProposal) {
         return res.status(404).json({ error: "Proposal not found" });
       }
+      const request = await storage.getRequest(existingProposal.requestId);
+      if (!request || request.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      const proposal = await storage.submitProposal(req.params.id as string);
       res.json(proposal);
     } catch (error) {
       console.error("Error submitting proposal:", error);
@@ -441,9 +595,17 @@ export async function registerRoutes(
   });
 
   // ============ PROPOSAL ITEMS ============
-  app.get("/api/proposals/:proposalId/items", async (req, res) => {
+  app.get("/api/proposals/:proposalId/items", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const items = await storage.listProposalItems(req.params.proposalId);
+      const proposal = await storage.getProposal(req.params.proposalId as string);
+      if (!proposal) {
+        return res.status(404).json({ error: "Proposal not found" });
+      }
+      const request = await storage.getRequest(proposal.requestId);
+      if (!request || request.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      const items = await storage.listProposalItems(req.params.proposalId as string);
       res.json(items);
     } catch (error) {
       console.error("Error fetching proposal items:", error);
@@ -451,11 +613,19 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/proposal-items/:id", async (req, res) => {
+  app.get("/api/proposal-items/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const item = await storage.getProposalItem(parseInt(req.params.id));
+      const item = await storage.getProposalItem(parseInt(req.params.id as string));
       if (!item) {
         return res.status(404).json({ error: "Proposal item not found" });
+      }
+      const proposal = await storage.getProposal(item.proposalId);
+      if (!proposal) {
+        return res.status(404).json({ error: "Proposal not found" });
+      }
+      const request = await storage.getRequest(proposal.requestId);
+      if (!request || request.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
       }
       res.json(item);
     } catch (error) {
@@ -464,8 +634,16 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/proposal-items", async (req, res) => {
+  app.post("/api/proposal-items", protectedRoute, async (req: Request, res: Response) => {
     try {
+      const proposal = await storage.getProposal(req.body.proposalId);
+      if (!proposal) {
+        return res.status(404).json({ error: "Proposal not found" });
+      }
+      const request = await storage.getRequest(proposal.requestId);
+      if (!request || request.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const validated = insertProposalItemSchema.parse(req.body);
       const item = await storage.createProposalItem(validated);
       res.status(201).json(item);
@@ -475,12 +653,21 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/proposal-items/:id", async (req, res) => {
+  app.patch("/api/proposal-items/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const item = await storage.updateProposalItem(parseInt(req.params.id), req.body);
-      if (!item) {
+      const existingItem = await storage.getProposalItem(parseInt(req.params.id as string));
+      if (!existingItem) {
         return res.status(404).json({ error: "Proposal item not found" });
       }
+      const proposal = await storage.getProposal(existingItem.proposalId);
+      if (!proposal) {
+        return res.status(404).json({ error: "Proposal not found" });
+      }
+      const request = await storage.getRequest(proposal.requestId);
+      if (!request || request.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      const item = await storage.updateProposalItem(parseInt(req.params.id as string), req.body);
       res.json(item);
     } catch (error) {
       console.error("Error updating proposal item:", error);
@@ -488,12 +675,21 @@ export async function registerRoutes(
     }
   });
 
-  app.delete("/api/proposal-items/:id", async (req, res) => {
+  app.delete("/api/proposal-items/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const deleted = await storage.deleteProposalItem(parseInt(req.params.id));
-      if (!deleted) {
+      const existingItem = await storage.getProposalItem(parseInt(req.params.id as string));
+      if (!existingItem) {
         return res.status(404).json({ error: "Proposal item not found" });
       }
+      const proposal = await storage.getProposal(existingItem.proposalId);
+      if (!proposal) {
+        return res.status(404).json({ error: "Proposal not found" });
+      }
+      const request = await storage.getRequest(proposal.requestId);
+      if (!request || request.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      await storage.deleteProposalItem(parseInt(req.params.id as string));
       res.status(204).send();
     } catch (error) {
       console.error("Error deleting proposal item:", error);
