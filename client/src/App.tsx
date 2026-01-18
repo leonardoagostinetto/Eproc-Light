@@ -6,7 +6,9 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 import MainLayout from "@/components/layout/MainLayout";
 import LoginPage from "@/pages/auth/LoginPage";
+import LandingPage from "@/pages/LandingPage";
 import DashboardPage from "@/pages/dashboard/DashboardPage";
+import { useAuth } from "@/hooks/use-auth";
 import RequestsPage from "@/pages/requests/RequestsPage";
 import CompaniesPage from "@/pages/companies/CompaniesPage";
 import ProposalsPage from "@/pages/proposals/ProposalsPage";
@@ -211,15 +213,37 @@ function Router() {
         </MainLayout>
       </Route>
 
-      {/* Default Redirect */}
+      {/* Root Route - conditional based on auth */}
       <Route path="/">
-        <Redirect to="/dashboard" />
+        <HomePage />
       </Route>
 
       {/* 404 */}
       <Route component={NotFound} />
     </Switch>
   );
+}
+
+function HomePage() {
+  const { isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center" data-testid="loading-spinner">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#003467]"></div>
+      </div>
+    );
+  }
+
+  if (isAuthenticated) {
+    return (
+      <MainLayout>
+        <DashboardPage />
+      </MainLayout>
+    );
+  }
+
+  return <LandingPage />;
 }
 
 function App() {
