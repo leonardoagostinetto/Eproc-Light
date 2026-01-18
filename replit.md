@@ -5,7 +5,14 @@ Comprehensive B2B e-procurement platform similar to SAP Ariba/Coupa, featuring m
 
 ## Recent Changes (2026-01-18)
 
-### Authentication System ✅ (NEW)
+### Proposal Evaluation Workflow ✅ (NEW)
+- **Proposal Detail Page**: View individual proposals with items, pricing, supplier info
+- **Comparison View**: Side-by-side proposal comparison at `/requests/:id/compare`
+- **Weighted Scoring System**: Configurable weights (price 40%, quality 30%, delivery 15%, technical 15%)
+- **Evaluation API**: `/api/evaluations` endpoints with auto-calculated overall score
+- **Accept/Reject Actions**: Workflow to accept or reject proposals with status updates
+
+### Authentication System ✅
 - **Replit Auth Integration**: OIDC-based authentication with Google, GitHub, Apple, email
 - **Session Management**: PostgreSQL-backed sessions with secure cookies
 - **Multi-tenant Security**: organizationId derived from authenticated user, not client input
@@ -83,12 +90,11 @@ Users:
 - **Build**: Vite, TypeScript
 
 ## Next Steps
-1. Add proposal evaluation workflow with scoring system
-2. Implement Brazilian fiscal compliance (ICMS, CFOP, NCM)
-3. Build AI-assisted RFP creation with LLM integration
-4. Add real-time notifications with WebSocket
-5. Implement file upload for documents
-6. Add supplier portal for external suppliers to submit proposals
+1. Implement Brazilian fiscal compliance (ICMS, CFOP, NCM)
+2. Build AI-assisted RFP creation with LLM integration
+3. Add real-time notifications with WebSocket
+4. Implement file upload for documents
+5. Add supplier portal for external suppliers to submit proposals
 
 ## Known Limitations (Current Demo)
 - Demo users linked by email (admin@acme.com.br, maria.santos@acme.com.br, joao.oliveira@acme.com.br)
