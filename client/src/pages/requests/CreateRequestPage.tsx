@@ -20,15 +20,24 @@ import {
   Sparkles,
   AlertCircle,
   Building,
-  DollarSign
+  DollarSign,
+  Globe,
+  Lock,
+  Search,
+  Zap,
+  Bot
 } from "lucide-react";
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Progress } from "@/components/ui/progress";
+import { Switch } from "@/components/ui/switch";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Badge } from "@/components/ui/badge";
 
 export default function CreateRequestPage() {
   const [step, setStep] = useState(1);
+  const [method, setMethod] = useState<'manual' | 'ai' | null>(null);
   const [, setLocation] = useLocation();
 
   // Mock Budget Logic (RF-66 to RF-73)
@@ -43,7 +52,7 @@ export default function CreateRequestPage() {
   const isWarningBudget = budgetUtilization > 80 && !isOverBudget;
 
   const handleNext = () => {
-    if (step < 3) setStep(step + 1);
+    if (step < 6) setStep(step + 1);
     else setLocation("/requests");
   };
 
@@ -51,16 +60,23 @@ export default function CreateRequestPage() {
     if (step > 1) setStep(step - 1);
   };
 
+  const startManual = () => {
+    setMethod('manual');
+    setStep(2);
+  };
+
+  const startAI = () => {
+    setMethod('ai');
+    setStep(2); // In a real app this would go to a chat interface, here we mock the pre-fill
+  };
+
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
+    <div className="max-w-6xl mx-auto space-y-6 pb-20">
       <div className="flex justify-between items-start">
         <div>
-          <h1 className="text-3xl font-heading font-bold text-[#003467]">Nova Requisição</h1>
-          <p className="text-muted-foreground">Preencha os dados abaixo para iniciar um processo de compra.</p>
+          <h1 className="text-3xl font-heading font-bold text-[#003467]">Nova Requisição (RFP/RFQ)</h1>
+          <p className="text-muted-foreground">Crie e publique oportunidades para o mercado.</p>
         </div>
-        <Button className="bg-gradient-to-r from-[#3DDE59] to-emerald-400 text-[#003467] font-bold border-none shadow-md hover:opacity-90">
-           <Sparkles className="mr-2 h-4 w-4" /> Preencher com IA
-        </Button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -68,30 +84,108 @@ export default function CreateRequestPage() {
         {/* Main Form */}
         <div className="lg:col-span-2 space-y-6">
           {/* Progress Steps */}
-          <div className="flex items-center justify-between px-6 py-4 bg-white border rounded-lg shadow-sm">
-            <StepIndicator step={1} currentStep={step} label="Dados Básicos" />
-            <div className={`h-px flex-1 mx-4 ${step > 1 ? 'bg-[#3DDE59]' : 'bg-gray-200'}`} />
-            <StepIndicator step={2} currentStep={step} label="Itens" />
-            <div className={`h-px flex-1 mx-4 ${step > 2 ? 'bg-[#3DDE59]' : 'bg-gray-200'}`} />
-            <StepIndicator step={3} currentStep={step} label="Revisão" />
-          </div>
+          {step > 1 && (
+            <div className="flex items-center justify-between px-6 py-4 bg-white border rounded-lg shadow-sm overflow-x-auto">
+              <StepIndicator step={2} currentStep={step} label="Escopo" />
+              <div className={`h-px w-8 mx-2 ${step > 2 ? 'bg-[#3DDE59]' : 'bg-gray-200'}`} />
+              <StepIndicator step={3} currentStep={step} label="Detalhes" />
+              <div className={`h-px w-8 mx-2 ${step > 3 ? 'bg-[#3DDE59]' : 'bg-gray-200'}`} />
+              <StepIndicator step={4} currentStep={step} label="Regras" />
+              <div className={`h-px w-8 mx-2 ${step > 4 ? 'bg-[#3DDE59]' : 'bg-gray-200'}`} />
+              <StepIndicator step={5} currentStep={step} label="Sourcing" />
+              <div className={`h-px w-8 mx-2 ${step > 5 ? 'bg-[#3DDE59]' : 'bg-gray-200'}`} />
+              <StepIndicator step={6} currentStep={step} label="Publicar" />
+            </div>
+          )}
 
-          <Card className="shadow-md border-none">
+          <Card className="shadow-md border-none min-h-[500px] flex flex-col">
             <CardHeader>
-               <CardTitle>{step === 1 ? 'Informações Gerais' : step === 2 ? 'Itens da Requisição' : 'Revisão e Envio'}</CardTitle>
+               <CardTitle>
+                 {step === 1 ? 'Iniciar Processo' : 
+                  step === 2 ? 'Definição do Escopo' : 
+                  step === 3 ? 'Detalhamento Técnico' :
+                  step === 4 ? 'Configuração da Concorrência' :
+                  step === 5 ? 'Seleção de Fornecedores (AI)' :
+                  'Revisão e Publicação'}
+               </CardTitle>
                <CardDescription>
-                 {step === 1 ? 'Defina o escopo, centro de custo e prazos.' : step === 2 ? 'Adicione produtos ou serviços detalhados.' : 'Confira os dados antes de submeter para aprovação.'}
+                 {step === 1 ? 'Escolha como deseja criar sua RFP.' : 
+                  step === 2 ? 'Defina o objetivo principal e categoria.' : 
+                  step === 3 ? 'Especifique os itens e requisitos.' :
+                  step === 4 ? 'Defina prazos, privacidade e regras de participação.' :
+                  step === 5 ? 'Nossa IA identificou os melhores parceiros para você.' :
+                  'Confira todos os dados antes de lançar ao mercado.'}
                </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-6">
+            
+            <CardContent className="space-y-6 flex-1">
+              {/* STEP 1: Method Selection */}
               {step === 1 && (
-                <div className="grid gap-6">
+                <div className="grid md:grid-cols-2 gap-6 h-full items-center py-8">
+                  <div 
+                    onClick={startManual}
+                    className="group border-2 border-dashed border-gray-200 hover:border-[#003467] rounded-xl p-8 cursor-pointer transition-all hover:bg-blue-50/50 flex flex-col items-center text-center space-y-4"
+                  >
+                    <div className="h-16 w-16 bg-blue-100 rounded-full flex items-center justify-center group-hover:scale-110 transition-transform">
+                      <Zap className="h-8 w-8 text-[#003467]" />
+                    </div>
+                    <div>
+                      <h3 className="text-xl font-bold text-[#003467]">Criação Manual</h3>
+                      <p className="text-sm text-muted-foreground mt-2">Defina especificações detalhadas passo a passo. Ideal para compradores experientes.</p>
+                    </div>
+                    <Button variant="outline" className="mt-4">Selecionar Manual</Button>
+                  </div>
+
+                  <div 
+                    onClick={startAI}
+                    className="group border-2 border-transparent bg-gradient-to-br from-[#3DDE59]/10 to-emerald-50 hover:to-emerald-100 rounded-xl p-8 cursor-pointer transition-all flex flex-col items-center text-center space-y-4 relative overflow-hidden"
+                  >
+                     <div className="absolute top-0 right-0 p-2 bg-[#3DDE59] text-[#003467] text-xs font-bold rounded-bl-lg">RECOMENDADO</div>
+                    <div className="h-16 w-16 bg-[#3DDE59]/20 rounded-full flex items-center justify-center group-hover:scale-110 transition-transform">
+                      <Sparkles className="h-8 w-8 text-emerald-700" />
+                    </div>
+                    <div>
+                      <h3 className="text-xl font-bold text-emerald-900">Ahlex AI Agent</h3>
+                      <p className="text-sm text-emerald-800/70 mt-2">Descreva sua necessidade em linguagem natural e deixe a IA estruturar a RFP para você.</p>
+                    </div>
+                    <Button className="mt-4 bg-[#3DDE59] text-[#003467] hover:bg-[#32c94d] border-none font-bold">
+                       <Bot className="mr-2 h-4 w-4" /> Conversar com Agent
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {/* STEP 2: Scope (Pre-filled if AI) */}
+              {step === 2 && (
+                <div className="grid gap-6 animate-in fade-in slide-in-from-right-4 duration-300">
+                  {method === 'ai' && (
+                    <Alert className="bg-emerald-50 border-emerald-200 mb-4">
+                      <Sparkles className="h-4 w-4 text-emerald-600" />
+                      <AlertTitle className="text-emerald-800 font-bold">Estrutura Gerada por IA</AlertTitle>
+                      <AlertDescription className="text-emerald-700">
+                        O Agente estruturou sua RFP baseada no prompt: "Preciso renovar o parque de notebooks para devs".
+                      </AlertDescription>
+                    </Alert>
+                  )}
                   <div className="grid gap-2">
-                    <Label htmlFor="title">Título da Requisição</Label>
-                    <Input id="title" placeholder="Ex: Equipamentos de TI para Novos Funcionários" />
+                    <Label htmlFor="title">Título da Concorrência</Label>
+                    <Input id="title" defaultValue={method === 'ai' ? "Renovação de Notebooks Alta Performance (Q1/2026)" : ""} placeholder="Ex: Aquisição de Servidores" />
                   </div>
                   
                   <div className="grid grid-cols-2 gap-4">
+                    <div className="grid gap-2">
+                      <Label>Tipo de Processo</Label>
+                      <Select defaultValue="rfp">
+                        <SelectTrigger>
+                          <SelectValue placeholder="Selecione..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="rfp">RFP (Request for Proposal)</SelectItem>
+                          <SelectItem value="rfq">RFQ (Request for Quotation)</SelectItem>
+                          <SelectItem value="rfi">RFI (Request for Information)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
                     <div className="grid gap-2">
                       <Label>Centro de Custo</Label>
                       <Select defaultValue="cc-it">
@@ -101,48 +195,38 @@ export default function CreateRequestPage() {
                         <SelectContent>
                           <SelectItem value="cc-it">CC-2026-TI (Tecnologia)</SelectItem>
                           <SelectItem value="cc-mkt">CC-2026-MKT (Marketing)</SelectItem>
-                          <SelectItem value="cc-hr">CC-2026-RH (Recursos Humanos)</SelectItem>
                         </SelectContent>
                       </Select>
-                    </div>
-                    <div className="grid gap-2">
-                      <Label>Data Necessária</Label>
-                      <Button variant="outline" className="w-full justify-start text-left font-normal text-muted-foreground">
-                        <CalendarIcon className="mr-2 h-4 w-4" /> Selecione uma data
-                      </Button>
                     </div>
                   </div>
 
                   <div className="grid gap-2">
-                    <Label>Justificativa</Label>
-                    <Textarea placeholder="Explique a necessidade desta compra..." className="min-h-[100px]" />
+                    <Label>Objetivo / Justificativa</Label>
+                    <Textarea 
+                      defaultValue={method === 'ai' ? "Aquisição de 50 unidades de notebooks de alta performance para atender a expansão do time de engenharia, com garantia on-site de 36 meses." : ""}
+                      placeholder="Descreva o objetivo desta contratação..." 
+                      className="min-h-[120px]" 
+                    />
                   </div>
                 </div>
               )}
 
-              {step === 2 && (
-                 <div className="space-y-4">
-                   <div className="border rounded-lg p-4 bg-muted/20 space-y-4 relative group">
-                     <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8">
-                           <Trash2 className="h-4 w-4" />
-                        </Button>
-                     </div>
+              {/* STEP 3: Details (Items) */}
+              {step === 3 && (
+                 <div className="space-y-4 animate-in fade-in slide-in-from-right-4 duration-300">
+                   <div className="border rounded-lg p-4 bg-muted/20 space-y-4 relative">
                      <div className="grid grid-cols-12 gap-4 items-end">
                        <div className="col-span-8 grid gap-2">
                          <Label>Item / Serviço</Label>
-                         <Input placeholder="Nome do produto ou serviço" defaultValue="Notebook Dell Latitude 5420" />
+                         <Input defaultValue={method === 'ai' ? "Notebook Workstation i9 32GB RAM" : ""} placeholder="Nome do item" />
                        </div>
                        <div className="col-span-4 grid gap-2">
                          <Label>Categoria</Label>
                          <Select defaultValue="hw">
-                            <SelectTrigger>
-                               <SelectValue />
-                            </SelectTrigger>
+                            <SelectTrigger><SelectValue /></SelectTrigger>
                             <SelectContent>
                                <SelectItem value="hw">Hardware</SelectItem>
                                <SelectItem value="sw">Software</SelectItem>
-                               <SelectItem value="sv">Serviços</SelectItem>
                             </SelectContent>
                          </Select>
                        </div>
@@ -150,7 +234,7 @@ export default function CreateRequestPage() {
                      <div className="grid grid-cols-12 gap-4">
                         <div className="col-span-3 grid gap-2">
                            <Label>Quantidade</Label>
-                           <Input type="number" defaultValue="2" />
+                           <Input type="number" defaultValue="50" />
                         </div>
                         <div className="col-span-3 grid gap-2">
                            <Label>Unidade</Label>
@@ -158,16 +242,14 @@ export default function CreateRequestPage() {
                               <SelectTrigger><SelectValue /></SelectTrigger>
                               <SelectContent>
                                  <SelectItem value="un">Unidade</SelectItem>
-                                 <SelectItem value="cx">Caixa</SelectItem>
-                                 <SelectItem value="hr">Horas</SelectItem>
                               </SelectContent>
                            </Select>
                         </div>
                         <div className="col-span-6 grid gap-2">
-                           <Label>Valor Estimado (Unit.)</Label>
+                           <Label>Target Price (Unit.)</Label>
                            <div className="relative">
                               <DollarSign className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                              <Input className="pl-9" placeholder="0,00" defaultValue="4000.00" />
+                              <Input className="pl-9" defaultValue="12000.00" />
                            </div>
                         </div>
                      </div>
@@ -176,69 +258,175 @@ export default function CreateRequestPage() {
                    <Button variant="outline" className="w-full border-dashed border-2 hover:border-[#3DDE59] hover:text-[#003467]">
                      <Plus className="mr-2 h-4 w-4" /> Adicionar Outro Item
                    </Button>
-
-                   <div className="pt-4 border-t">
-                     <Label>Anexos (Especificações, Cotações prévias)</Label>
-                     <div className="mt-2 border-2 border-dashed rounded-lg p-6 flex flex-col items-center justify-center text-muted-foreground hover:bg-muted/30 cursor-pointer transition-colors">
-                       <Paperclip className="h-8 w-8 mb-2" />
-                       <p className="text-sm">Arraste arquivos ou clique para selecionar</p>
-                     </div>
-                   </div>
                  </div>
               )}
 
-              {step === 3 && (
-                <div className="space-y-6">
-                  <Alert className="bg-emerald-50 border-emerald-200">
-                     <Sparkles className="h-4 w-4 text-emerald-600" />
-                     <AlertTitle className="text-emerald-800">Tudo pronto!</AlertTitle>
-                     <AlertDescription className="text-emerald-700">
-                        Sua requisição está completa e dentro do orçamento disponível.
-                     </AlertDescription>
-                  </Alert>
-
-                  <div className="bg-muted/30 p-4 rounded-lg space-y-4 border">
-                    <div className="grid grid-cols-2 gap-4 text-sm">
-                      <div>
-                        <span className="text-muted-foreground">Título:</span>
-                        <p className="font-medium text-[#003467]">Equipamentos de TI para Novos Funcionários</p>
-                      </div>
-                      <div>
-                        <span className="text-muted-foreground">Centro de Custo:</span>
-                        <p className="font-medium text-[#003467]">CC-2026-TI</p>
-                      </div>
-                      <div className="col-span-2">
-                        <span className="text-muted-foreground">Justificativa:</span>
-                        <p className="mt-1">Equipamentos padrão para onboarding dos novos desenvolvedores iniciando em Fevereiro.</p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div>
-                    <h4 className="font-bold text-[#003467] mb-3">Itens da Requisição</h4>
-                    <div className="border rounded-md divide-y">
-                      <div className="p-3 flex justify-between items-center text-sm bg-white">
-                        <div>
-                           <span className="font-medium block">Notebook Dell Latitude 5420</span>
-                           <span className="text-muted-foreground text-xs">Hardware • Unidade</span>
+              {/* STEP 4: Configuration (New) */}
+              {step === 4 && (
+                <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
+                   <div>
+                      <h3 className="font-bold text-[#003467] mb-4">Privacidade da Concorrência</h3>
+                      <RadioGroup defaultValue="private" className="grid grid-cols-2 gap-4">
+                        <div className="flex items-center space-x-2 border rounded-lg p-4 cursor-pointer hover:bg-gray-50 [&:has(:checked)]:border-[#3DDE59] [&:has(:checked)]:bg-[#3DDE59]/5">
+                          <RadioGroupItem value="public" id="public" />
+                          <Label htmlFor="public" className="cursor-pointer flex-1">
+                             <div className="flex items-center gap-2 font-bold mb-1"><Globe className="h-4 w-4" /> Aberta (Pública)</div>
+                             <div className="text-xs text-muted-foreground">Visível para todo o marketplace. Maior concorrência.</div>
+                          </Label>
                         </div>
-                        <div className="text-right">
-                           <span className="font-bold text-[#003467] block">R$ 8.000,00</span>
-                           <span className="text-muted-foreground text-xs">2 x R$ 4.000,00</span>
+                        <div className="flex items-center space-x-2 border rounded-lg p-4 cursor-pointer hover:bg-gray-50 [&:has(:checked)]:border-[#3DDE59] [&:has(:checked)]:bg-[#3DDE59]/5">
+                          <RadioGroupItem value="private" id="private" />
+                          <Label htmlFor="private" className="cursor-pointer flex-1">
+                             <div className="flex items-center gap-2 font-bold mb-1"><Lock className="h-4 w-4" /> Privada (Fechada)</div>
+                             <div className="text-xs text-muted-foreground">Apenas fornecedores convidados podem visualizar e participar.</div>
+                          </Label>
                         </div>
+                      </RadioGroup>
+                   </div>
+
+                   <div className="grid grid-cols-2 gap-6">
+                      <div className="space-y-2">
+                         <Label>Prazo para Propostas</Label>
+                         <div className="relative">
+                            <CalendarIcon className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                            <Input className="pl-9" type="date" />
+                         </div>
                       </div>
-                    </div>
-                  </div>
+                      <div className="space-y-2">
+                         <Label>Moeda Principal</Label>
+                         <Select defaultValue="brl">
+                            <SelectTrigger><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                               <SelectItem value="brl">BRL - Real Brasileiro</SelectItem>
+                               <SelectItem value="usd">USD - Dólar Americano</SelectItem>
+                            </SelectContent>
+                         </Select>
+                      </div>
+                   </div>
+
+                   <div className="flex items-center space-x-2 border p-4 rounded-lg bg-gray-50">
+                      <Switch id="partial" />
+                      <div className="flex-1">
+                         <Label htmlFor="partial" className="font-bold">Permitir Cotação Parcial</Label>
+                         <p className="text-xs text-muted-foreground">Fornecedores podem cotar apenas parte dos itens solicitados.</p>
+                      </div>
+                   </div>
+                </div>
+              )}
+
+              {/* STEP 5: AI Sourcing (New) */}
+              {step === 5 && (
+                <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
+                   <Alert className="bg-indigo-50 border-indigo-200">
+                      <Sparkles className="h-4 w-4 text-indigo-600" />
+                      <AlertTitle className="text-indigo-800 font-bold">Smart Sourcing Ativado</AlertTitle>
+                      <AlertDescription className="text-indigo-700">
+                         Nossa IA analisou 25.000 fornecedores e encontrou 3 matches ideais para "Notebooks Alta Performance".
+                      </AlertDescription>
+                   </Alert>
+
+                   <div className="space-y-3">
+                      <div className="flex justify-between items-center pb-2 border-b">
+                         <h3 className="font-bold text-[#003467]">Fornecedores Sugeridos</h3>
+                         <Button variant="ghost" size="sm" className="text-[#3DDE59]">
+                            <Plus className="mr-2 h-4 w-4" /> Adicionar Manualmente
+                         </Button>
+                      </div>
+
+                      {[
+                         { name: "Dell Enterprise Solutions", score: 98, status: "Homologado", location: "SP" },
+                         { name: "Lenovo Corporate", score: 95, status: "Homologado", location: "SP" },
+                         { name: "HP Brasil", score: 92, status: "Homologado", location: "SP" }
+                      ].map((supplier, idx) => (
+                         <div key={idx} className="flex items-center justify-between p-4 border rounded-lg bg-white hover:shadow-sm transition-shadow">
+                            <div className="flex items-center gap-4">
+                               <div className={`h-10 w-10 rounded-full flex items-center justify-center font-bold text-white ${idx === 0 ? 'bg-[#3DDE59]' : 'bg-gray-300'}`}>
+                                  {supplier.score}%
+                               </div>
+                               <div>
+                                  <div className="font-bold text-[#003467]">{supplier.name}</div>
+                                  <div className="flex gap-2 text-xs text-muted-foreground">
+                                     <Badge variant="outline" className="text-xs py-0 h-5 border-emerald-200 bg-emerald-50 text-emerald-700">{supplier.status}</Badge>
+                                     <span>{supplier.location}</span>
+                                  </div>
+                               </div>
+                            </div>
+                            <div className="flex items-center gap-2">
+                               <Switch defaultChecked={true} />
+                               <Label className="text-sm text-muted-foreground">Convidar</Label>
+                            </div>
+                         </div>
+                      ))}
+                   </div>
+
+                   <div className="flex items-center space-x-2 border p-4 rounded-lg bg-amber-50 border-amber-100">
+                      <Globe className="h-5 w-5 text-amber-600" />
+                      <div className="flex-1">
+                         <Label className="font-bold text-amber-900">Publicar no Marketplace Aberto?</Label>
+                         <p className="text-xs text-amber-800">Além dos convidados, permitir que outros fornecedores qualificados visualizem.</p>
+                      </div>
+                      <Switch />
+                   </div>
+                </div>
+              )}
+
+              {/* STEP 6: Review */}
+              {step === 6 && (
+                <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
+                   <div className="bg-muted/30 p-6 rounded-lg border space-y-4">
+                      <div className="flex justify-between items-start">
+                         <div>
+                            <h3 className="font-bold text-lg text-[#003467]">Renovação de Notebooks Alta Performance</h3>
+                            <Badge className="mt-2 bg-[#003467]">RFP - Privada</Badge>
+                         </div>
+                         <div className="text-right">
+                            <div className="text-sm text-muted-foreground">Budget Estimado</div>
+                            <div className="font-bold text-xl">R$ 600.000,00</div>
+                         </div>
+                      </div>
+                      
+                      <div className="grid grid-cols-3 gap-4 pt-4 border-t">
+                         <div>
+                            <span className="text-xs text-muted-foreground uppercase font-bold">Itens</span>
+                            <p className="font-medium">50 un. Notebooks</p>
+                         </div>
+                         <div>
+                            <span className="text-xs text-muted-foreground uppercase font-bold">Convidados</span>
+                            <p className="font-medium">3 Fornecedores</p>
+                         </div>
+                         <div>
+                            <span className="text-xs text-muted-foreground uppercase font-bold">Prazo</span>
+                            <p className="font-medium">15/02/2026</p>
+                         </div>
+                      </div>
+                   </div>
+
+                   <Alert className="bg-[#3DDE59]/10 border-[#3DDE59]">
+                      <Check className="h-4 w-4 text-emerald-700" />
+                      <AlertTitle className="text-emerald-800 font-bold">Pronto para Publicar</AlertTitle>
+                      <AlertDescription className="text-emerald-700">
+                         Os convites serão enviados automaticamente para os fornecedores selecionados assim que você confirmar.
+                      </AlertDescription>
+                   </Alert>
                 </div>
               )}
             </CardContent>
+
             <CardFooter className="flex justify-between border-t p-6 bg-gray-50/50">
-              <Button variant="ghost" onClick={handleBack} disabled={step === 1}>
-                Voltar
-              </Button>
-              <Button onClick={handleNext} className="gap-2 bg-[#003467] text-white hover:bg-[#002850] font-bold shadow-sm">
-                {step === 3 ? 'Enviar para Aprovação' : 'Próximo Passo'} <ArrowRight className="h-4 w-4" />
-              </Button>
+              {step === 1 ? (
+                <div className="w-full text-center text-xs text-muted-foreground">
+                   Selecione uma opção acima para começar
+                </div>
+              ) : (
+                <>
+                  <Button variant="ghost" onClick={handleBack}>
+                    Voltar
+                  </Button>
+                  <Button onClick={handleNext} className="gap-2 bg-[#003467] text-white hover:bg-[#002850] font-bold shadow-sm">
+                    {step === 6 ? 'Publicar RFP Agora' : 'Próximo Passo'} <ArrowRight className="h-4 w-4" />
+                  </Button>
+                </>
+              )}
             </CardFooter>
           </Card>
         </div>
@@ -319,7 +507,7 @@ function StepIndicator({ step, currentStep, label }: { step: number, currentStep
   const isCompleted = currentStep > step;
 
   return (
-    <div className="flex flex-col items-center gap-2">
+    <div className="flex flex-col items-center gap-2 min-w-[80px]">
       <div className={`
         w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold transition-all
         ${isCompleted ? 'bg-[#3DDE59] text-[#003467]' : isActive ? 'bg-[#003467] text-white ring-4 ring-[#003467]/10' : 'bg-gray-100 text-gray-400'}
