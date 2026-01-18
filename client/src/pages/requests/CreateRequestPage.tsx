@@ -62,7 +62,9 @@ export default function CreateRequestPage() {
     title: "",
     objective: "",
     itemName: "",
-    deadline: ""
+    deadline: "",
+    desiredDeliveryDate: "",
+    deliveryFlexible: false
   });
 
   // Effect to pre-fill data when AI method is selected
@@ -72,12 +74,14 @@ export default function CreateRequestPage() {
         ...prev,
         title: "Renovação de Notebooks Alta Performance (Q1/2026)",
         objective: "Aquisição de 50 unidades de notebooks de alta performance para atender a expansão do time de engenharia, com garantia on-site de 36 meses.",
-        itemName: "Notebook Workstation i9 32GB RAM"
+        itemName: "Notebook Workstation i9 32GB RAM",
+        desiredDeliveryDate: "2026-03-01",
+        deliveryFlexible: true
       }));
     }
   }, [method]);
 
-  const updateField = (field: string, value: string) => {
+  const updateField = (field: string, value: any) => {
     setFormData(prev => ({ ...prev, [field]: value }));
   };
 
@@ -270,6 +274,31 @@ export default function CreateRequestPage() {
                         </SelectContent>
                       </Select>
                     </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                     <div className="grid gap-2">
+                        <Label>Prazo Desejado de Entrega (Opcional)</Label>
+                        <div className="relative">
+                           <CalendarIcon className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                           <Input 
+                              type="date" 
+                              className="pl-9"
+                              value={formData.desiredDeliveryDate}
+                              onChange={(e) => updateField('desiredDeliveryDate', e.target.value)}
+                           />
+                        </div>
+                     </div>
+                     <div className="flex items-center space-x-2 border rounded-lg px-4 h-10 mt-8 bg-gray-50/50">
+                        <Switch 
+                           id="flexible" 
+                           checked={formData.deliveryFlexible}
+                           onCheckedChange={(checked) => updateField('deliveryFlexible', checked)}
+                        />
+                        <Label htmlFor="flexible" className="cursor-pointer font-medium text-sm text-muted-foreground">
+                           {formData.deliveryFlexible ? <span className="text-[#3DDE59] font-bold">Data Flexível</span> : <span>Data Fixa/Crítica</span>}
+                        </Label>
+                     </div>
                   </div>
 
                   <div className="grid gap-2">
