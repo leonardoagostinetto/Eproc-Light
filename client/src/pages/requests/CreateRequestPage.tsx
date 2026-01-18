@@ -340,15 +340,6 @@ export default function CreateRequestPage() {
                            <Switch id="partial" />
                         </div>
 
-                        {/* Offer Extension */}
-                        <div className="flex items-center justify-between space-x-2 border p-3 rounded-lg bg-white">
-                           <div className="flex-1">
-                              <Label htmlFor="extension" className="font-bold cursor-pointer">Prorrogação Automática</Label>
-                              <p className="text-xs text-muted-foreground">Estender prazo se houver lance no fim.</p>
-                           </div>
-                           <Switch id="extension" />
-                        </div>
-
                         {/* Offer Visibility (Sealed Bid) */}
                         <div className="flex items-center justify-between space-x-2 border p-3 rounded-lg bg-white">
                            <div className="flex-1">
