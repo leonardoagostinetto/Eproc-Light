@@ -278,6 +278,16 @@ export default function CreateRequestPage() {
                     <Input id="tags" placeholder="Ex: hardware, urgente, expansão, q1 (separadas por vírgula)" />
                     <p className="text-xs text-muted-foreground">Adicione etiquetas para facilitar a busca e filtragem futura.</p>
                   </div>
+
+                  <div className="grid gap-2">
+                    <Label>Anexos (Upload)</Label>
+                    <div className="border-2 border-dashed border-gray-200 rounded-lg p-6 flex flex-col items-center justify-center text-center hover:bg-gray-50 transition-colors cursor-pointer">
+                      <Paperclip className="h-8 w-8 text-muted-foreground mb-2" />
+                      <p className="text-sm font-medium text-[#003467]">Arraste arquivos ou clique para selecionar</p>
+                      <p className="text-xs text-muted-foreground mt-1">PDF, Excel, Word (Max. 10MB)</p>
+                      <Input type="file" className="hidden" />
+                    </div>
+                  </div>
                 </div>
               )}
 
