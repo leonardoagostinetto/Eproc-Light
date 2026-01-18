@@ -13,6 +13,7 @@ import {
   insertCostCenterSchema,
   insertProposalEvaluationSchema,
 } from "@shared/schema";
+import { validateCNPJ } from "@shared/fiscal";
 
 declare global {
   namespace Express {
@@ -246,6 +247,14 @@ export async function registerRoutes(
 
   app.post("/api/companies", protectedRoute, async (req: Request, res: Response) => {
     try {
+      // Validate CNPJ if provided
+      if (req.body.cnpj) {
+        const cnpjValidation = validateCNPJ(req.body.cnpj);
+        if (!cnpjValidation.valid) {
+          return res.status(400).json({ error: cnpjValidation.error || "CNPJ inválido" });
+        }
+      }
+      
       const validated = insertCompanySchema.parse({
         ...req.body,
         organizationId: req.organizationId,
@@ -264,6 +273,15 @@ export async function registerRoutes(
       if (!existingCompany || existingCompany.organizationId !== req.organizationId) {
         return res.status(404).json({ error: "Company not found" });
       }
+      
+      // Validate CNPJ if being updated
+      if (req.body.cnpj) {
+        const cnpjValidation = validateCNPJ(req.body.cnpj);
+        if (!cnpjValidation.valid) {
+          return res.status(400).json({ error: cnpjValidation.error || "CNPJ inválido" });
+        }
+      }
+      
       const partialSchema = insertCompanySchema.partial();
       const validated = partialSchema.parse(req.body);
       const company = await storage.updateCompany(req.params.id as string, validated);

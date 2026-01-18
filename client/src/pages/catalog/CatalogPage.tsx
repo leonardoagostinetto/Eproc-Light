@@ -93,7 +93,7 @@ export default function CatalogPage() {
   }
 
   const handleCreateCompany = async () => {
-    if (!formData.name || !formData.cnpj) return;
+    if (!formData.name || !formData.cnpj || !formData.cnpjValid) return;
     
     setIsSubmitting(true);
     try {
