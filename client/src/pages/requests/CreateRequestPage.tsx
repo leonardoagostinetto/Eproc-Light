@@ -264,51 +264,119 @@ export default function CreateRequestPage() {
               {/* STEP 4: Configuration (New) */}
               {step === 4 && (
                 <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
-                   <div>
-                      <h3 className="font-bold text-[#003467] mb-4">Privacidade da Concorrência</h3>
-                      <RadioGroup defaultValue="private" className="grid grid-cols-2 gap-4">
-                        <div className="flex items-center space-x-2 border rounded-lg p-4 cursor-pointer hover:bg-gray-50 [&:has(:checked)]:border-[#3DDE59] [&:has(:checked)]:bg-[#3DDE59]/5">
-                          <RadioGroupItem value="public" id="public" />
-                          <Label htmlFor="public" className="cursor-pointer flex-1">
-                             <div className="flex items-center gap-2 font-bold mb-1"><Globe className="h-4 w-4" /> Aberta (Pública)</div>
-                             <div className="text-xs text-muted-foreground">Visível para todo o marketplace. Maior concorrência.</div>
-                          </Label>
+                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <div className="space-y-4">
+                        <h3 className="font-bold text-[#003467] text-lg border-b pb-2">Configuração Básica</h3>
+                        
+                        <div className="space-y-2">
+                           <Label>Prazo para Propostas</Label>
+                           <div className="relative">
+                              <CalendarIcon className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                              <Input className="pl-9" type="date" />
+                           </div>
                         </div>
-                        <div className="flex items-center space-x-2 border rounded-lg p-4 cursor-pointer hover:bg-gray-50 [&:has(:checked)]:border-[#3DDE59] [&:has(:checked)]:bg-[#3DDE59]/5">
-                          <RadioGroupItem value="private" id="private" />
-                          <Label htmlFor="private" className="cursor-pointer flex-1">
-                             <div className="flex items-center gap-2 font-bold mb-1"><Lock className="h-4 w-4" /> Privada (Fechada)</div>
-                             <div className="text-xs text-muted-foreground">Apenas fornecedores convidados podem visualizar e participar.</div>
-                          </Label>
+
+                        <div className="space-y-2">
+                           <Label>Moeda Principal</Label>
+                           <Select defaultValue="brl">
+                              <SelectTrigger><SelectValue /></SelectTrigger>
+                              <SelectContent>
+                                 <SelectItem value="brl">BRL - Real Brasileiro</SelectItem>
+                                 <SelectItem value="usd">USD - Dólar Americano</SelectItem>
+                                 <SelectItem value="eur">EUR - Euro</SelectItem>
+                              </SelectContent>
+                           </Select>
                         </div>
-                      </RadioGroup>
+
+                        <div className="space-y-2">
+                           <Label>Local de Entrega</Label>
+                           <div className="relative">
+                              <Building className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                              <Input className="pl-9" placeholder="Selecione ou digite o endereço..." defaultValue="Matriz - Av. Paulista, 1000 - SP" />
+                           </div>
+                        </div>
+                      </div>
+
+                      <div className="space-y-4">
+                        <h3 className="font-bold text-[#003467] text-lg border-b pb-2">Privacidade e Acesso</h3>
+                        <RadioGroup defaultValue="private" className="space-y-3">
+                          <div className="flex items-center space-x-2 border rounded-lg p-3 cursor-pointer hover:bg-gray-50 [&:has(:checked)]:border-[#3DDE59] [&:has(:checked)]:bg-[#3DDE59]/5">
+                            <RadioGroupItem value="public" id="public" />
+                            <Label htmlFor="public" className="cursor-pointer flex-1">
+                               <div className="flex items-center gap-2 font-bold mb-1"><Globe className="h-4 w-4" /> Aberta (Pública)</div>
+                               <div className="text-xs text-muted-foreground">Visível para todo o marketplace.</div>
+                            </Label>
+                          </div>
+                          <div className="flex items-center space-x-2 border rounded-lg p-3 cursor-pointer hover:bg-gray-50 [&:has(:checked)]:border-[#3DDE59] [&:has(:checked)]:bg-[#3DDE59]/5">
+                            <RadioGroupItem value="private" id="private" />
+                            <Label htmlFor="private" className="cursor-pointer flex-1">
+                               <div className="flex items-center gap-2 font-bold mb-1"><Lock className="h-4 w-4" /> Privada (Fechada)</div>
+                               <div className="text-xs text-muted-foreground">Apenas fornecedores convidados.</div>
+                            </Label>
+                          </div>
+                        </RadioGroup>
+                      </div>
                    </div>
 
-                   <div className="grid grid-cols-2 gap-6">
-                      <div className="space-y-2">
-                         <Label>Prazo para Propostas</Label>
-                         <div className="relative">
-                            <CalendarIcon className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                            <Input className="pl-9" type="date" />
+                   <div className="space-y-4 pt-4 border-t">
+                      <h3 className="font-bold text-[#003467] text-lg">Regras de Negócio Avançadas</h3>
+                      
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {/* Alternative Offers */}
+                        <div className="flex items-center justify-between space-x-2 border p-3 rounded-lg bg-white">
+                           <div className="flex-1">
+                              <Label htmlFor="alternative" className="font-bold cursor-pointer">Aceitar Ofertas Alternativas</Label>
+                              <p className="text-xs text-muted-foreground">Fornecedor pode sugerir item similar.</p>
+                           </div>
+                           <Switch id="alternative" />
+                        </div>
+
+                        {/* Partial Bidding */}
+                        <div className="flex items-center justify-between space-x-2 border p-3 rounded-lg bg-white">
+                           <div className="flex-1">
+                              <Label htmlFor="partial" className="font-bold cursor-pointer">Permitir Cotação Parcial</Label>
+                              <p className="text-xs text-muted-foreground">Cotar apenas parte dos itens.</p>
+                           </div>
+                           <Switch id="partial" />
+                        </div>
+
+                        {/* Offer Extension */}
+                        <div className="flex items-center justify-between space-x-2 border p-3 rounded-lg bg-white">
+                           <div className="flex-1">
+                              <Label htmlFor="extension" className="font-bold cursor-pointer">Prorrogação Automática</Label>
+                              <p className="text-xs text-muted-foreground">Estender prazo se houver lance no fim.</p>
+                           </div>
+                           <Switch id="extension" />
+                        </div>
+
+                        {/* Offer Visibility (Sealed Bid) */}
+                        <div className="flex items-center justify-between space-x-2 border p-3 rounded-lg bg-white">
+                           <div className="flex-1">
+                              <Label htmlFor="sealed" className="font-bold cursor-pointer">Blind Sealed Bid</Label>
+                              <p className="text-xs text-muted-foreground">Comprador só vê ofertas após deadline.</p>
+                           </div>
+                           <Switch id="sealed" />
+                        </div>
+                      </div>
+
+                      <div className="space-y-2 mt-4">
+                         <Label>Considerações Fiscais (Contemplação)</Label>
+                         <Textarea placeholder="Descreva regras específicas de ICMS, IPI ou isenções aplicáveis a esta compra..." className="h-20" />
+                      </div>
+
+                      <div className="space-y-2 mt-4 pt-4 border-t">
+                         <div className="flex justify-between items-center mb-2">
+                            <Label className="font-bold text-base">Questionário de Qualificação</Label>
+                            <Button variant="outline" size="sm" className="h-8 border-dashed">
+                               <Plus className="mr-2 h-3 w-3" /> Adicionar Pergunta
+                            </Button>
                          </div>
-                      </div>
-                      <div className="space-y-2">
-                         <Label>Moeda Principal</Label>
-                         <Select defaultValue="brl">
-                            <SelectTrigger><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                               <SelectItem value="brl">BRL - Real Brasileiro</SelectItem>
-                               <SelectItem value="usd">USD - Dólar Americano</SelectItem>
-                            </SelectContent>
-                         </Select>
-                      </div>
-                   </div>
-
-                   <div className="flex items-center space-x-2 border p-4 rounded-lg bg-gray-50">
-                      <Switch id="partial" />
-                      <div className="flex-1">
-                         <Label htmlFor="partial" className="font-bold">Permitir Cotação Parcial</Label>
-                         <p className="text-xs text-muted-foreground">Fornecedores podem cotar apenas parte dos itens solicitados.</p>
+                         <div className="bg-muted/20 p-4 rounded-lg border border-dashed text-center">
+                            <p className="text-sm text-muted-foreground mb-2">Nenhum questionário vinculado.</p>
+                            <Button variant="link" className="text-[#003467] font-bold h-auto p-0">
+                               Carregar Template Padrão de TI &rarr;
+                            </Button>
+                         </div>
                       </div>
                    </div>
                 </div>
