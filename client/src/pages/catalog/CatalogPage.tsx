@@ -16,12 +16,12 @@ import {
 import { Link } from "wouter";
 
 const products = [
-  { id: 1, name: "Dell Latitude 5420 Laptop", category: "IT Hardware", price: 1250.00, contract: true, image: "https://images.unsplash.com/photo-1588872657578-a3d2e184590c?auto=format&fit=crop&q=80&w=200&h=200" },
-  { id: 2, name: "Ergonomic Office Chair", category: "Furniture", price: 349.99, contract: true, image: "https://images.unsplash.com/photo-1592078615290-033ee584e267?auto=format&fit=crop&q=80&w=200&h=200" },
-  { id: 3, name: "27-inch 4K Monitor", category: "IT Hardware", price: 420.00, contract: false, image: "https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?auto=format&fit=crop&q=80&w=200&h=200" },
-  { id: 4, name: "Corporate Stationery Kit", category: "Office Supplies", price: 45.00, contract: true, image: "https://images.unsplash.com/photo-1531346878377-a513bc95ba0d?auto=format&fit=crop&q=80&w=200&h=200" },
-  { id: 5, name: "Wireless Mouse & Keyboard", category: "IT Hardware", price: 85.00, contract: true, image: "https://images.unsplash.com/photo-1527864550417-7fd91fc51a46?auto=format&fit=crop&q=80&w=200&h=200" },
-  { id: 6, name: "Adobe Creative Cloud License", category: "Software", price: 599.00, contract: false, image: "https://images.unsplash.com/photo-1626785774573-4b799312c95d?auto=format&fit=crop&q=80&w=200&h=200" },
+  { id: 1, name: "Notebook Dell Latitude 5420", category: "Hardware TI", price: 6250.00, contract: true, image: "https://images.unsplash.com/photo-1588872657578-a3d2e184590c?auto=format&fit=crop&q=80&w=200&h=200" },
+  { id: 2, name: "Cadeira de Escritório Ergonômica", category: "Mobiliário", price: 1349.99, contract: true, image: "https://images.unsplash.com/photo-1592078615290-033ee584e267?auto=format&fit=crop&q=80&w=200&h=200" },
+  { id: 3, name: "Monitor 27 pol 4K", category: "Hardware TI", price: 2100.00, contract: false, image: "https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?auto=format&fit=crop&q=80&w=200&h=200" },
+  { id: 4, name: "Kit Papelaria Corporativa", category: "Suprimentos Escritório", price: 245.00, contract: true, image: "https://images.unsplash.com/photo-1531346878377-a513bc95ba0d?auto=format&fit=crop&q=80&w=200&h=200" },
+  { id: 5, name: "Kit Mouse & Teclado Sem Fio", category: "Hardware TI", price: 385.00, contract: true, image: "https://images.unsplash.com/photo-1527864550417-7fd91fc51a46?auto=format&fit=crop&q=80&w=200&h=200" },
+  { id: 6, name: "Licença Adobe Creative Cloud", category: "Software", price: 2599.00, contract: false, image: "https://images.unsplash.com/photo-1626785774573-4b799312c95d?auto=format&fit=crop&q=80&w=200&h=200" },
 ];
 
 export default function CatalogPage() {

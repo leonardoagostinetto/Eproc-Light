@@ -42,13 +42,13 @@ import {
 import { Link } from "wouter";
 
 const requestsData = [
-  { id: "RFQ-2026-001", title: "Enterprise Cloud Migration", type: "RFQ", supplier: "TechCorp Inc.", status: "Negotiation", amount: "$120,000", created: "2026-01-15", owner: "Sarah Connor" },
-  { id: "RFP-2026-002", title: "Global Logistics Partner", type: "RFP", supplier: "DHL Express", status: "Evaluation", amount: "$850,000", created: "2026-01-14", owner: "John Smith" },
-  { id: "REQ-2026-003", title: "Q1 Office Supplies", type: "Requisition", supplier: "OfficeDepot", status: "Approved", amount: "$4,500", created: "2026-01-14", owner: "Mike Ross" },
-  { id: "RFI-2026-004", title: "AI Analytics Tools", type: "RFI", supplier: "Multiple", status: "Open", amount: "N/A", created: "2026-01-12", owner: "Sarah Connor" },
-  { id: "REQ-2026-005", title: "Marketing Agency Retainer", type: "Requisition", supplier: "Pending", status: "Review", amount: "$35,000", created: "2026-01-12", owner: "Jessica Pearson" },
-  { id: "REQ-2026-006", title: "Employee Laptops Batch 2", type: "Requisition", supplier: "Dell Enterprise", status: "Draft", amount: "$45,000", created: "2026-01-10", owner: "Mike Ross" },
-  { id: "RFQ-2026-007", title: "Security Audit Services", type: "RFQ", supplier: "SecureOne", status: "Closed", amount: "$25,000", created: "2026-01-05", owner: "Harvey Specter" },
+  { id: "RFQ-2026-001", title: "Migração Nuvem Corporativa", type: "RFQ", supplier: "TechCorp Inc.", status: "Em Negociação", amount: "R$ 120.000", created: "15/01/2026", owner: "Sarah Connor" },
+  { id: "RFP-2026-002", title: "Parceiro Logística Global", type: "RFP", supplier: "DHL Express", status: "Em Avaliação", amount: "R$ 850.000", created: "14/01/2026", owner: "John Smith" },
+  { id: "REQ-2026-003", title: "Suprimentos Escritório Q1", type: "Requisição", supplier: "OfficeDepot", status: "Aprovado", amount: "R$ 4.500", created: "14/01/2026", owner: "Mike Ross" },
+  { id: "RFI-2026-004", title: "Ferramentas Analytics IA", type: "RFI", supplier: "Múltiplos", status: "Aberta", amount: "N/A", created: "12/01/2026", owner: "Sarah Connor" },
+  { id: "REQ-2026-005", title: "Contrato Agência Marketing", type: "Requisição", supplier: "Pendente", status: "Em Revisão", amount: "R$ 35.000", created: "12/01/2026", owner: "Jessica Pearson" },
+  { id: "REQ-2026-006", title: "Notebooks Funcionários - Lote 2", type: "Requisição", supplier: "Dell Enterprise", status: "Rascunho", amount: "R$ 45.000", created: "10/01/2026", owner: "Mike Ross" },
+  { id: "RFQ-2026-007", title: "Serviços Auditoria Segurança", type: "RFQ", supplier: "SecureOne", status: "Fechado", amount: "R$ 25.000", created: "05/01/2026", owner: "Harvey Specter" },
 ];
 
 export default function RequestsPage() {
@@ -56,16 +56,16 @@ export default function RequestsPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-heading font-bold text-foreground">Requests</h1>
-          <p className="text-muted-foreground">Manage all your RFPs, RFQs, and Purchase Requisitions.</p>
+          <h1 className="text-3xl font-heading font-bold text-foreground">Requisições</h1>
+          <p className="text-muted-foreground">Gerencie todas as suas RFPs, RFQs e Requisições de Compra.</p>
         </div>
         <div className="flex items-center gap-2">
            <Button variant="outline" className="gap-2">
-             <Download className="h-4 w-4" /> Export
+             <Download className="h-4 w-4" /> Exportar
            </Button>
            <Link href="/requests/new">
              <Button className="gap-2 shadow-md bg-[#003467] text-white hover:bg-[#002850]">
-               <Plus className="h-4 w-4" /> New Request
+               <Plus className="h-4 w-4" /> Nova Requisição
              </Button>
            </Link>
         </div>
@@ -76,7 +76,7 @@ export default function RequestsPage() {
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
              <div className="relative w-full md:w-96">
                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-               <Input placeholder="Search by ID, title, or supplier..." className="pl-9" />
+               <Input placeholder="Buscar por ID, título ou fornecedor..." className="pl-9" />
              </div>
              
              <div className="flex items-center gap-2 w-full md:w-auto overflow-x-auto pb-2 md:pb-0">
@@ -85,22 +85,22 @@ export default function RequestsPage() {
                    <SelectValue placeholder="Status" />
                  </SelectTrigger>
                  <SelectContent>
-                   <SelectItem value="all">All Status</SelectItem>
-                   <SelectItem value="open">Open</SelectItem>
-                   <SelectItem value="approved">Approved</SelectItem>
-                   <SelectItem value="draft">Draft</SelectItem>
+                   <SelectItem value="all">Todos Status</SelectItem>
+                   <SelectItem value="open">Aberta</SelectItem>
+                   <SelectItem value="approved">Aprovado</SelectItem>
+                   <SelectItem value="draft">Rascunho</SelectItem>
                  </SelectContent>
                </Select>
                
                <Select defaultValue="all">
                  <SelectTrigger className="w-[130px]">
-                   <SelectValue placeholder="Type" />
+                   <SelectValue placeholder="Tipo" />
                  </SelectTrigger>
                  <SelectContent>
-                   <SelectItem value="all">All Types</SelectItem>
+                   <SelectItem value="all">Todos Tipos</SelectItem>
                    <SelectItem value="rfq">RFQ</SelectItem>
                    <SelectItem value="rfp">RFP</SelectItem>
-                   <SelectItem value="req">Requisition</SelectItem>
+                   <SelectItem value="req">Requisição</SelectItem>
                  </SelectContent>
                </Select>
 
@@ -116,17 +116,17 @@ export default function RequestsPage() {
               <TableHeader>
                 <TableRow className="bg-muted/50">
                   <TableHead className="w-[120px]">ID</TableHead>
-                  <TableHead>Title</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Supplier</TableHead>
-                  <TableHead>Owner</TableHead>
+                  <TableHead>Título</TableHead>
+                  <TableHead>Tipo</TableHead>
+                  <TableHead>Fornecedor</TableHead>
+                  <TableHead>Responsável</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">
                     <Button variant="ghost" size="sm" className="-ml-3 h-8 data-[state=open]:bg-accent">
-                      Amount <ArrowUpDown className="ml-2 h-3 w-3" />
+                      Valor <ArrowUpDown className="ml-2 h-3 w-3" />
                     </Button>
                   </TableHead>
-                  <TableHead className="text-right">Created</TableHead>
+                  <TableHead className="text-right">Criado em</TableHead>
                   <TableHead className="w-[50px]"></TableHead>
                 </TableRow>
               </TableHeader>
@@ -155,11 +155,11 @@ export default function RequestsPage() {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          <DropdownMenuItem>View Details</DropdownMenuItem>
-                          <DropdownMenuItem>View Proposals</DropdownMenuItem>
+                          <DropdownMenuItem>Ver Detalhes</DropdownMenuItem>
+                          <DropdownMenuItem>Ver Propostas</DropdownMenuItem>
                           <DropdownMenuSeparator />
-                          <DropdownMenuItem>Edit Request</DropdownMenuItem>
-                          <DropdownMenuItem className="text-destructive">Delete</DropdownMenuItem>
+                          <DropdownMenuItem>Editar Requisição</DropdownMenuItem>
+                          <DropdownMenuItem className="text-destructive">Excluir</DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>
@@ -169,8 +169,8 @@ export default function RequestsPage() {
             </Table>
           </div>
           <div className="flex items-center justify-end space-x-2 py-4">
-            <Button variant="outline" size="sm">Previous</Button>
-            <Button variant="outline" size="sm">Next</Button>
+            <Button variant="outline" size="sm">Anterior</Button>
+            <Button variant="outline" size="sm">Próximo</Button>
           </div>
         </CardContent>
       </Card>
@@ -180,16 +180,16 @@ export default function RequestsPage() {
 
 function StatusBadge({ status }: { status: string }) {
   const styles: Record<string, string> = {
-    Negotiation: "bg-blue-50 text-blue-700 border-blue-200",
-    Approved: "bg-emerald-50 text-emerald-700 border-emerald-200",
-    Review: "bg-amber-50 text-amber-700 border-amber-200",
-    Draft: "bg-slate-100 text-slate-600 border-slate-200",
-    Evaluation: "bg-purple-50 text-purple-700 border-purple-200",
-    Closed: "bg-gray-100 text-gray-500 border-gray-200",
-    Open: "bg-sky-50 text-sky-700 border-sky-200",
+    "Em Negociação": "bg-blue-50 text-blue-700 border-blue-200",
+    "Aprovado": "bg-emerald-50 text-emerald-700 border-emerald-200",
+    "Em Revisão": "bg-amber-50 text-amber-700 border-amber-200",
+    "Rascunho": "bg-slate-100 text-slate-600 border-slate-200",
+    "Em Avaliação": "bg-purple-50 text-purple-700 border-purple-200",
+    "Fechado": "bg-gray-100 text-gray-500 border-gray-200",
+    "Aberta": "bg-sky-50 text-sky-700 border-sky-200",
   };
 
-  const style = styles[status] || styles.Draft;
+  const style = styles[status] || styles["Rascunho"];
 
   return (
     <Badge variant="outline" className={`${style} border px-2.5 py-0.5 font-medium`}>

@@ -11,10 +11,10 @@ import { Badge } from "@/components/ui/badge";
 import { Copy, FileText, Star, Clock } from "lucide-react";
 
 const templates = [
-  { id: 1, title: "Standard Employee Laptop", type: "IT Hardware", items: 3, uses: 124, lastUsed: "2 days ago" },
-  { id: 2, title: "Marketing Agency RFP", type: "Services", items: 1, uses: 12, lastUsed: "1 month ago" },
-  { id: 3, title: "Office Supplies Monthly", type: "Consumables", items: 15, uses: 45, lastUsed: "1 week ago" },
-  { id: 4, title: "Cloud Infrastructure Setup", type: "Software", items: 5, uses: 8, lastUsed: "3 days ago" },
+  { id: 1, title: "Notebook Padrão Funcionário", type: "Hardware TI", items: 3, uses: 124, lastUsed: "2 dias atrás" },
+  { id: 2, title: "RFP Agência de Marketing", type: "Serviços", items: 1, uses: 12, lastUsed: "1 mês atrás" },
+  { id: 3, title: "Suprimentos de Escritório Mensal", type: "Consumíveis", items: 15, uses: 45, lastUsed: "1 semana atrás" },
+  { id: 4, title: "Setup Infraestrutura Cloud", type: "Software", items: 5, uses: 8, lastUsed: "3 dias atrás" },
 ];
 
 export default function TemplatesPage() {
@@ -22,10 +22,10 @@ export default function TemplatesPage() {
     <div className="space-y-6">
       <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-3xl font-heading font-bold text-foreground">Templates</h1>
-          <p className="text-muted-foreground">Pre-configured requests for quick reordering.</p>
+          <h1 className="text-3xl font-heading font-bold text-foreground">Modelos (Templates)</h1>
+          <p className="text-muted-foreground">Requisições pré-configuradas para reordenação rápida.</p>
         </div>
-        <Button>Create New Template</Button>
+        <Button>Criar Novo Modelo</Button>
       </div>
 
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -43,10 +43,10 @@ export default function TemplatesPage() {
             <CardContent className="pb-3">
               <div className="flex items-center gap-4 text-sm text-muted-foreground">
                 <div className="flex items-center gap-1">
-                  <FileText className="h-3 w-3" /> {template.items} items
+                  <FileText className="h-3 w-3" /> {template.items} itens
                 </div>
                 <div className="flex items-center gap-1">
-                  <Copy className="h-3 w-3" /> {template.uses} uses
+                  <Copy className="h-3 w-3" /> {template.uses} usos
                 </div>
               </div>
             </CardContent>
@@ -55,7 +55,7 @@ export default function TemplatesPage() {
                 <span className="text-xs text-muted-foreground flex items-center gap-1">
                   <Clock className="h-3 w-3" /> {template.lastUsed}
                 </span>
-                <Button size="sm" variant="outline" className="bg-background">Use Template</Button>
+                <Button size="sm" variant="outline" className="bg-background">Usar Modelo</Button>
               </div>
             </CardFooter>
           </Card>

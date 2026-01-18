@@ -27,11 +27,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 const proposals = [
-  { id: "PROP-001", rfp: "RFP-2026-002", supplier: "TechCorp Inc.", amount: "$115,000", submitted: "2026-01-16", status: "Received", score: 85 },
-  { id: "PROP-002", rfp: "RFP-2026-002", supplier: "CloudNine Servers", amount: "$122,500", submitted: "2026-01-16", status: "Received", score: 82 },
-  { id: "PROP-003", rfp: "REQ-2026-005", supplier: "Creative Minds", amount: "$32,000", submitted: "2026-01-14", status: "Under Review", score: 90 },
-  { id: "PROP-004", rfp: "REQ-2026-001", supplier: "Global Logistics", amount: "$840,000", submitted: "2026-01-15", status: "Negotiating", score: 78 },
-  { id: "PROP-005", rfp: "REQ-2026-003", supplier: "OfficeDepot", amount: "$4,200", submitted: "2026-01-14", status: "Approved", score: 95 },
+  { id: "PROP-001", rfp: "RFP-2026-002", supplier: "TechCorp Inc.", amount: "R$ 115.000", submitted: "16/01/2026", status: "Recebida", score: 85 },
+  { id: "PROP-002", rfp: "RFP-2026-002", supplier: "CloudNine Servers", amount: "R$ 122.500", submitted: "16/01/2026", status: "Recebida", score: 82 },
+  { id: "PROP-003", rfp: "REQ-2026-005", supplier: "Creative Minds", amount: "R$ 32.000", submitted: "14/01/2026", status: "Em Análise", score: 90 },
+  { id: "PROP-004", rfp: "REQ-2026-001", supplier: "Global Logistics", amount: "R$ 840.000", submitted: "15/01/2026", status: "Em Negociação", score: 78 },
+  { id: "PROP-005", rfp: "REQ-2026-003", supplier: "OfficeDepot", amount: "R$ 4.200", submitted: "14/01/2026", status: "Aprovada", score: 95 },
 ];
 
 export default function ProposalsPage() {
@@ -39,12 +39,12 @@ export default function ProposalsPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-heading font-bold text-foreground">Proposals</h1>
-          <p className="text-muted-foreground">Manage and evaluate supplier proposals.</p>
+          <h1 className="text-3xl font-heading font-bold text-foreground">Propostas</h1>
+          <p className="text-muted-foreground">Gerencie e avalie propostas de fornecedores.</p>
         </div>
         <div className="flex items-center gap-2">
            <Button variant="outline" className="gap-2">
-             Compare Selected
+             Comparar Selecionadas
            </Button>
         </div>
       </div>
@@ -54,7 +54,7 @@ export default function ProposalsPage() {
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
              <div className="relative w-full md:w-96">
                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-               <Input placeholder="Search proposals..." className="pl-9" />
+               <Input placeholder="Buscar propostas..." className="pl-9" />
              </div>
              
              <div className="flex items-center gap-2 w-full md:w-auto overflow-x-auto pb-2 md:pb-0">
@@ -63,12 +63,12 @@ export default function ProposalsPage() {
                    <SelectValue placeholder="Status" />
                  </SelectTrigger>
                  <SelectContent>
-                   <SelectItem value="all">All Status</SelectItem>
-                   <SelectItem value="received">Received</SelectItem>
-                   <SelectItem value="review">Under Review</SelectItem>
-                   <SelectItem value="negotiating">Negotiating</SelectItem>
-                   <SelectItem value="approved">Approved</SelectItem>
-                   <SelectItem value="rejected">Rejected</SelectItem>
+                   <SelectItem value="all">Todos Status</SelectItem>
+                   <SelectItem value="received">Recebida</SelectItem>
+                   <SelectItem value="review">Em Análise</SelectItem>
+                   <SelectItem value="negotiating">Em Negociação</SelectItem>
+                   <SelectItem value="approved">Aprovada</SelectItem>
+                   <SelectItem value="rejected">Rejeitada</SelectItem>
                  </SelectContent>
                </Select>
                
@@ -82,13 +82,13 @@ export default function ProposalsPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Proposal ID</TableHead>
-                <TableHead>RFP Reference</TableHead>
-                <TableHead>Supplier</TableHead>
+                <TableHead>ID Proposta</TableHead>
+                <TableHead>Ref. RFP</TableHead>
+                <TableHead>Fornecedor</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead>Score</TableHead>
-                <TableHead className="text-right">Amount</TableHead>
-                <TableHead className="text-right">Submitted</TableHead>
+                <TableHead>Pontuação</TableHead>
+                <TableHead className="text-right">Valor</TableHead>
+                <TableHead className="text-right">Enviada em</TableHead>
                 <TableHead className="w-[50px]"></TableHead>
               </TableRow>
             </TableHeader>
@@ -128,17 +128,17 @@ export default function ProposalsPage() {
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem asChild>
                           <Link href={`/proposals/${prop.id}`}>
-                            <Eye className="mr-2 h-4 w-4" /> View Details
+                            <Eye className="mr-2 h-4 w-4" /> Ver Detalhes
                           </Link>
                         </DropdownMenuItem>
                         <DropdownMenuItem>
-                           <ArrowUpRight className="mr-2 h-4 w-4" /> Compare
+                           <ArrowUpRight className="mr-2 h-4 w-4" /> Comparar
                         </DropdownMenuItem>
                         <DropdownMenuItem className="text-emerald-600">
-                           <Check className="mr-2 h-4 w-4" /> Accept
+                           <Check className="mr-2 h-4 w-4" /> Aceitar
                         </DropdownMenuItem>
                         <DropdownMenuItem className="text-destructive">
-                           <X className="mr-2 h-4 w-4" /> Reject
+                           <X className="mr-2 h-4 w-4" /> Rejeitar
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -155,11 +155,11 @@ export default function ProposalsPage() {
 
 function getStatusColor(status: string) {
   switch (status.toLowerCase()) {
-    case "received": return "bg-blue-50 text-blue-700 border-blue-200";
-    case "under review": return "bg-purple-50 text-purple-700 border-purple-200";
-    case "negotiating": return "bg-amber-50 text-amber-700 border-amber-200";
-    case "approved": return "bg-emerald-50 text-emerald-700 border-emerald-200";
-    case "rejected": return "bg-red-50 text-red-700 border-red-200";
+    case "recebida": return "bg-blue-50 text-blue-700 border-blue-200";
+    case "em análise": return "bg-purple-50 text-purple-700 border-purple-200";
+    case "em negociação": return "bg-amber-50 text-amber-700 border-amber-200";
+    case "aprovada": return "bg-emerald-50 text-emerald-700 border-emerald-200";
+    case "rejeitada": return "bg-red-50 text-red-700 border-red-200";
     default: return "bg-gray-100 text-gray-700 border-gray-200";
   }
 }
