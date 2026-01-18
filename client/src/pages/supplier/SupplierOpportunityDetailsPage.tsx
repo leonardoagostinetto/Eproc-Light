@@ -208,7 +208,10 @@ export default function SupplierOpportunityDetailsPage() {
                  </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                 <Button className="w-full bg-[#3DDE59] text-[#003467] font-bold hover:bg-[#32c94d] h-12 text-base shadow-sm">
+                 <Button 
+                    onClick={() => setLocation(`/supplier/opportunities/${opportunity.id}/proposal`)}
+                    className="w-full bg-[#3DDE59] text-[#003467] font-bold hover:bg-[#32c94d] h-12 text-base shadow-sm"
+                 >
                     <Send className="mr-2 h-4 w-4" /> Iniciar Proposta
                  </Button>
                  <Button variant="outline" className="w-full bg-transparent text-white border-white/20 hover:bg-white/10 hover:text-white">
