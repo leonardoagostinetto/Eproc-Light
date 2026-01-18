@@ -19,7 +19,8 @@ import {
   Settings, 
   LogOut,
   PieChart,
-  Copy
+  Copy,
+  ChevronRight
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 
@@ -28,62 +29,84 @@ export function AppSidebar() {
 
   const mainMenuItems = [
     { title: "Dashboard", icon: LayoutDashboard, url: "/dashboard" },
-    { title: "Requests", icon: FileText, url: "/requests" },
-    { title: "Proposals", icon: FileCheck, url: "/proposals" },
-    { title: "Companies", icon: Building2, url: "/companies" },
+    { title: "Requisições", icon: FileText, url: "/requests" },
+    { title: "Propostas", icon: FileCheck, url: "/proposals" },
+    { title: "Empresas", icon: Building2, url: "/companies" },
   ];
 
   const toolsMenuItems = [
-    { title: "Budget Control", icon: PieChart, url: "/budget" },
+    { title: "Orçamento", icon: PieChart, url: "/budget" },
     { title: "Templates", icon: Copy, url: "/templates" },
-    { title: "Notifications", icon: Bell, url: "/notifications" },
+    { title: "Notificações", icon: Bell, url: "/notifications" },
   ];
 
   return (
-    <Sidebar collapsible="icon">
-      <SidebarHeader className="border-b border-sidebar-border h-16 flex items-center px-4">
-        <div className="flex items-center gap-2 font-bold text-xl text-sidebar-primary-foreground">
-          <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center shadow-md">
-            <span className="text-white text-lg font-bold">A</span>
+    <Sidebar collapsible="icon" className="border-r border-sidebar-border/50">
+      <SidebarHeader className="h-16 flex items-center px-4 bg-sidebar">
+        <div className="flex items-center gap-3 font-bold text-xl text-sidebar-primary-foreground w-full">
+          <div className="w-8 h-8 bg-sidebar-primary rounded flex items-center justify-center shadow-lg shrink-0">
+            <span className="text-white text-lg font-bold font-heading">A</span>
           </div>
-          <span className="group-data-[collapsible=icon]:hidden font-heading tracking-tight">Ahlex E-proc</span>
+          <span className="group-data-[collapsible=icon]:hidden font-heading tracking-tight text-sidebar-foreground truncate">Ahlex</span>
         </div>
       </SidebarHeader>
       
-      <SidebarContent>
-        <SidebarMenu className="mt-4 px-2">
+      <SidebarContent className="bg-sidebar">
+        <SidebarMenu className="mt-6 px-3 gap-1">
           {mainMenuItems.map((item) => (
             <SidebarMenuItem key={item.title}>
               <SidebarMenuButton 
                 asChild 
                 isActive={location === item.url || location.startsWith(`${item.url}/`)}
                 tooltip={item.title}
-                className="hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-all duration-200"
+                className="
+                  h-10 
+                  data-[active=true]:bg-sidebar-primary/10 
+                  data-[active=true]:text-sidebar-primary 
+                  data-[active=true]:font-medium
+                  hover:bg-sidebar-accent 
+                  hover:text-sidebar-foreground
+                  transition-all duration-200
+                  group/button
+                "
               >
-                <Link href={item.url}>
-                  <item.icon className="h-5 w-5" />
-                  <span>{item.title}</span>
+                <Link href={item.url} className="flex items-center justify-between w-full">
+                  <div className="flex items-center gap-3">
+                    <item.icon className="h-4.5 w-4.5 opacity-80 group-data-[active=true]/button:opacity-100" />
+                    <span>{item.title}</span>
+                  </div>
+                  {location === item.url && (
+                    <ChevronRight className="h-3 w-3 opacity-50 group-data-[collapsible=icon]:hidden" />
+                  )}
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
           ))}
         </SidebarMenu>
 
-        <SidebarGroup className="mt-4">
-          <SidebarGroupLabel className="px-2 text-xs font-semibold text-sidebar-foreground/60 uppercase tracking-wider group-data-[collapsible=icon]:hidden">
-            Tools & Insights
+        <SidebarGroup className="mt-6">
+          <SidebarGroupLabel className="px-3 text-[10px] font-bold text-sidebar-foreground/40 uppercase tracking-widest group-data-[collapsible=icon]:hidden mb-2">
+            Ferramentas
           </SidebarGroupLabel>
-          <SidebarMenu className="px-2 mt-2">
+          <SidebarMenu className="px-3 gap-1">
             {toolsMenuItems.map((item) => (
               <SidebarMenuItem key={item.title}>
                 <SidebarMenuButton 
                   asChild 
                   isActive={location === item.url}
                   tooltip={item.title}
-                  className="hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-all duration-200"
+                  className="
+                    h-10 
+                    data-[active=true]:bg-sidebar-primary/10 
+                    data-[active=true]:text-sidebar-primary 
+                    data-[active=true]:font-medium
+                    hover:bg-sidebar-accent 
+                    hover:text-sidebar-foreground
+                    transition-all duration-200
+                  "
                 >
                   <Link href={item.url}>
-                    <item.icon className="h-5 w-5" />
+                    <item.icon className="h-4.5 w-4.5 opacity-80" />
                     <span>{item.title}</span>
                   </Link>
                 </SidebarMenuButton>
@@ -93,18 +116,18 @@ export function AppSidebar() {
         </SidebarGroup>
       </SidebarContent>
 
-      <SidebarFooter className="border-t border-sidebar-border p-4">
+      <SidebarFooter className="border-t border-sidebar-border/30 p-4 bg-sidebar">
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton tooltip="Settings">
-              <Settings className="h-5 w-5" />
-              <span>Settings</span>
+            <SidebarMenuButton tooltip="Configurações" className="text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent">
+              <Settings className="h-4.5 w-4.5" />
+              <span>Configurações</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
-            <SidebarMenuButton tooltip="Logout" className="text-destructive hover:text-destructive">
-              <LogOut className="h-5 w-5" />
-              <span>Logout</span>
+            <SidebarMenuButton tooltip="Sair" className="text-destructive/80 hover:text-destructive hover:bg-destructive/10">
+              <LogOut className="h-4.5 w-4.5" />
+              <span>Sair</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
