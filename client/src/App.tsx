@@ -29,10 +29,6 @@ import AdminDashboardPage from "@/pages/admin/AdminDashboardPage";
 import AdminUsersPage from "@/pages/admin/AdminUsersPage";
 import AdminWorkflowPage from "@/pages/admin/AdminWorkflowPage";
 import AdminFiscalPage from "@/pages/admin/AdminFiscalPage";
-import AdminMasterDataPage from "@/pages/admin/AdminMasterDataPage";
-import AdminContentPage from "@/pages/admin/AdminContentPage";
-import AdminSupplierConfigPage from "@/pages/admin/AdminSupplierConfigPage";
-import AdminAuditPage from "@/pages/admin/AdminAuditPage";
 
 function Router() {
   return (
@@ -139,26 +135,6 @@ function Router() {
       <Route path="/admin/fiscal">
         <MainLayout>
           <AdminFiscalPage />
-        </MainLayout>
-      </Route>
-      <Route path="/admin/master-data">
-        <MainLayout>
-          <AdminMasterDataPage />
-        </MainLayout>
-      </Route>
-      <Route path="/admin/content">
-        <MainLayout>
-          <AdminContentPage />
-        </MainLayout>
-      </Route>
-      <Route path="/admin/supplier-config">
-        <MainLayout>
-          <AdminSupplierConfigPage />
-        </MainLayout>
-      </Route>
-      <Route path="/admin/audit">
-        <MainLayout>
-          <AdminAuditPage />
         </MainLayout>
       </Route>
 

@@ -24,12 +24,7 @@ import {
   Briefcase,
   Users,
   UserCircle,
-  ShieldAlert,
-  Database,
-  Layers,
-  FileBox,
-  ShieldCheck,
-  History
+  ShieldAlert
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 
@@ -61,20 +56,7 @@ export function AppSidebar() {
     { title: "Organização", icon: Users, url: "/settings/organization" },
   ];
 
-  const adminMenu = [
-    { title: "Dashboard", icon: LayoutDashboard, url: "/admin/dashboard" },
-    { title: "Gestão de Usuários", icon: Users, url: "/admin/users" },
-    { title: "Dados Mestres", icon: Database, url: "/admin/master-data" },
-    { title: "Conteúdo & Catálogo", icon: FileBox, url: "/admin/content" },
-    { title: "Workflow & Aprovações", icon: Layers, url: "/admin/workflows" },
-    { title: "Configurações Fiscais", icon: Settings, url: "/admin/fiscal" },
-    { title: "Config. Fornecedores", icon: ShieldCheck, url: "/admin/supplier-config" },
-    { title: "Auditoria & Logs", icon: History, url: "/admin/audit" },
-  ];
-
-  const isAdminMode = location.startsWith("/admin");
-
-  const menuItems = isSupplierMode ? supplierMenu : (isAdminMode ? adminMenu : buyerMenu);
+  const menuItems = isSupplierMode ? supplierMenu : buyerMenu;
 
   return (
     <Sidebar collapsible="icon" className="border-r-0 shadow-xl bg-[#003467]">
@@ -84,9 +66,7 @@ export function AppSidebar() {
           <div className="w-8 h-8 rounded-sm bg-[#3DDE59] flex items-center justify-center shrink-0">
              <span className="font-heading font-extrabold text-[#003467]">a</span>
           </div>
-          <span className="group-data-[collapsible=icon]:hidden font-heading font-extrabold tracking-tight text-white">ahlex<span className="text-[#3DDE59]">.</span>
-             {isAdminMode && <span className="ml-2 text-[10px] font-normal opacity-50 uppercase tracking-widest border border-white/20 px-1 rounded">Admin</span>}
-          </span>
+          <span className="group-data-[collapsible=icon]:hidden font-heading font-extrabold tracking-tight text-white">ahlex<span className="text-[#3DDE59]">.</span></span>
         </div>
       </SidebarHeader>
       
@@ -122,8 +102,7 @@ export function AppSidebar() {
           ))}
         </SidebarMenu>
 
-        {!isSupplierMode && !isAdminMode && (
-          <SidebarGroup className="mt-6">
+        {!isSupplierMode && (
           <SidebarGroup className="mt-6">
             <SidebarGroupLabel className="px-3 text-[10px] font-bold text-white/40 uppercase tracking-widest group-data-[collapsible=icon]:hidden mb-2">
               Ferramentas
@@ -161,7 +140,7 @@ export function AppSidebar() {
 
       <SidebarFooter className="border-t border-white/10 p-4 bg-[#003467]">
         <SidebarMenu>
-          {!isSupplierMode && !isAdminMode ? (
+          {!isSupplierMode ? (
              <>
                <SidebarMenuItem>
                  <SidebarMenuButton asChild tooltip="Modo Admin" className="text-white/60 hover:text-white hover:bg-white/5 rounded-sm">
@@ -180,15 +159,6 @@ export function AppSidebar() {
                  </SidebarMenuButton>
                </SidebarMenuItem>
              </>
-          ) : isAdminMode ? (
-             <SidebarMenuItem>
-               <SidebarMenuButton asChild tooltip="Sair do Admin" className="text-white/60 hover:text-white hover:bg-white/5 rounded-sm">
-                 <Link href="/dashboard">
-                   <LayoutDashboard className="h-4.5 w-4.5" />
-                   <span>Voltar para Loja</span>
-                 </Link>
-               </SidebarMenuButton>
-             </SidebarMenuItem>
           ) : (
              <SidebarMenuItem>
                <SidebarMenuButton asChild tooltip="Modo Comprador" className="text-white/60 hover:text-white hover:bg-white/5 rounded-sm">
