@@ -337,6 +337,25 @@ export default function CreateRequestPage() {
                            </div>
                         </div>
                      </div>
+
+                     <div className="border-t pt-4">
+                       <Label className="text-xs text-muted-foreground uppercase font-bold mb-2 block">Anexos do Item</Label>
+                       <div className="border border-dashed border-gray-200 rounded-lg p-3 flex items-center justify-between hover:bg-gray-50 transition-colors cursor-pointer group">
+                          <div className="flex items-center gap-3">
+                             <div className="h-8 w-8 bg-blue-50 rounded-full flex items-center justify-center text-blue-500 group-hover:scale-110 transition-transform">
+                                <Paperclip className="h-4 w-4" />
+                             </div>
+                             <div>
+                                <p className="text-sm font-medium text-[#003467]">Anexar especificação técnica</p>
+                                <p className="text-xs text-muted-foreground">Opcional • Max. 5MB</p>
+                             </div>
+                          </div>
+                          <Button variant="ghost" size="sm" className="text-blue-600 font-bold text-xs h-7">
+                             Upload
+                          </Button>
+                          <Input type="file" className="hidden" />
+                       </div>
+                    </div>
                    </div>
                    
                    <Button variant="outline" className="w-full border-dashed border-2 hover:border-[#3DDE59] hover:text-[#003467]">
