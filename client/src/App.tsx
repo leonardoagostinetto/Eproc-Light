@@ -25,6 +25,10 @@ import SupplierProposalPage from "@/pages/supplier/SupplierProposalPage";
 import SupplierOrdersPage from "@/pages/supplier/SupplierOrdersPage";
 import SupplierProfilePage from "@/pages/supplier/SupplierProfilePage";
 import OrganizationPage from "@/pages/settings/OrganizationPage";
+import AdminDashboardPage from "@/pages/admin/AdminDashboardPage";
+import AdminUsersPage from "@/pages/admin/AdminUsersPage";
+import AdminWorkflowPage from "@/pages/admin/AdminWorkflowPage";
+import AdminFiscalPage from "@/pages/admin/AdminFiscalPage";
 
 function Router() {
   return (
@@ -109,6 +113,28 @@ function Router() {
       <Route path="/settings/organization">
         <MainLayout>
           <OrganizationPage />
+        </MainLayout>
+      </Route>
+
+      {/* Admin Routes */}
+      <Route path="/admin/dashboard">
+        <MainLayout>
+          <AdminDashboardPage />
+        </MainLayout>
+      </Route>
+      <Route path="/admin/users">
+        <MainLayout>
+          <AdminUsersPage />
+        </MainLayout>
+      </Route>
+      <Route path="/admin/workflows">
+        <MainLayout>
+          <AdminWorkflowPage />
+        </MainLayout>
+      </Route>
+      <Route path="/admin/fiscal">
+        <MainLayout>
+          <AdminFiscalPage />
         </MainLayout>
       </Route>
 

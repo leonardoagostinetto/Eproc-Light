@@ -23,7 +23,8 @@ import {
   ShoppingBag,
   Briefcase,
   Users,
-  UserCircle
+  UserCircle,
+  ShieldAlert
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 
@@ -140,14 +141,24 @@ export function AppSidebar() {
       <SidebarFooter className="border-t border-white/10 p-4 bg-[#003467]">
         <SidebarMenu>
           {!isSupplierMode ? (
-             <SidebarMenuItem>
-               <SidebarMenuButton asChild tooltip="Modo Fornecedor" className="text-white/60 hover:text-white hover:bg-white/5 rounded-sm">
-                 <Link href="/supplier/dashboard">
-                   <Briefcase className="h-4.5 w-4.5" />
-                   <span>Ver como Fornecedor</span>
-                 </Link>
-               </SidebarMenuButton>
-             </SidebarMenuItem>
+             <>
+               <SidebarMenuItem>
+                 <SidebarMenuButton asChild tooltip="Modo Admin" className="text-white/60 hover:text-white hover:bg-white/5 rounded-sm">
+                   <Link href="/admin/dashboard">
+                     <ShieldAlert className="h-4.5 w-4.5" />
+                     <span>Admin Portal</span>
+                   </Link>
+                 </SidebarMenuButton>
+               </SidebarMenuItem>
+               <SidebarMenuItem>
+                 <SidebarMenuButton asChild tooltip="Modo Fornecedor" className="text-white/60 hover:text-white hover:bg-white/5 rounded-sm">
+                   <Link href="/supplier/dashboard">
+                     <Briefcase className="h-4.5 w-4.5" />
+                     <span>Ver como Fornecedor</span>
+                   </Link>
+                 </SidebarMenuButton>
+               </SidebarMenuItem>
+             </>
           ) : (
              <SidebarMenuItem>
                <SidebarMenuButton asChild tooltip="Modo Comprador" className="text-white/60 hover:text-white hover:bg-white/5 rounded-sm">
