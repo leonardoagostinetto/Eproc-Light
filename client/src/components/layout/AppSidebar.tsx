@@ -29,7 +29,8 @@ import {
   DollarSign,
   BrainCircuit,
   Megaphone,
-  Briefcase as BriefcaseIcon
+  Briefcase as BriefcaseIcon,
+  Package
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 
@@ -50,6 +51,7 @@ export function AppSidebar() {
   const adminMenu = [
     { title: "Cockpit (Dashboard)", icon: LayoutDashboard, url: "/admin/dashboard" },
     { title: "Tenants (Clientes)", icon: Building2, url: "/admin/tenants" },
+    { title: "Gestão de Catálogo", icon: Package, url: "/admin/catalog" },
     { title: "Rede Fornecedores", icon: Globe, url: "/admin/network" },
     { title: "Financeiro & Billing", icon: DollarSign, url: "/admin/billing" },
     { title: "AI Ops & Prompts", icon: BrainCircuit, url: "/admin/ai-ops" },
