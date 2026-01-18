@@ -33,19 +33,19 @@ const performanceData = [
 export default function SupplierDashboardPage() {
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-end bg-[#003467] text-white p-8 rounded-lg relative overflow-hidden">
-         <div className="absolute top-0 right-0 w-64 h-64 bg-[#3DDE59] rounded-full blur-[80px] opacity-10 translate-x-1/3 -translate-y-1/3" />
-         
-         <div className="relative z-10">
-           <Badge className="bg-[#3DDE59] text-[#003467] hover:bg-[#3DDE59] border-none mb-3">Portal do Fornecedor</Badge>
-           <h1 className="text-3xl font-heading font-bold">TechCorp Inc.</h1>
-           <p className="text-white/70 mt-1">ID: SUP-88291 • Status: <span className="text-[#3DDE59] font-medium">Homologado</span></p>
-         </div>
-         <div className="relative z-10 flex gap-3">
-            <Button className="bg-white text-[#003467] hover:bg-gray-100 font-bold">
-               Atualizar Certidões
-            </Button>
-         </div>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-heading font-bold text-[#003467]">Portal do Fornecedor</h1>
+          <p className="text-muted-foreground">Bem-vindo de volta, TechCorp Inc. (SUP-88291)</p>
+        </div>
+        <div className="flex gap-2">
+           <Button variant="outline" className="gap-2">
+              <CheckCircle className="h-4 w-4 text-[#3DDE59]" /> Homologado
+           </Button>
+           <Button className="bg-[#003467] text-white hover:bg-[#002850]">
+              Atualizar Certidões
+           </Button>
+        </div>
       </div>
 
       {/* Metrics */}
