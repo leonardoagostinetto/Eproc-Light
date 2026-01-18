@@ -22,7 +22,8 @@ import {
   Copy,
   ShoppingBag,
   Briefcase,
-  Users
+  Users,
+  UserCircle
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 
@@ -36,6 +37,7 @@ export function AppSidebar() {
     { title: "Portal do Fornecedor", icon: Briefcase, url: "/supplier/dashboard" },
     { title: "Oportunidades", icon: FileText, url: "/supplier/opportunities" },
     { title: "Meus Pedidos", icon: ShoppingBag, url: "/supplier/orders" },
+    { title: "Perfil e Documentos", icon: UserCircle, url: "/supplier/profile" },
   ];
 
   const buyerMenu = [

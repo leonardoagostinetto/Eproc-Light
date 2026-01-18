@@ -19,6 +19,9 @@ import SearchPage from "@/pages/search/SearchPage";
 import CatalogPage from "@/pages/catalog/CatalogPage";
 import CartPage from "@/pages/cart/CartPage";
 import SupplierDashboardPage from "@/pages/supplier/SupplierDashboardPage";
+import SupplierOpportunitiesPage from "@/pages/supplier/SupplierOpportunitiesPage";
+import SupplierOrdersPage from "@/pages/supplier/SupplierOrdersPage";
+import SupplierProfilePage from "@/pages/supplier/SupplierProfilePage";
 import OrganizationPage from "@/pages/settings/OrganizationPage";
 
 function Router() {
@@ -111,6 +114,24 @@ function Router() {
       <Route path="/supplier/dashboard">
         <MainLayout>
           <SupplierDashboardPage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/supplier/opportunities">
+        <MainLayout>
+          <SupplierOpportunitiesPage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/supplier/orders">
+        <MainLayout>
+          <SupplierOrdersPage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/supplier/profile">
+        <MainLayout>
+          <SupplierProfilePage />
         </MainLayout>
       </Route>
 
