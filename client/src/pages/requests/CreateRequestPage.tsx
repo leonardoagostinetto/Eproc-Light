@@ -35,7 +35,10 @@ import {
   Users, 
   Package, 
   Info,
-  FileText
+  FileText,
+  Upload,
+  Loader2,
+  X
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
@@ -44,16 +47,13 @@ import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Badge } from "@/components/ui/badge";
-import { requestsApi, requestItemsApi } from "@/lib/api";
+import { requestsApi, requestItemsApi, aiApi, attachmentsApi, uploadsApi } from "@/lib/api";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-
-const DEMO_ORG_ID = "f99cef50-e6e8-477f-8b92-964a9de1d705";
-const DEMO_USER_ID = "285b4b65-9f46-40c1-a86e-ae2579b52aaf";
 
 export default function CreateRequestPage() {
   const [step, setStep] = useState(1);
@@ -128,6 +128,138 @@ export default function CreateRequestPage() {
 
   const [saving, setSaving] = useState(false);
 
+  // File upload states
+  const [uploadedFiles, setUploadedFiles] = useState<Array<{
+    id: string;
+    fileName: string;
+    fileSize: number;
+    mimeType: string;
+    objectPath: string;
+  }>>([]);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  // AI generation states
+  const [generatingRfp, setGeneratingRfp] = useState(false);
+  const [suggestingSpecs, setSuggestingSpecs] = useState(false);
+  const [aiGeneratedContent, setAiGeneratedContent] = useState<{
+    description?: string;
+    specifications?: string;
+    evaluationCriteria?: string[];
+    suggestedDeadline?: string;
+  } | null>(null);
+  const [aiSpecSuggestions, setAiSpecSuggestions] = useState<{
+    specifications?: string[];
+    ncmSuggestion?: string;
+  } | null>(null);
+  const [itemCategory, setItemCategory] = useState("hw");
+  const [itemQuantity, setItemQuantity] = useState(50);
+
+  const handleGenerateRfp = async () => {
+    if (!formData.title || !formData.itemName) return;
+    
+    setGeneratingRfp(true);
+    try {
+      const result = await aiApi.generateRfp({
+        title: formData.title,
+        category: itemCategory === 'hw' ? 'Hardware' : 'Software',
+        items: [{ name: formData.itemName, quantity: itemQuantity, unit: "Unidade" }],
+        deliveryLocation: deliveryLocation,
+        deadline: formData.desiredDeliveryDate,
+        additionalContext: formData.objective,
+      });
+      setAiGeneratedContent(result);
+      if (result.description) {
+        updateField('objective', result.description);
+      }
+    } catch (error) {
+      console.error("Error generating RFP:", error);
+    } finally {
+      setGeneratingRfp(false);
+    }
+  };
+
+  const handleSuggestSpecifications = async () => {
+    if (!formData.itemName) return;
+    
+    setSuggestingSpecs(true);
+    try {
+      const result = await aiApi.suggestSpecifications(formData.itemName, itemCategory === 'hw' ? 'Hardware' : 'Software');
+      setAiSpecSuggestions(result);
+    } catch (error) {
+      console.error("Error suggesting specifications:", error);
+    } finally {
+      setSuggestingSpecs(false);
+    }
+  };
+
+  const formatFileSize = (bytes: number): string => {
+    if (bytes === 0) return '0 Bytes';
+    const k = 1024;
+    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+  };
+
+  const allowedMimeTypes = [
+    'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ];
+
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = event.target.files;
+    if (!files || files.length === 0) return;
+
+    const file = files[0];
+    
+    if (!allowedMimeTypes.includes(file.type)) {
+      setUploadError('Tipo de arquivo não permitido. Use PDF, Word ou Excel.');
+      return;
+    }
+
+    const maxSize = 10 * 1024 * 1024;
+    if (file.size > maxSize) {
+      setUploadError('Arquivo muito grande. Tamanho máximo: 10MB.');
+      return;
+    }
+
+    setUploading(true);
+    setUploadError(null);
+
+    try {
+      const { uploadURL, objectPath, metadata } = await uploadsApi.requestUrl({
+        name: file.name,
+        size: file.size,
+        contentType: file.type || 'application/octet-stream',
+      });
+
+      await uploadsApi.uploadToPresignedUrl(uploadURL, file);
+
+      const newFile = {
+        id: crypto.randomUUID(),
+        fileName: metadata.name,
+        fileSize: metadata.size,
+        mimeType: metadata.contentType,
+        objectPath: objectPath,
+      };
+
+      setUploadedFiles(prev => [...prev, newFile]);
+    } catch (error) {
+      console.error('Upload failed:', error);
+      setUploadError('Erro ao fazer upload do arquivo. Tente novamente.');
+    } finally {
+      setUploading(false);
+      event.target.value = '';
+    }
+  };
+
+  const handleRemoveFile = (fileId: string) => {
+    setUploadedFiles(prev => prev.filter(f => f.id !== fileId));
+  };
+
   const generateRequestCode = () => {
     const year = new Date().getFullYear();
     const num = Math.floor(Math.random() * 900) + 100;
@@ -141,8 +273,6 @@ export default function CreateRequestPage() {
       try {
         setSaving(true);
         const requestData = {
-          organizationId: DEMO_ORG_ID,
-          createdById: DEMO_USER_ID,
           code: generateRequestCode(),
           title: formData.title,
           description: formData.objective,
@@ -166,6 +296,18 @@ export default function CreateRequestPage() {
             category: "Geral",
             quantity: 1,
             unit: "Unidade",
+          });
+        }
+
+        for (const file of uploadedFiles) {
+          await attachmentsApi.create({
+            entityType: 'request',
+            entityId: createdRequest.id,
+            fileName: file.fileName,
+            fileSize: file.fileSize,
+            mimeType: file.mimeType,
+            objectPath: file.objectPath,
+            category: 'technical_spec',
           });
         }
 
@@ -356,7 +498,30 @@ export default function CreateRequestPage() {
                   </div>
 
                   <div className="grid gap-2">
-                    <Label>Objetivo / Justificativa <span className="text-red-500">*</span></Label>
+                    <div className="flex items-center justify-between">
+                      <Label>Objetivo / Justificativa <span className="text-red-500">*</span></Label>
+                      {method === 'ai' && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={handleGenerateRfp}
+                          disabled={generatingRfp || !formData.title}
+                          className="h-7 text-xs border-[#3DDE59] text-[#003467] hover:bg-[#3DDE59]/10"
+                          data-testid="button-generate-rfp"
+                        >
+                          {generatingRfp ? (
+                            <>
+                              <span className="animate-spin mr-1">⟳</span> Gerando...
+                            </>
+                          ) : (
+                            <>
+                              <Sparkles className="h-3 w-3 mr-1" /> Gerar com IA
+                            </>
+                          )}
+                        </Button>
+                      )}
+                    </div>
                     <Textarea 
                       value={formData.objective}
                       onChange={(e) => updateField('objective', e.target.value)}
@@ -364,6 +529,39 @@ export default function CreateRequestPage() {
                       className="min-h-[120px]" 
                     />
                   </div>
+
+                  {aiGeneratedContent && (
+                    <div className="bg-gradient-to-r from-emerald-50 to-green-50 border border-[#3DDE59]/30 rounded-lg p-4 space-y-3">
+                      <div className="flex items-center gap-2 text-emerald-800 font-bold text-sm">
+                        <Sparkles className="h-4 w-4 text-[#3DDE59]" />
+                        Conteúdo Gerado por IA
+                      </div>
+                      
+                      {aiGeneratedContent.specifications && (
+                        <div>
+                          <Label className="text-xs text-emerald-700 uppercase font-bold">Especificações Sugeridas</Label>
+                          <p className="text-sm text-gray-700 mt-1 whitespace-pre-line">{aiGeneratedContent.specifications}</p>
+                        </div>
+                      )}
+                      
+                      {aiGeneratedContent.evaluationCriteria && aiGeneratedContent.evaluationCriteria.length > 0 && (
+                        <div>
+                          <Label className="text-xs text-emerald-700 uppercase font-bold">Critérios de Avaliação Sugeridos</Label>
+                          <ul className="list-disc list-inside text-sm text-gray-700 mt-1">
+                            {aiGeneratedContent.evaluationCriteria.map((criteria, idx) => (
+                              <li key={idx}>{criteria}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      
+                      {aiGeneratedContent.suggestedDeadline && (
+                        <div className="text-sm text-emerald-700">
+                          <span className="font-bold">Prazo sugerido:</span> {aiGeneratedContent.suggestedDeadline}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   <div className="grid gap-2">
                     <Label htmlFor="tags">Tags</Label>
@@ -373,12 +571,73 @@ export default function CreateRequestPage() {
 
                   <div className="grid gap-2">
                     <Label>Anexos (Upload)</Label>
-                    <div className="border-2 border-dashed border-gray-200 rounded-lg p-6 flex flex-col items-center justify-center text-center hover:bg-gray-50 transition-colors cursor-pointer">
-                      <Paperclip className="h-8 w-8 text-muted-foreground mb-2" />
-                      <p className="text-sm font-medium text-[#003467]">Arraste arquivos ou clique para selecionar</p>
-                      <p className="text-xs text-muted-foreground mt-1">PDF, Excel, Word (Max. 10MB)</p>
-                      <Input type="file" className="hidden" />
+                    <div 
+                      className={`border-2 border-dashed rounded-lg p-6 flex flex-col items-center justify-center text-center transition-colors ${uploading ? 'border-[#003467] bg-blue-50' : 'border-gray-200 hover:bg-gray-50 cursor-pointer'}`}
+                      onClick={() => !uploading && document.getElementById('file-upload-input')?.click()}
+                      data-testid="upload-dropzone"
+                    >
+                      {uploading ? (
+                        <>
+                          <Loader2 className="h-8 w-8 text-[#003467] mb-2 animate-spin" />
+                          <p className="text-sm font-medium text-[#003467]">Enviando arquivo...</p>
+                        </>
+                      ) : (
+                        <>
+                          <Upload className="h-8 w-8 text-muted-foreground mb-2" />
+                          <p className="text-sm font-medium text-[#003467]">Clique para selecionar arquivos</p>
+                          <p className="text-xs text-muted-foreground mt-1">PDF, Excel, Word (Max. 10MB)</p>
+                        </>
+                      )}
+                      <input 
+                        id="file-upload-input"
+                        type="file" 
+                        className="hidden" 
+                        accept=".pdf,.doc,.docx,.xls,.xlsx"
+                        onChange={handleFileUpload}
+                        disabled={uploading}
+                        data-testid="file-input"
+                      />
                     </div>
+
+                    {uploadError && (
+                      <Alert variant="destructive" className="mt-2">
+                        <AlertCircle className="h-4 w-4" />
+                        <AlertDescription>{uploadError}</AlertDescription>
+                      </Alert>
+                    )}
+
+                    {uploadedFiles.length > 0 && (
+                      <div className="mt-3 space-y-2" data-testid="uploaded-files-list">
+                        {uploadedFiles.map((file) => (
+                          <div 
+                            key={file.id} 
+                            className="flex items-center justify-between bg-gray-50 border rounded-lg px-4 py-3"
+                            data-testid={`uploaded-file-${file.id}`}
+                          >
+                            <div className="flex items-center gap-3">
+                              <FileText className="h-5 w-5 text-[#003467]" />
+                              <div>
+                                <p className="text-sm font-medium text-[#003467]">{file.fileName}</p>
+                                <p className="text-xs text-muted-foreground">{formatFileSize(file.fileSize)}</p>
+                              </div>
+                            </div>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleRemoveFile(file.id);
+                              }}
+                              className="h-8 w-8 p-0 text-red-500 hover:text-red-700 hover:bg-red-50"
+                              data-testid={`remove-file-${file.id}`}
+                            >
+                              <X className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -388,7 +647,7 @@ export default function CreateRequestPage() {
                  <div className="space-y-4 animate-in fade-in slide-in-from-right-4 duration-300">
                    <div className="border rounded-lg p-4 bg-muted/20 space-y-4 relative">
                      <div className="grid grid-cols-12 gap-4 items-end">
-                       <div className="col-span-8 grid gap-2">
+                       <div className="col-span-7 grid gap-2">
                          <Label>Item / Serviço <span className="text-red-500">*</span></Label>
                          <Input 
                             value={formData.itemName} 
@@ -396,9 +655,9 @@ export default function CreateRequestPage() {
                             placeholder="Nome do item" 
                          />
                        </div>
-                       <div className="col-span-4 grid gap-2">
+                       <div className="col-span-3 grid gap-2">
                          <Label>Categoria</Label>
-                         <Select defaultValue="hw">
+                         <Select value={itemCategory} onValueChange={setItemCategory}>
                             <SelectTrigger><SelectValue /></SelectTrigger>
                             <SelectContent>
                                <SelectItem value="hw">Hardware</SelectItem>
@@ -406,11 +665,34 @@ export default function CreateRequestPage() {
                             </SelectContent>
                          </Select>
                        </div>
+                       <div className="col-span-2">
+                         <Button
+                           type="button"
+                           variant="outline"
+                           size="sm"
+                           onClick={handleSuggestSpecifications}
+                           disabled={suggestingSpecs || !formData.itemName}
+                           className="h-9 w-full text-xs border-[#3DDE59] text-[#003467] hover:bg-[#3DDE59]/10"
+                           data-testid="button-suggest-specs"
+                         >
+                           {suggestingSpecs ? (
+                             <span className="animate-spin">⟳</span>
+                           ) : (
+                             <>
+                               <Sparkles className="h-3 w-3 mr-1" /> IA
+                             </>
+                           )}
+                         </Button>
+                       </div>
                      </div>
                      <div className="grid grid-cols-12 gap-4">
                         <div className="col-span-3 grid gap-2">
                            <Label>Quantidade</Label>
-                           <Input type="number" defaultValue="50" />
+                           <Input 
+                             type="number" 
+                             value={itemQuantity}
+                             onChange={(e) => setItemQuantity(parseInt(e.target.value) || 1)}
+                           />
                         </div>
                         <div className="col-span-3 grid gap-2">
                            <Label>Unidade</Label>
@@ -429,6 +711,34 @@ export default function CreateRequestPage() {
                            </div>
                         </div>
                      </div>
+
+                     {aiSpecSuggestions && (
+                       <div className="bg-gradient-to-r from-emerald-50 to-green-50 border border-[#3DDE59]/30 rounded-lg p-4 space-y-3">
+                         <div className="flex items-center gap-2 text-emerald-800 font-bold text-sm">
+                           <Sparkles className="h-4 w-4 text-[#3DDE59]" />
+                           Sugestões de IA para "{formData.itemName}"
+                         </div>
+                         
+                         {aiSpecSuggestions.ncmSuggestion && (
+                           <div className="flex items-center gap-2">
+                             <Badge className="bg-[#003467] text-white hover:bg-[#003467]">
+                               NCM: {aiSpecSuggestions.ncmSuggestion}
+                             </Badge>
+                           </div>
+                         )}
+                         
+                         {aiSpecSuggestions.specifications && aiSpecSuggestions.specifications.length > 0 && (
+                           <div>
+                             <Label className="text-xs text-emerald-700 uppercase font-bold">Especificações Técnicas Recomendadas</Label>
+                             <ul className="list-disc list-inside text-sm text-gray-700 mt-1 space-y-1">
+                               {aiSpecSuggestions.specifications.map((spec, idx) => (
+                                 <li key={idx}>{spec}</li>
+                               ))}
+                             </ul>
+                           </div>
+                         )}
+                       </div>
+                     )}
 
                      <div className="border-t pt-4">
                        <Label className="text-xs text-muted-foreground uppercase font-bold mb-2 block">Anexos do Item</Label>

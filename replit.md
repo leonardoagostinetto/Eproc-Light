@@ -5,7 +5,16 @@ Comprehensive B2B e-procurement platform similar to SAP Ariba/Coupa, featuring m
 
 ## Recent Changes (2026-01-18)
 
-### Brazilian Fiscal Compliance ✅ (NEW)
+### File Upload & Attachments ✅ (NEW - Complete)
+- **Object Storage Integration**: Presigned URL upload flow with Google Cloud Storage (authenticated)
+- **Attachments Table**: Database table for tracking files attached to requests/proposals/companies
+- **Upload API**: `/api/uploads/request-url` for generating presigned URLs (auth protected), `/api/attachments` for CRUD with org-scoping
+- **Security**: Entity ownership validation on attachment creation, organization-scoped attachment listing
+- **CreateRequestPage Integration**: Users can upload PDF, Word, Excel files (max 10MB) during RFP creation
+- **Components**: ObjectUploader (Uppy v5-based), useUpload hook for custom upload UI
+- **Utilities**: `uploadsApi` and `attachmentsApi` in client API library
+
+### Brazilian Fiscal Compliance ✅
 - **CNPJ Validation**: Client + server-side validation with check digit verification
 - **Interstate ICMS Rates**: Auto-calculation based on origin/destination states (7%, 12%, internal rates)
 - **Fiscal Fields**: NCM, CFOP, inscricao estadual, state code, fiscal regime on companies/proposals
@@ -46,6 +55,12 @@ Comprehensive B2B e-procurement platform similar to SAP Ariba/Coupa, featuring m
 - `/api/request-items` - Line items for requests (protected)
 - `/api/proposals` - Supplier proposals (protected)
 - `/api/proposal-items` - Line items for proposals (protected)
+- `/api/evaluations` - Proposal evaluations with scoring (protected)
+- `/api/attachments` - File attachments for requests/proposals (protected)
+- `/api/uploads/request-url` - Generate presigned upload URLs
+- `/api/ai/generate-rfp` - AI-assisted RFP description generation
+- `/api/ai/suggest-specifications` - AI item specification suggestions
+- `/api/ai/analyze-proposal` - AI proposal analysis
 
 ### Frontend Integration ✅
 - API client library created (`client/src/lib/api.ts`)
@@ -76,11 +91,13 @@ Comprehensive B2B e-procurement platform similar to SAP Ariba/Coupa, featuring m
 - `organizations` - Multi-tenant organizations
 - `users` - User accounts with roles
 - `cost_centers` - Budget tracking
-- `companies` - Supplier/buyer directory
+- `companies` - Supplier/buyer directory (with fiscal fields)
 - `requests` - RFP/RFQ requests
-- `request_items` - Request line items
-- `proposals` - Supplier proposals
-- `proposal_items` - Proposal line items
+- `request_items` - Request line items (with NCM codes)
+- `proposals` - Supplier proposals (with tax totals)
+- `proposal_items` - Proposal line items (with ICMS/IPI/PIS/COFINS)
+- `proposal_evaluations` - Weighted scoring for proposals
+- `attachments` - File attachments for requests/proposals/companies
 
 ### Demo Credentials
 ```

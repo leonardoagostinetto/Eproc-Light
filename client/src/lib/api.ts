@@ -202,3 +202,69 @@ export const evaluationsApi = {
       body: JSON.stringify(data),
     }).then(handleResponse),
 };
+
+// ============ AI FUNCTIONS ============
+export const aiApi = {
+  async generateRfp(data: { title: string; category?: string; items: Array<{ name: string; quantity: number; unit: string; description?: string }>; deliveryLocation?: string; deadline?: string; additionalContext?: string }) {
+    const res = await fetch(`${API_BASE}/ai/generate-rfp`, { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify(data) });
+    if (!res.ok) throw new Error("Failed to generate RFP");
+    return res.json();
+  },
+  async suggestSpecifications(itemName: string, category?: string) {
+    const res = await fetch(`${API_BASE}/ai/suggest-specifications`, { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ itemName, category }) });
+    if (!res.ok) throw new Error("Failed to suggest specifications");
+    return res.json();
+  }
+};
+
+// ============ ATTACHMENTS ============
+export const attachmentsApi = {
+  list: (entityType: string, entityId: string) =>
+    fetch(`${API_BASE}/attachments?entityType=${entityType}&entityId=${entityId}`, {
+      credentials: "include"
+    }).then(handleResponse),
+  create: (data: {
+    entityType: string;
+    entityId: string;
+    fileName: string;
+    fileSize: number;
+    mimeType: string;
+    objectPath: string;
+    category?: string;
+    description?: string;
+  }) =>
+    fetch(`${API_BASE}/attachments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify(data),
+    }).then(handleResponse),
+  delete: (id: string) =>
+    fetch(`${API_BASE}/attachments/${id}`, {
+      method: "DELETE",
+      credentials: "include",
+    }),
+};
+
+// ============ FILE UPLOADS ============
+export const uploadsApi = {
+  requestUrl: async (file: { name: string; size: number; contentType: string }) => {
+    const res = await fetch(`${API_BASE}/uploads/request-url`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify(file),
+    });
+    if (!res.ok) throw new Error("Failed to get upload URL");
+    return res.json() as Promise<{ uploadURL: string; objectPath: string; metadata: { name: string; size: number; contentType: string } }>;
+  },
+  uploadToPresignedUrl: async (uploadURL: string, file: File) => {
+    const res = await fetch(uploadURL, {
+      method: "PUT",
+      body: file,
+      headers: { "Content-Type": file.type || "application/octet-stream" },
+    });
+    if (!res.ok) throw new Error("Failed to upload file");
+    return res;
+  },
+};
