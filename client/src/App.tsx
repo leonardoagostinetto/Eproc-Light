@@ -16,6 +16,10 @@ import CreateRequestPage from "@/pages/requests/CreateRequestPage";
 import BudgetPage from "@/pages/budget/BudgetPage";
 import TemplatesPage from "@/pages/templates/TemplatesPage";
 import SearchPage from "@/pages/search/SearchPage";
+import CatalogPage from "@/pages/catalog/CatalogPage";
+import CartPage from "@/pages/cart/CartPage";
+import SupplierDashboardPage from "@/pages/supplier/SupplierDashboardPage";
+import OrganizationPage from "@/pages/settings/OrganizationPage";
 
 function Router() {
   return (
@@ -24,10 +28,22 @@ function Router() {
       <Route path="/auth/login" component={LoginPage} />
       <Route path="/login" component={LoginPage} />
       
-      {/* Protected Routes */}
+      {/* Protected Routes (Buyer) */}
       <Route path="/dashboard">
         <MainLayout>
           <DashboardPage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/catalog">
+        <MainLayout>
+          <CatalogPage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/cart">
+        <MainLayout>
+          <CartPage />
         </MainLayout>
       </Route>
 
@@ -82,6 +98,19 @@ function Router() {
       <Route path="/search">
         <MainLayout>
           <SearchPage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/settings/organization">
+        <MainLayout>
+          <OrganizationPage />
+        </MainLayout>
+      </Route>
+
+      {/* Protected Routes (Supplier) */}
+      <Route path="/supplier/dashboard">
+        <MainLayout>
+          <SupplierDashboardPage />
         </MainLayout>
       </Route>
 

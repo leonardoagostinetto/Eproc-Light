@@ -20,15 +20,27 @@ import {
   LogOut,
   PieChart,
   Copy,
-  ChevronRight
+  ShoppingBag,
+  Briefcase,
+  Users
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 
 export function AppSidebar() {
   const [location] = useLocation();
 
-  const mainMenuItems = [
+  // Show Supplier Menu if on supplier routes (Demo logic)
+  const isSupplierMode = location.startsWith("/supplier");
+
+  const supplierMenu = [
+    { title: "Portal do Fornecedor", icon: Briefcase, url: "/supplier/dashboard" },
+    { title: "Oportunidades", icon: FileText, url: "/supplier/opportunities" },
+    { title: "Meus Pedidos", icon: ShoppingBag, url: "/supplier/orders" },
+  ];
+
+  const buyerMenu = [
     { title: "Dashboard", icon: LayoutDashboard, url: "/dashboard" },
+    { title: "Catálogo", icon: ShoppingBag, url: "/catalog" },
     { title: "Requisições", icon: FileText, url: "/requests" },
     { title: "Propostas", icon: FileCheck, url: "/proposals" },
     { title: "Empresas", icon: Building2, url: "/companies" },
@@ -38,7 +50,10 @@ export function AppSidebar() {
     { title: "Orçamento", icon: PieChart, url: "/budget" },
     { title: "Templates", icon: Copy, url: "/templates" },
     { title: "Notificações", icon: Bell, url: "/notifications" },
+    { title: "Organização", icon: Users, url: "/settings/organization" },
   ];
+
+  const menuItems = isSupplierMode ? supplierMenu : buyerMenu;
 
   return (
     <Sidebar collapsible="icon" className="border-r-0 shadow-xl bg-[#003467]">
@@ -54,7 +69,7 @@ export function AppSidebar() {
       
       <SidebarContent className="bg-[#003467]">
         <SidebarMenu className="mt-6 px-3 gap-1">
-          {mainMenuItems.map((item) => (
+          {menuItems.map((item) => (
             <SidebarMenuItem key={item.title}>
               <SidebarMenuButton 
                 asChild 
@@ -84,48 +99,64 @@ export function AppSidebar() {
           ))}
         </SidebarMenu>
 
-        <SidebarGroup className="mt-6">
-          <SidebarGroupLabel className="px-3 text-[10px] font-bold text-white/40 uppercase tracking-widest group-data-[collapsible=icon]:hidden mb-2">
-            Ferramentas
-          </SidebarGroupLabel>
-          <SidebarMenu className="px-3 gap-1">
-            {toolsMenuItems.map((item) => (
-              <SidebarMenuItem key={item.title}>
-                <SidebarMenuButton 
-                  asChild 
-                  isActive={location === item.url}
-                  tooltip={item.title}
-                  className="
-                    h-10 
-                    text-white/80
-                    data-[active=true]:bg-white/10
-                    data-[active=true]:text-[#3DDE59]
-                    data-[active=true]:font-bold
-                    hover:bg-white/5
-                    hover:text-white
-                    transition-all duration-200
-                    rounded-sm
-                  "
-                >
-                  <Link href={item.url}>
-                    <item.icon className="h-4.5 w-4.5" />
-                    <span>{item.title}</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            ))}
-          </SidebarMenu>
-        </SidebarGroup>
+        {!isSupplierMode && (
+          <SidebarGroup className="mt-6">
+            <SidebarGroupLabel className="px-3 text-[10px] font-bold text-white/40 uppercase tracking-widest group-data-[collapsible=icon]:hidden mb-2">
+              Ferramentas
+            </SidebarGroupLabel>
+            <SidebarMenu className="px-3 gap-1">
+              {toolsMenuItems.map((item) => (
+                <SidebarMenuItem key={item.title}>
+                  <SidebarMenuButton 
+                    asChild 
+                    isActive={location === item.url}
+                    tooltip={item.title}
+                    className="
+                      h-10 
+                      text-white/80
+                      data-[active=true]:bg-white/10
+                      data-[active=true]:text-[#3DDE59]
+                      data-[active=true]:font-bold
+                      hover:bg-white/5
+                      hover:text-white
+                      transition-all duration-200
+                      rounded-sm
+                    "
+                  >
+                    <Link href={item.url}>
+                      <item.icon className="h-4.5 w-4.5" />
+                      <span>{item.title}</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroup>
+        )}
       </SidebarContent>
 
       <SidebarFooter className="border-t border-white/10 p-4 bg-[#003467]">
         <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton tooltip="Configurações" className="text-white/60 hover:text-white hover:bg-white/5 rounded-sm">
-              <Settings className="h-4.5 w-4.5" />
-              <span>Configurações</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
+          {!isSupplierMode ? (
+             <SidebarMenuItem>
+               <SidebarMenuButton asChild tooltip="Modo Fornecedor" className="text-white/60 hover:text-white hover:bg-white/5 rounded-sm">
+                 <Link href="/supplier/dashboard">
+                   <Briefcase className="h-4.5 w-4.5" />
+                   <span>Ver como Fornecedor</span>
+                 </Link>
+               </SidebarMenuButton>
+             </SidebarMenuItem>
+          ) : (
+             <SidebarMenuItem>
+               <SidebarMenuButton asChild tooltip="Modo Comprador" className="text-white/60 hover:text-white hover:bg-white/5 rounded-sm">
+                 <Link href="/dashboard">
+                   <LayoutDashboard className="h-4.5 w-4.5" />
+                   <span>Ver como Comprador</span>
+                 </Link>
+               </SidebarMenuButton>
+             </SidebarMenuItem>
+          )}
+          
           <SidebarMenuItem>
             <SidebarMenuButton tooltip="Sair" className="text-white/60 hover:text-[#3DDE59] hover:bg-white/5 rounded-sm">
               <LogOut className="h-4.5 w-4.5" />
