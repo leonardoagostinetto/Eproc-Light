@@ -10,6 +10,7 @@ import {
   SelectTrigger, 
   SelectValue 
 } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
 import { 
   ArrowRight, 
   Check, 
@@ -26,7 +27,14 @@ import {
   Lock,
   Search,
   Zap,
-  Bot
+  Bot,
+  MapPin, 
+  ShieldCheck, 
+  CheckCircle2, 
+  AlertTriangle, 
+  Users, 
+  Package, 
+  Info
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
@@ -568,41 +576,171 @@ export default function CreateRequestPage() {
               {/* STEP 6: Review */}
               {step === 6 && (
                 <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
-                   <div className="bg-muted/30 p-6 rounded-lg border space-y-4">
-                      <div className="flex justify-between items-start">
-                         <div>
-                            <h3 className="font-bold text-lg text-[#003467]">Renovação de Notebooks Alta Performance</h3>
-                            <Badge className="mt-2 bg-[#003467]">RFP - Privada</Badge>
-                         </div>
-                         <div className="text-right">
-                            <div className="text-sm text-muted-foreground">Budget Estimado</div>
-                            <div className="font-bold text-xl">R$ 600.000,00</div>
-                         </div>
-                      </div>
-                      
-                      <div className="grid grid-cols-3 gap-4 pt-4 border-t">
-                         <div>
-                            <span className="text-xs text-muted-foreground uppercase font-bold">Itens</span>
-                            <p className="font-medium">50 un. Notebooks</p>
-                         </div>
-                         <div>
-                            <span className="text-xs text-muted-foreground uppercase font-bold">Convidados</span>
-                            <p className="font-medium">3 Fornecedores</p>
-                         </div>
-                         <div>
-                            <span className="text-xs text-muted-foreground uppercase font-bold">Prazo</span>
-                            <p className="font-medium">15/02/2026</p>
-                         </div>
-                      </div>
-                   </div>
-
-                   <Alert className="bg-[#3DDE59]/10 border-[#3DDE59]">
-                      <Check className="h-4 w-4 text-emerald-700" />
-                      <AlertTitle className="text-emerald-800 font-bold">Pronto para Publicar</AlertTitle>
-                      <AlertDescription className="text-emerald-700">
-                         Os convites serão enviados automaticamente para os fornecedores selecionados assim que você confirmar.
+                   
+                   <Alert className="bg-blue-50 border-blue-200">
+                      <Info className="h-4 w-4 text-blue-600" />
+                      <AlertTitle className="text-blue-800 font-bold">Revisão Final</AlertTitle>
+                      <AlertDescription className="text-blue-700">
+                         Verifique todos os detalhes abaixo. Após a publicação, algumas regras não poderão ser alteradas para garantir a integridade do processo.
                       </AlertDescription>
                    </Alert>
+
+                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      {/* Main Info */}
+                      <Card className="md:col-span-2 border shadow-sm">
+                         <CardHeader className="pb-2 bg-gray-50/50">
+                            <div className="flex justify-between items-start">
+                               <div>
+                                  <CardTitle className="text-xl text-[#003467]">{formData.title}</CardTitle>
+                                  <CardDescription className="mt-1">ID: RFP-2026-891 • Criado por: Você</CardDescription>
+                               </div>
+                               <Badge className="bg-[#003467] hover:bg-[#002850] px-4 py-1 text-sm">RFP - Privada</Badge>
+                            </div>
+                         </CardHeader>
+                         <CardContent className="pt-4 grid gap-4">
+                            <div>
+                               <Label className="text-xs font-bold text-muted-foreground uppercase">Objetivo / Justificativa</Label>
+                               <p className="text-sm mt-1">{formData.objective}</p>
+                            </div>
+                            <div className="grid grid-cols-3 gap-4">
+                               <div>
+                                  <Label className="text-xs font-bold text-muted-foreground uppercase">Centro de Custo</Label>
+                                  <div className="font-medium text-sm flex items-center gap-2 mt-1">
+                                     <div className="h-2 w-2 rounded-full bg-emerald-500"></div>
+                                     CC-2026-TI (Tecnologia)
+                                  </div>
+                               </div>
+                               <div>
+                                  <Label className="text-xs font-bold text-muted-foreground uppercase">Categoria</Label>
+                                  <div className="font-medium text-sm mt-1">Hardware / IT Infrastructure</div>
+                               </div>
+                               <div>
+                                  <Label className="text-xs font-bold text-muted-foreground uppercase">Moeda</Label>
+                                  <div className="font-medium text-sm mt-1">BRL (Real Brasileiro)</div>
+                               </div>
+                            </div>
+                         </CardContent>
+                      </Card>
+
+                      {/* Timeline & Logistics */}
+                      <Card className="border shadow-sm">
+                         <CardHeader className="pb-2">
+                            <CardTitle className="text-base font-bold text-[#003467] flex items-center gap-2">
+                               <CalendarIcon className="h-4 w-4" /> Cronograma & Logística
+                            </CardTitle>
+                         </CardHeader>
+                         <CardContent className="pt-2 text-sm space-y-3">
+                            <div className="flex justify-between py-1 border-b border-dashed">
+                               <span className="text-muted-foreground">Publicação</span>
+                               <span className="font-medium">Imediata</span>
+                            </div>
+                            <div className="flex justify-between py-1 border-b border-dashed">
+                               <span className="text-muted-foreground">Deadline Propostas</span>
+                               <span className="font-bold text-red-600">{formData.deadline ? new Date(formData.deadline).toLocaleDateString('pt-BR') : '15/02/2026'} às 18:00</span>
+                            </div>
+                            <div className="flex justify-between py-1 border-b border-dashed">
+                               <span className="text-muted-foreground">Previsão Decisão</span>
+                               <span className="font-medium">20/02/2026</span>
+                            </div>
+                            <div className="pt-2">
+                               <span className="text-muted-foreground block mb-1">Local de Entrega</span>
+                               <div className="flex items-start gap-2 bg-gray-50 p-2 rounded text-xs">
+                                  <MapPin className="h-3 w-3 mt-0.5 shrink-0" />
+                                  <span className="font-medium">{deliveryLocation}</span>
+                               </div>
+                            </div>
+                         </CardContent>
+                      </Card>
+
+                      {/* Rules & Governance */}
+                      <Card className="border shadow-sm">
+                         <CardHeader className="pb-2">
+                            <CardTitle className="text-base font-bold text-[#003467] flex items-center gap-2">
+                               <ShieldCheck className="h-4 w-4" /> Regras & Governança
+                            </CardTitle>
+                         </CardHeader>
+                         <CardContent className="pt-2 text-sm space-y-3">
+                            <div className="flex items-center gap-2">
+                               <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                               <span>Blind Sealed Bid (Sigilo de Ofertas)</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                               <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                               <span>Permite Ofertas Alternativas</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                               <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                               <span>Permite Cotação Parcial</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                               <AlertTriangle className="h-4 w-4 text-amber-500" />
+                               <span>Exige Homologação Prévia</span>
+                            </div>
+                            <Separator className="my-2" />
+                            <div className="flex justify-between items-center text-xs">
+                               <span className="text-muted-foreground">Fluxo de Aprovação:</span>
+                               <Badge variant="outline" className="text-[#003467] border-[#003467]">Alçada Diretoria (&gt;500k)</Badge>
+                            </div>
+                         </CardContent>
+                      </Card>
+
+                      {/* Items Summary */}
+                      <Card className="md:col-span-2 border shadow-sm">
+                         <CardHeader className="pb-2">
+                            <div className="flex justify-between items-center">
+                               <CardTitle className="text-base font-bold text-[#003467] flex items-center gap-2">
+                                  <Package className="h-4 w-4" /> Itens Solicitados
+                               </CardTitle>
+                               <span className="text-sm font-bold text-[#003467]">Total Est.: R$ 600.000,00</span>
+                            </div>
+                         </CardHeader>
+                         <CardContent className="pt-0">
+                            <div className="relative overflow-x-auto">
+                               <table className="w-full text-sm text-left">
+                                  <thead className="text-xs text-muted-foreground uppercase bg-gray-50">
+                                     <tr>
+                                        <th className="px-4 py-2 rounded-l-md">Item</th>
+                                        <th className="px-4 py-2">Qtd.</th>
+                                        <th className="px-4 py-2">Target Price</th>
+                                        <th className="px-4 py-2 rounded-r-md text-right">Total</th>
+                                     </tr>
+                                  </thead>
+                                  <tbody>
+                                     <tr className="border-b last:border-0">
+                                        <td className="px-4 py-3 font-medium">
+                                           {formData.itemName}
+                                           <div className="text-xs text-muted-foreground font-normal">Dell Latitude ou Lenovo Thinkpad T14...</div>
+                                        </td>
+                                        <td className="px-4 py-3">50 un</td>
+                                        <td className="px-4 py-3">R$ 12.000,00</td>
+                                        <td className="px-4 py-3 text-right font-bold">R$ 600.000,00</td>
+                                     </tr>
+                                  </tbody>
+                               </table>
+                            </div>
+                         </CardContent>
+                      </Card>
+
+                      {/* Suppliers */}
+                      <Card className="md:col-span-2 border shadow-sm bg-gray-50/50">
+                         <CardHeader className="pb-2">
+                            <CardTitle className="text-base font-bold text-[#003467] flex items-center gap-2">
+                               <Users className="h-4 w-4" /> Fornecedores Convidados (3)
+                            </CardTitle>
+                         </CardHeader>
+                         <CardContent className="pt-0 flex gap-4 flex-wrap">
+                            {["Dell Enterprise Solutions", "Lenovo Corporate", "HP Brasil"].map((sup, i) => (
+                               <Badge key={i} variant="secondary" className="bg-white border text-sm py-1 px-3 shadow-sm">
+                                  <div className={`h-2 w-2 rounded-full mr-2 ${i===0 ? 'bg-emerald-500' : 'bg-blue-500'}`}></div>
+                                  {sup}
+                               </Badge>
+                            ))}
+                            <Badge variant="outline" className="border-dashed border-gray-400 text-muted-foreground">
+                               + Marketplace Aberto
+                            </Badge>
+                         </CardContent>
+                      </Card>
+                   </div>
                 </div>
               )}
             </CardContent>
