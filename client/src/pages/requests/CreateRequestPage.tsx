@@ -44,12 +44,16 @@ import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Badge } from "@/components/ui/badge";
+import { requestsApi, requestItemsApi } from "@/lib/api";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+
+const DEMO_ORG_ID = "f99cef50-e6e8-477f-8b92-964a9de1d705";
+const DEMO_USER_ID = "285b4b65-9f46-40c1-a86e-ae2579b52aaf";
 
 export default function CreateRequestPage() {
   const [step, setStep] = useState(1);
@@ -122,9 +126,59 @@ export default function CreateRequestPage() {
   const isOverBudget = budgetUtilization > 100;
   const isWarningBudget = budgetUtilization > 80 && !isOverBudget;
 
-  const handleNext = () => {
-    if (step < 6) setStep(step + 1);
-    else setLocation("/requests");
+  const [saving, setSaving] = useState(false);
+
+  const generateRequestCode = () => {
+    const year = new Date().getFullYear();
+    const num = Math.floor(Math.random() * 900) + 100;
+    return `RFP-${year}-${num}`;
+  };
+
+  const handleNext = async () => {
+    if (step < 6) {
+      setStep(step + 1);
+    } else {
+      try {
+        setSaving(true);
+        const requestData = {
+          organizationId: DEMO_ORG_ID,
+          createdById: DEMO_USER_ID,
+          code: generateRequestCode(),
+          title: formData.title,
+          description: formData.objective,
+          type: "rfp",
+          currency: "BRL",
+          deadline: formData.deadline ? new Date(formData.deadline) : null,
+          desiredDeliveryDate: formData.desiredDeliveryDate ? new Date(formData.desiredDeliveryDate) : null,
+          deliveryLocation: deliveryLocation,
+          deliveryFlexible: formData.deliveryFlexible,
+          visibility: "public",
+          status: "published",
+        };
+
+        const createdRequest = await requestsApi.create(requestData) as any;
+
+        if (formData.itemName) {
+          await requestItemsApi.create({
+            requestId: createdRequest.id,
+            name: formData.itemName,
+            description: formData.objective,
+            category: "Geral",
+            quantity: 1,
+            unit: "Unidade",
+          });
+        }
+
+        await requestsApi.publish(createdRequest.id);
+
+        setLocation("/requests");
+      } catch (error) {
+        console.error("Error creating request:", error);
+        alert("Erro ao criar requisição. Tente novamente.");
+      } finally {
+        setSaving(false);
+      }
+    }
   };
 
   const handleBack = () => {
@@ -831,11 +885,17 @@ export default function CreateRequestPage() {
                 </div>
               ) : (
                 <>
-                  <Button variant="ghost" onClick={handleBack}>
+                  <Button variant="ghost" onClick={handleBack} disabled={saving} data-testid="button-back">
                     Voltar
                   </Button>
-                  <Button onClick={handleNext} className="gap-2 bg-[#003467] text-white hover:bg-[#002850] font-bold shadow-sm">
-                    {step === 6 ? 'Publicar RFP Agora' : 'Próximo Passo'} <ArrowRight className="h-4 w-4" />
+                  <Button 
+                    onClick={handleNext} 
+                    disabled={saving}
+                    className="gap-2 bg-[#003467] text-white hover:bg-[#002850] font-bold shadow-sm"
+                    data-testid="button-next"
+                  >
+                    {saving ? 'Salvando...' : step === 6 ? 'Publicar RFP Agora' : 'Próximo Passo'} 
+                    {!saving && <ArrowRight className="h-4 w-4" />}
                   </Button>
                 </>
               )}

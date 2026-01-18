@@ -71,13 +71,18 @@ Users:
 - **Build**: Vite, TypeScript
 
 ## Next Steps
-1. Complete frontend integration for all pages
-2. Implement authentication system
-3. Add proposal evaluation workflow
+1. **Implement Authentication** - Add user login/logout with session management and tenant isolation
+2. **Multi-tenant Security** - Derive organizationId from auth context instead of client input
+3. Add proposal evaluation workflow with scoring system
 4. Implement Brazilian fiscal compliance (ICMS, CFOP, NCM)
-5. Build AI-assisted RFP creation
-6. Add real-time notifications
+5. Build AI-assisted RFP creation with LLM integration
+6. Add real-time notifications with WebSocket
 7. Implement file upload for documents
+
+## Known Limitations (Current Demo)
+- Using hardcoded demo organization/user IDs for testing
+- No authentication system yet - API endpoints accept organizationId from client
+- Passwords stored in plain text in seed data (demo only)
 
 ## Important Files
 - `shared/schema.ts` - Database schema definitions

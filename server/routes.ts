@@ -54,14 +54,16 @@ export async function registerRoutes(
 
   app.patch("/api/organizations/:id", async (req, res) => {
     try {
-      const organization = await storage.updateOrganization(req.params.id, req.body);
+      const partialSchema = insertOrganizationSchema.partial();
+      const validated = partialSchema.parse(req.body);
+      const organization = await storage.updateOrganization(req.params.id, validated);
       if (!organization) {
         return res.status(404).json({ error: "Organization not found" });
       }
       res.json(organization);
     } catch (error) {
       console.error("Error updating organization:", error);
-      res.status(500).json({ error: "Failed to update organization" });
+      res.status(400).json({ error: "Invalid organization data" });
     }
   });
 
@@ -106,14 +108,16 @@ export async function registerRoutes(
 
   app.patch("/api/users/:id", async (req, res) => {
     try {
-      const user = await storage.updateUser(req.params.id, req.body);
+      const partialSchema = insertUserSchema.partial();
+      const validated = partialSchema.parse(req.body);
+      const user = await storage.updateUser(req.params.id, validated);
       if (!user) {
         return res.status(404).json({ error: "User not found" });
       }
       res.json(user);
     } catch (error) {
       console.error("Error updating user:", error);
-      res.status(500).json({ error: "Failed to update user" });
+      res.status(400).json({ error: "Invalid user data" });
     }
   });
 
@@ -162,14 +166,16 @@ export async function registerRoutes(
 
   app.patch("/api/companies/:id", async (req, res) => {
     try {
-      const company = await storage.updateCompany(req.params.id, req.body);
+      const partialSchema = insertCompanySchema.partial();
+      const validated = partialSchema.parse(req.body);
+      const company = await storage.updateCompany(req.params.id, validated);
       if (!company) {
         return res.status(404).json({ error: "Company not found" });
       }
       res.json(company);
     } catch (error) {
       console.error("Error updating company:", error);
-      res.status(500).json({ error: "Failed to update company" });
+      res.status(400).json({ error: "Invalid company data" });
     }
   });
 
@@ -214,14 +220,16 @@ export async function registerRoutes(
 
   app.patch("/api/cost-centers/:id", async (req, res) => {
     try {
-      const costCenter = await storage.updateCostCenter(req.params.id, req.body);
+      const partialSchema = insertCostCenterSchema.partial();
+      const validated = partialSchema.parse(req.body);
+      const costCenter = await storage.updateCostCenter(req.params.id, validated);
       if (!costCenter) {
         return res.status(404).json({ error: "Cost center not found" });
       }
       res.json(costCenter);
     } catch (error) {
       console.error("Error updating cost center:", error);
-      res.status(500).json({ error: "Failed to update cost center" });
+      res.status(400).json({ error: "Invalid cost center data" });
     }
   });
 
@@ -271,14 +279,16 @@ export async function registerRoutes(
 
   app.patch("/api/requests/:id", async (req, res) => {
     try {
-      const request = await storage.updateRequest(req.params.id, req.body);
+      const partialSchema = insertRequestSchema.partial();
+      const validated = partialSchema.parse(req.body);
+      const request = await storage.updateRequest(req.params.id, validated);
       if (!request) {
         return res.status(404).json({ error: "Request not found" });
       }
       res.json(request);
     } catch (error) {
       console.error("Error updating request:", error);
-      res.status(500).json({ error: "Failed to update request" });
+      res.status(400).json({ error: "Invalid request data" });
     }
   });
 
@@ -404,14 +414,16 @@ export async function registerRoutes(
 
   app.patch("/api/proposals/:id", async (req, res) => {
     try {
-      const proposal = await storage.updateProposal(req.params.id, req.body);
+      const partialSchema = insertProposalSchema.partial();
+      const validated = partialSchema.parse(req.body);
+      const proposal = await storage.updateProposal(req.params.id, validated);
       if (!proposal) {
         return res.status(404).json({ error: "Proposal not found" });
       }
       res.json(proposal);
     } catch (error) {
       console.error("Error updating proposal:", error);
-      res.status(500).json({ error: "Failed to update proposal" });
+      res.status(400).json({ error: "Invalid proposal data" });
     }
   });
 
