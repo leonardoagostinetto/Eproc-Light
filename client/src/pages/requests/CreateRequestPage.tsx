@@ -34,7 +34,8 @@ import {
   AlertTriangle, 
   Users, 
   Package, 
-  Info
+  Info,
+  FileText
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
@@ -645,12 +646,6 @@ export default function CreateRequestPage() {
                                      <Label className="text-xs font-bold text-muted-foreground uppercase">Moeda</Label>
                                      <div className="font-medium text-sm mt-1">BRL (Real Brasileiro)</div>
                                   </div>
-                                  <div>
-                                     <Label className="text-xs font-bold text-muted-foreground uppercase">Considerações Fiscais</Label>
-                                     <p className="text-sm mt-1 text-muted-foreground italic">
-                                        "Atenção para isenção de ICMS..."
-                                     </p>
-                                  </div>
                                </div>
                             </div>
                          </CardContent>
@@ -710,10 +705,21 @@ export default function CreateRequestPage() {
                                <AlertTriangle className="h-4 w-4 text-amber-500" />
                                <span>Exige Homologação Prévia</span>
                             </div>
+                            
                             <Separator className="my-2" />
-                            <div className="p-2 bg-blue-50 rounded border border-blue-100 text-xs text-blue-800">
-                               <span className="font-bold block mb-1">Nota de Auditoria:</span>
-                               Este processo segue a política de compras corporativa v2025.
+                            
+                            <div className="space-y-2">
+                               <div className="flex items-start gap-2 text-xs text-muted-foreground">
+                                  <FileText className="h-3 w-3 mt-0.5" />
+                                  <div>
+                                     <span className="font-bold text-[#003467]">Considerações Fiscais:</span>
+                                     <p className="italic mt-0.5">"Atenção para isenção de ICMS aplicável para este centro de custo."</p>
+                                  </div>
+                               </div>
+                               <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                                  <Check className="h-3 w-3 text-emerald-600" />
+                                  <span>Questionário de Qualificação (TI Padrão) vinculado.</span>
+                               </div>
                             </div>
                          </CardContent>
                       </Card>
@@ -743,7 +749,10 @@ export default function CreateRequestPage() {
                                      <tr className="border-b last:border-0">
                                         <td className="px-4 py-3 font-medium">
                                            {formData.itemName}
-                                           <div className="text-xs text-muted-foreground font-normal">Dell Latitude ou Lenovo Thinkpad T14...</div>
+                                           <div className="text-xs text-muted-foreground font-normal mb-1">Dell Latitude ou Lenovo Thinkpad T14...</div>
+                                           <div className="flex items-center gap-1 text-xs text-blue-600 hover:underline cursor-pointer">
+                                              <Paperclip className="h-3 w-3" /> spec_tecnica_notebook.pdf
+                                           </div>
                                         </td>
                                         <td className="px-4 py-3">50 un</td>
                                         <td className="px-4 py-3">R$ 12.000,00</td>
