@@ -208,6 +208,12 @@ export default function CreateRequestPage() {
                       className="min-h-[120px]" 
                     />
                   </div>
+
+                  <div className="grid gap-2">
+                    <Label htmlFor="tags">Tags</Label>
+                    <Input id="tags" placeholder="Ex: hardware, urgente, expansão, q1 (separadas por vírgula)" />
+                    <p className="text-xs text-muted-foreground">Adicione etiquetas para facilitar a busca e filtragem futura.</p>
+                  </div>
                 </div>
               )}
 
