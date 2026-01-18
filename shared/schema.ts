@@ -91,6 +91,9 @@ export const companies = pgTable("companies", {
   type: varchar("type", { length: 20 }).notNull(), // supplier, buyer, both
   category: text("category"),
   cnpj: varchar("cnpj", { length: 18 }),
+  inscricaoEstadual: varchar("inscricao_estadual", { length: 20 }), // State tax registration
+  stateCode: varchar("state_code", { length: 2 }), // UF: SP, RJ, MG, etc.
+  fiscalRegime: varchar("fiscal_regime", { length: 30 }).default("simples_nacional"), // simples_nacional, lucro_presumido, lucro_real
   location: text("location"),
   email: text("email"),
   phone: varchar("phone", { length: 20 }),
@@ -161,6 +164,7 @@ export const requestItems = pgTable("request_items", {
   name: text("name").notNull(),
   description: text("description"),
   category: text("category"),
+  ncmCode: varchar("ncm_code", { length: 10 }), // Brazilian product classification (e.g., 8471.30.19)
   quantity: integer("quantity").notNull(),
   unit: varchar("unit", { length: 20 }).notNull().default("Unidade"),
   targetPrice: decimal("target_price", { precision: 15, scale: 2 }),
@@ -194,6 +198,11 @@ export const proposals = pgTable("proposals", {
   freightCost: decimal("freight_cost", { precision: 15, scale: 2 }).default("0"),
   remarks: text("remarks"),
   totalAmount: decimal("total_amount", { precision: 15, scale: 2 }).notNull(),
+  totalIcms: decimal("total_icms", { precision: 15, scale: 2 }).default("0"), // Total ICMS for all items
+  totalIpi: decimal("total_ipi", { precision: 15, scale: 2 }).default("0"), // Total IPI for all items
+  totalPis: decimal("total_pis", { precision: 15, scale: 2 }).default("0"), // Total PIS
+  totalCofins: decimal("total_cofins", { precision: 15, scale: 2 }).default("0"), // Total COFINS
+  totalWithTaxes: decimal("total_with_taxes", { precision: 15, scale: 2 }), // Grand total including all taxes
   status: varchar("status", { length: 20 }).notNull().default("submitted"), // submitted, under_review, accepted, rejected
   createdAt: timestamp("created_at").defaultNow().notNull(),
   submittedAt: timestamp("submitted_at"),
@@ -225,6 +234,14 @@ export const proposalItems = pgTable("proposal_items", {
   brandModel: text("brand_model"),
   leadTime: varchar("lead_time", { length: 100 }),
   notes: text("notes"),
+  ncmCode: varchar("ncm_code", { length: 10 }), // Product NCM classification
+  cfopCode: varchar("cfop_code", { length: 4 }), // CFOP for the operation (e.g., 5102, 6102)
+  icmsRate: decimal("icms_rate", { precision: 5, scale: 2 }).default("0"), // ICMS percentage
+  icmsAmount: decimal("icms_amount", { precision: 15, scale: 2 }).default("0"), // Calculated ICMS value
+  ipiRate: decimal("ipi_rate", { precision: 5, scale: 2 }).default("0"), // IPI percentage
+  ipiAmount: decimal("ipi_amount", { precision: 15, scale: 2 }).default("0"), // Calculated IPI value
+  pisRate: decimal("pis_rate", { precision: 5, scale: 2 }).default("0"), // PIS percentage
+  cofinsRate: decimal("cofins_rate", { precision: 5, scale: 2 }).default("0"), // COFINS percentage
   totalPrice: decimal("total_price", { precision: 15, scale: 2 }).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
