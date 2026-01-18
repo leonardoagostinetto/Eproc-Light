@@ -1,4 +1,7 @@
 import { sql, relations } from "drizzle-orm";
+
+// Re-export auth schema for Replit Auth integration
+export * from "./models/auth";
 import { 
   pgTable, 
   text, 
