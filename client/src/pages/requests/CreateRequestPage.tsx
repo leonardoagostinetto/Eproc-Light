@@ -696,17 +696,17 @@ export default function CreateRequestPage() {
                                <span className="text-muted-foreground">Deadline Propostas</span>
                                <span className="font-bold text-red-600">{formData.deadline ? new Date(formData.deadline).toLocaleDateString('pt-BR') : '15/02/2026'} às 18:00</span>
                             </div>
-                            {formData.desiredDeliveryDate && (
-                               <div className="flex justify-between py-1 border-b border-dashed">
-                                  <span className="text-muted-foreground">Entrega Desejada</span>
-                                  <div className="text-right">
-                                     <span className="font-medium">{new Date(formData.desiredDeliveryDate).toLocaleDateString('pt-BR')}</span>
-                                     <span className={`ml-2 text-[10px] px-1.5 py-0.5 rounded border align-middle ${formData.deliveryFlexible ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-red-50 text-red-700 border-red-200'}`}>
-                                        {formData.deliveryFlexible ? 'FLEXÍVEL' : 'CRÍTICO'}
-                                     </span>
-                                  </div>
+                            <div className="flex justify-between py-1 border-b border-dashed">
+                               <span className="text-muted-foreground">Entrega Desejada</span>
+                               <div className="text-right">
+                                  <span className="font-medium">
+                                     {formData.desiredDeliveryDate ? new Date(formData.desiredDeliveryDate).toLocaleDateString('pt-BR') : '01/03/2026'}
+                                  </span>
+                                  <span className={`ml-2 text-[10px] px-1.5 py-0.5 rounded border align-middle ${formData.deliveryFlexible ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-red-50 text-red-700 border-red-200'}`}>
+                                     {formData.deliveryFlexible ? 'FLEXÍVEL' : 'CRÍTICO'}
+                                  </span>
                                </div>
-                            )}
+                            </div>
                             <div className="pt-2">
                                <span className="text-muted-foreground block mb-1">Local de Entrega</span>
                                <div className="flex items-start gap-2 bg-gray-50 p-2 rounded text-xs border border-gray-100">
