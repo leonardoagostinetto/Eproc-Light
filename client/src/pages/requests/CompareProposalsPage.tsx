@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -39,6 +39,7 @@ import { requestsApi, proposalsApi, companiesApi, evaluationsApi } from "@/lib/a
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
+import { formatCNPJ, BRAZILIAN_STATES } from "@shared/fiscal";
 
 type ProposalStatus = "submitted" | "under_review" | "accepted" | "rejected";
 
@@ -62,6 +63,8 @@ interface Proposal {
   freightCost: string | null;
   remarks: string | null;
   totalAmount: string;
+  totalIcms: string | null;
+  totalIpi: string | null;
   status: ProposalStatus;
   createdAt: string;
   submittedAt: string | null;
@@ -73,6 +76,8 @@ interface Company {
   location: string | null;
   rating: string | null;
   verified: boolean;
+  cnpj: string | null;
+  stateCode: string | null;
 }
 
 interface ProposalItem {
@@ -85,6 +90,8 @@ interface ProposalItem {
   leadTime: string | null;
   notes: string | null;
   totalPrice: string;
+  ncmCode: string | null;
+  icmsRate: string | null;
 }
 
 interface RequestItem {
@@ -93,6 +100,7 @@ interface RequestItem {
   description: string | null;
   unit: string;
   quantity: number;
+  ncmCode: string | null;
 }
 
 interface Evaluation {
@@ -436,9 +444,18 @@ export default function CompareProposalsPage() {
                           <div className="flex items-start justify-between">
                             <div className="flex items-center gap-2">
                               <Building2 className="h-5 w-5 text-[#003467]" />
-                              <CardTitle className="text-base font-semibold" data-testid={`text-company-${proposal.id}`}>
-                                {company?.name || "Fornecedor"}
-                              </CardTitle>
+                              <div>
+                                <CardTitle className="text-base font-semibold" data-testid={`text-company-${proposal.id}`}>
+                                  {company?.name || "Fornecedor"}
+                                </CardTitle>
+                                {(company?.cnpj || company?.stateCode) && (
+                                  <div className="text-xs text-muted-foreground mt-0.5" data-testid={`text-company-fiscal-${proposal.id}`}>
+                                    {company.cnpj && <span className="font-mono">{formatCNPJ(company.cnpj)}</span>}
+                                    {company.cnpj && company.stateCode && <span className="mx-1">•</span>}
+                                    {company.stateCode && <span>{company.stateCode}</span>}
+                                  </div>
+                                )}
+                              </div>
                             </div>
                             <Badge variant="outline" className={`${status.className} border text-xs`}>
                               {status.label}
@@ -485,6 +502,23 @@ export default function CompareProposalsPage() {
                               {proposal.freightCost ? formatCurrency(proposal.freightCost) : ""}
                             </span>
                           </div>
+
+                          {(proposal.totalIcms || proposal.totalIpi) && (
+                            <>
+                              <Separator />
+                              <div className="text-xs space-y-1">
+                                <div className="flex justify-between text-muted-foreground">
+                                  <span>Total Impostos (ICMS + IPI):</span>
+                                  <span className="font-medium text-[#003467]" data-testid={`text-taxes-${proposal.id}`}>
+                                    {formatCurrency(
+                                      (parseFloat(proposal.totalIcms || "0") + parseFloat(proposal.totalIpi || "0")),
+                                      proposal.currency
+                                    )}
+                                  </span>
+                                </div>
+                              </div>
+                            </>
+                          )}
 
                           {evaluation && (
                             <>
@@ -547,12 +581,14 @@ export default function CompareProposalsPage() {
                 <Table data-testid="table-items-comparison">
                   <TableHeader>
                     <TableRow className="bg-muted/50">
-                      <TableHead className="sticky left-0 bg-muted/50 z-10 min-w-[200px]">Item</TableHead>
-                      <TableHead className="sticky left-[200px] bg-muted/50 z-10 w-[80px]">Qtd.</TableHead>
+                      <TableHead className="sticky left-0 bg-muted/50 z-10 min-w-[160px]">Item</TableHead>
+                      <TableHead className="sticky left-[160px] bg-muted/50 z-10 w-[60px]">Qtd.</TableHead>
+                      <TableHead className="bg-muted/50 text-center w-[100px]">NCM</TableHead>
                       {proposals.map((proposal) => (
                         <TableHead
                           key={proposal.id}
-                          className="text-center min-w-[200px]"
+                          className="text-center min-w-[180px]"
+                          colSpan={2}
                         >
                           <div className="flex flex-col items-center gap-1">
                             <span className="font-semibold">{companies[proposal.companyId]?.name}</span>
@@ -563,6 +599,17 @@ export default function CompareProposalsPage() {
                         </TableHead>
                       ))}
                     </TableRow>
+                    <TableRow className="bg-muted/30">
+                      <TableHead className="sticky left-0 bg-muted/30 z-10"></TableHead>
+                      <TableHead className="sticky left-[160px] bg-muted/30 z-10"></TableHead>
+                      <TableHead className="bg-muted/30"></TableHead>
+                      {proposals.map((proposal) => (
+                        <React.Fragment key={`${proposal.id}-subheader`}>
+                          <TableHead className="text-center text-xs">Preço Unit.</TableHead>
+                          <TableHead className="text-center text-xs">ICMS %</TableHead>
+                        </React.Fragment>
+                      ))}
+                    </TableRow>
                   </TableHeader>
                   <TableBody>
                     {requestItems.map((item) => (
@@ -570,8 +617,11 @@ export default function CompareProposalsPage() {
                         <TableCell className="sticky left-0 bg-background z-10 font-medium">
                           {item.name}
                         </TableCell>
-                        <TableCell className="sticky left-[200px] bg-background z-10">
+                        <TableCell className="sticky left-[160px] bg-background z-10">
                           {item.quantity} {item.unit}
+                        </TableCell>
+                        <TableCell className="text-center text-xs font-mono text-muted-foreground">
+                          {item.ncmCode || "—"}
                         </TableCell>
                         {proposals.map((proposal) => {
                           const pItems = proposalItems[proposal.id] || [];
@@ -580,35 +630,41 @@ export default function CompareProposalsPage() {
                           const isLowest = unitPrice !== null && unitPrice === lowestPrices[item.id];
 
                           return (
-                            <TableCell
-                              key={proposal.id}
-                              className={`text-center ${isLowest ? "bg-emerald-50" : ""}`}
-                              data-testid={`cell-price-${item.id}-${proposal.id}`}
-                            >
-                              {pItem ? (
-                                <div className="flex flex-col gap-1">
-                                  <span
-                                    className={`font-semibold ${
-                                      isLowest ? "text-[#3DDE59]" : ""
-                                    }`}
-                                  >
-                                    {formatCurrency(pItem.unitPrice)}
-                                  </span>
-                                  {pItem.brandModel && (
-                                    <span className="text-xs text-muted-foreground truncate max-w-[180px]">
-                                      {pItem.brandModel}
+                            <React.Fragment key={`${proposal.id}-${item.id}`}>
+                              <TableCell
+                                className={`text-center ${isLowest ? "bg-emerald-50" : ""}`}
+                                data-testid={`cell-price-${item.id}-${proposal.id}`}
+                              >
+                                {pItem ? (
+                                  <div className="flex flex-col gap-1">
+                                    <span
+                                      className={`font-semibold ${
+                                        isLowest ? "text-[#3DDE59]" : ""
+                                      }`}
+                                    >
+                                      {formatCurrency(pItem.unitPrice)}
                                     </span>
-                                  )}
-                                  {pItem.leadTime && (
-                                    <span className="text-xs text-muted-foreground">
-                                      {pItem.leadTime}
-                                    </span>
-                                  )}
-                                </div>
-                              ) : (
-                                <span className="text-muted-foreground">—</span>
-                              )}
-                            </TableCell>
+                                    {pItem.brandModel && (
+                                      <span className="text-xs text-muted-foreground truncate max-w-[120px]">
+                                        {pItem.brandModel}
+                                      </span>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <span className="text-muted-foreground">—</span>
+                                )}
+                              </TableCell>
+                              <TableCell
+                                className="text-center text-sm"
+                                data-testid={`cell-icms-${item.id}-${proposal.id}`}
+                              >
+                                {pItem?.icmsRate && parseFloat(pItem.icmsRate) > 0 ? (
+                                  <span className="text-muted-foreground">{pItem.icmsRate}%</span>
+                                ) : (
+                                  <span className="text-muted-foreground">—</span>
+                                )}
+                              </TableCell>
+                            </React.Fragment>
                           );
                         })}
                       </TableRow>

@@ -28,6 +28,7 @@ import {
 import { proposalsApi, requestsApi, companiesApi, requestItemsApi } from "@/lib/api";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
+import { formatCNPJ, BRAZILIAN_STATES, CFOP_CODES } from "@shared/fiscal";
 
 type ProposalStatus = "submitted" | "under_review" | "accepted" | "rejected";
 
@@ -43,6 +44,9 @@ interface Proposal {
   freightCost: string | null;
   remarks: string | null;
   totalAmount: string;
+  totalIcms: string | null;
+  totalIpi: string | null;
+  totalWithTaxes: string | null;
   status: ProposalStatus;
   createdAt: string;
   submittedAt: string | null;
@@ -60,6 +64,9 @@ interface Company {
   location: string | null;
   rating: string | null;
   verified: boolean;
+  cnpj: string | null;
+  stateCode: string | null;
+  fiscalRegime: string | null;
 }
 
 interface ProposalItem {
@@ -72,6 +79,12 @@ interface ProposalItem {
   leadTime: string | null;
   notes: string | null;
   totalPrice: string;
+  ncmCode: string | null;
+  cfopCode: string | null;
+  icmsRate: string | null;
+  icmsAmount: string | null;
+  ipiRate: string | null;
+  ipiAmount: string | null;
 }
 
 interface RequestItem {
@@ -79,6 +92,7 @@ interface RequestItem {
   name: string;
   description: string | null;
   unit: string;
+  ncmCode: string | null;
 }
 
 const statusConfig: Record<ProposalStatus, { label: string; className: string }> = {
@@ -366,6 +380,8 @@ export default function ProposalDetailPage() {
                     <TableRow>
                       <TableHead>Item</TableHead>
                       <TableHead>Marca / Modelo</TableHead>
+                      <TableHead className="text-center">NCM</TableHead>
+                      <TableHead className="text-center">CFOP</TableHead>
                       <TableHead className="text-center">Prazo</TableHead>
                       <TableHead className="text-right">Qtd</TableHead>
                       <TableHead className="text-right">Unitário</TableHead>
@@ -375,7 +391,7 @@ export default function ProposalDetailPage() {
                   <TableBody>
                     {proposalItems.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                        <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
                           Nenhum item encontrado
                         </TableCell>
                       </TableRow>
@@ -393,6 +409,16 @@ export default function ProposalDetailPage() {
                               )}
                             </TableCell>
                             <TableCell className="text-sm">{item.brandModel || "—"}</TableCell>
+                            <TableCell className="text-center text-xs font-mono text-muted-foreground">
+                              {item.ncmCode || reqItem?.ncmCode || "—"}
+                            </TableCell>
+                            <TableCell className="text-center text-xs">
+                              {item.cfopCode ? (
+                                <span className="font-mono" title={CFOP_CODES[item.cfopCode as keyof typeof CFOP_CODES] || ""}>
+                                  {item.cfopCode}
+                                </span>
+                              ) : "—"}
+                            </TableCell>
                             <TableCell className="text-center text-sm">
                               {item.leadTime ? (
                                 <Badge variant="outline" className="font-normal">{item.leadTime}</Badge>
@@ -415,33 +441,90 @@ export default function ProposalDetailPage() {
                 </Table>
               </div>
 
-              <div className="bg-muted/20 p-6 rounded-lg border border-dashed border-gray-300">
-                <div className="flex flex-col items-end space-y-3">
-                  <div className="flex justify-between w-full md:w-80 text-sm">
-                    <span className="text-muted-foreground">Subtotal Itens:</span>
-                    <span className="font-medium" data-testid="text-subtotal">
-                      {formatCurrency(subtotal, proposal.currency)}
-                    </span>
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="bg-slate-50/50 p-5 rounded-lg border border-slate-200" data-testid="section-taxes">
+                  <h5 className="font-bold text-sm text-[#003467] mb-3 flex items-center gap-2">
+                    <FileText className="h-4 w-4" /> Impostos
+                  </h5>
+                  <div className="space-y-2 text-sm">
+                    {proposalItems.some(item => item.icmsRate && parseFloat(item.icmsRate) > 0) && (
+                      <div className="flex justify-between items-center">
+                        <span className="text-muted-foreground">ICMS</span>
+                        <div className="text-right">
+                          <span className="font-medium" data-testid="text-icms-total">
+                            {formatCurrency(proposal.totalIcms || proposalItems.reduce((acc, item) => acc + parseFloat(item.icmsAmount || "0"), 0), proposal.currency)}
+                          </span>
+                          {proposalItems.length > 0 && proposalItems[0].icmsRate && (
+                            <span className="text-xs text-muted-foreground ml-1">
+                              ({proposalItems[0].icmsRate}%)
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                    {proposalItems.some(item => item.ipiRate && parseFloat(item.ipiRate) > 0) && (
+                      <div className="flex justify-between items-center">
+                        <span className="text-muted-foreground">IPI</span>
+                        <div className="text-right">
+                          <span className="font-medium" data-testid="text-ipi-total">
+                            {formatCurrency(proposal.totalIpi || proposalItems.reduce((acc, item) => acc + parseFloat(item.ipiAmount || "0"), 0), proposal.currency)}
+                          </span>
+                          {proposalItems.length > 0 && proposalItems[0].ipiRate && (
+                            <span className="text-xs text-muted-foreground ml-1">
+                              ({proposalItems[0].ipiRate}%)
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                    {(!proposalItems.some(item => item.icmsRate && parseFloat(item.icmsRate) > 0) && 
+                      !proposalItems.some(item => item.ipiRate && parseFloat(item.ipiRate) > 0)) && (
+                      <p className="text-xs text-muted-foreground italic">
+                        Informações fiscais não disponíveis
+                      </p>
+                    )}
+                    {proposal.totalWithTaxes && parseFloat(proposal.totalWithTaxes) > 0 && (
+                      <>
+                        <div className="border-t border-slate-200 my-2"></div>
+                        <div className="flex justify-between items-center font-medium">
+                          <span className="text-[#003467]">Total c/ Impostos</span>
+                          <span className="text-[#003467]" data-testid="text-total-with-taxes">
+                            {formatCurrency(proposal.totalWithTaxes, proposal.currency)}
+                          </span>
+                        </div>
+                      </>
+                    )}
                   </div>
-                  
-                  {freightCost > 0 && (
-                    <div className="flex justify-between w-full md:w-80 text-sm">
-                      <span className="text-muted-foreground">
-                        Frete ({proposal.freightType?.toUpperCase()}):
-                      </span>
-                      <span className="font-medium" data-testid="text-freight-cost">
-                        {formatCurrency(freightCost, proposal.currency)}
+                </div>
+
+                <div className="bg-muted/20 p-5 rounded-lg border border-dashed border-gray-300">
+                  <div className="flex flex-col space-y-3">
+                    <div className="flex justify-between text-sm">
+                      <span className="text-muted-foreground">Subtotal Itens:</span>
+                      <span className="font-medium" data-testid="text-subtotal">
+                        {formatCurrency(subtotal, proposal.currency)}
                       </span>
                     </div>
-                  )}
+                    
+                    {freightCost > 0 && (
+                      <div className="flex justify-between text-sm">
+                        <span className="text-muted-foreground">
+                          Frete ({proposal.freightType?.toUpperCase()}):
+                        </span>
+                        <span className="font-medium" data-testid="text-freight-cost">
+                          {formatCurrency(freightCost, proposal.currency)}
+                        </span>
+                      </div>
+                    )}
 
-                  <div className="w-full md:w-80 border-t border-gray-300 my-2"></div>
-                  
-                  <div className="flex justify-between w-full md:w-80 text-xl font-bold">
-                    <span className="text-[#003467]">Valor Total:</span>
-                    <span className="text-[#3DDE59] bg-[#003467] px-3 py-1 rounded" data-testid="text-total">
-                      {formatCurrency(total, proposal.currency)}
-                    </span>
+                    <div className="border-t border-gray-300 my-2"></div>
+                    
+                    <div className="flex justify-between text-lg font-bold">
+                      <span className="text-[#003467]">Valor Total:</span>
+                      <span className="text-[#3DDE59] bg-[#003467] px-3 py-1 rounded" data-testid="text-total">
+                        {formatCurrency(total, proposal.currency)}
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -472,6 +555,32 @@ export default function ProposalDetailPage() {
               </div>
               <Separator className="my-3" />
               <div className="space-y-3 text-sm">
+                {company?.cnpj && (
+                  <div className="flex justify-between items-center">
+                    <span className="text-muted-foreground">CNPJ</span>
+                    <span className="font-mono text-xs" data-testid="text-company-cnpj">
+                      {formatCNPJ(company.cnpj)}
+                    </span>
+                  </div>
+                )}
+                {company?.stateCode && (
+                  <div className="flex justify-between items-center">
+                    <span className="text-muted-foreground">UF</span>
+                    <span className="font-medium" data-testid="text-company-state">
+                      {company.stateCode} - {BRAZILIAN_STATES[company.stateCode]?.name || company.stateCode}
+                    </span>
+                  </div>
+                )}
+                {company?.fiscalRegime && (
+                  <div className="flex justify-between items-center">
+                    <span className="text-muted-foreground">Regime Fiscal</span>
+                    <span className="text-xs bg-slate-100 px-2 py-0.5 rounded" data-testid="text-company-fiscal-regime">
+                      {company.fiscalRegime === "simples_nacional" ? "Simples Nacional" :
+                       company.fiscalRegime === "lucro_presumido" ? "Lucro Presumido" :
+                       company.fiscalRegime === "lucro_real" ? "Lucro Real" : company.fiscalRegime}
+                    </span>
+                  </div>
+                )}
                 <div className="flex justify-between items-center">
                   <span className="text-muted-foreground">Avaliação</span>
                   <div className="flex items-center gap-1 font-bold bg-amber-50 px-2 py-0.5 rounded text-amber-700 border border-amber-200" data-testid="text-company-rating">
