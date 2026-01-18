@@ -15,12 +15,12 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const notifications = [
-  { id: 1, type: "urgent", title: "Approval Required", message: "Purchase Requisition #REQ-2026-003 requires your approval.", time: "10 mins ago", read: false },
-  { id: 2, type: "info", title: "Proposal Received", message: "TechCorp Inc. submitted a proposal for 'Cloud Migration'.", time: "1 hour ago", read: false },
-  { id: 3, type: "success", title: "RFP Published", message: "RFP-2026-002 has been successfully published to 5 suppliers.", time: "3 hours ago", read: true },
-  { id: 4, type: "warning", title: "Budget Alert", message: "Department IT Hardware budget is at 85% utilization.", time: "Yesterday", read: true },
-  { id: 5, type: "info", title: "New Supplier", message: "SecureOne Systems has completed onboarding.", time: "Yesterday", read: true },
-  { id: 6, type: "urgent", title: "Contract Expiring", message: "Service agreement with OfficeDepot expires in 30 days.", time: "2 days ago", read: true },
+  { id: 1, type: "urgent", title: "Aprovação Necessária", message: "A Requisição de Compra #REQ-2026-003 requer sua aprovação.", time: "há 10 min", read: false },
+  { id: 2, type: "info", title: "Proposta Recebida", message: "TechCorp Inc. enviou uma proposta para 'Migração Nuvem'.", time: "há 1 hora", read: false },
+  { id: 3, type: "success", title: "RFP Publicada", message: "RFP-2026-002 foi publicada com sucesso para 5 fornecedores.", time: "há 3 horas", read: true },
+  { id: 4, type: "warning", title: "Alerta de Orçamento", message: "Orçamento do departamento Hardware TI está em 85% de utilização.", time: "Ontem", read: true },
+  { id: 5, type: "info", title: "Novo Fornecedor", message: "SecureOne Systems completou o onboarding.", time: "Ontem", read: true },
+  { id: 6, type: "urgent", title: "Contrato Expirando", message: "Contrato de serviço com OfficeDepot expira em 30 dias.", time: "há 2 dias", read: true },
 ];
 
 export default function NotificationsPage() {
@@ -28,12 +28,12 @@ export default function NotificationsPage() {
     <div className="space-y-6 max-w-4xl mx-auto">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-heading font-bold text-foreground">Notifications</h1>
-          <p className="text-muted-foreground">Stay updated with important activities.</p>
+          <h1 className="text-3xl font-heading font-bold text-foreground">Notificações</h1>
+          <p className="text-muted-foreground">Mantenha-se atualizado com atividades importantes.</p>
         </div>
         <div className="flex items-center gap-2">
            <Button variant="ghost" size="sm" className="text-muted-foreground">
-             <Check className="mr-2 h-4 w-4" /> Mark all as read
+             <Check className="mr-2 h-4 w-4" /> Marcar todas como lidas
            </Button>
            <Button variant="ghost" size="icon">
              <Settings className="h-4 w-4" />
@@ -43,10 +43,10 @@ export default function NotificationsPage() {
 
       <Tabs defaultValue="all" className="w-full">
         <TabsList className="mb-4">
-          <TabsTrigger value="all">All</TabsTrigger>
-          <TabsTrigger value="unread">Unread</TabsTrigger>
-          <TabsTrigger value="urgent">Urgent</TabsTrigger>
-          <TabsTrigger value="archived">Archived</TabsTrigger>
+          <TabsTrigger value="all">Todas</TabsTrigger>
+          <TabsTrigger value="unread">Não Lidas</TabsTrigger>
+          <TabsTrigger value="urgent">Urgentes</TabsTrigger>
+          <TabsTrigger value="archived">Arquivadas</TabsTrigger>
         </TabsList>
         
         <TabsContent value="all">
