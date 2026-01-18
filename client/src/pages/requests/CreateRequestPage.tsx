@@ -94,15 +94,15 @@ export default function CreateRequestPage() {
           {/* Progress Steps */}
           {step > 1 && (
             <div className="flex items-center justify-between px-6 py-4 bg-white border rounded-lg shadow-sm overflow-x-auto">
-              <StepIndicator step={2} currentStep={step} label="Escopo" />
+              <StepIndicator step={2} currentStep={step} label="Escopo" onClick={() => setStep(2)} />
               <div className={`h-px w-8 mx-2 ${step > 2 ? 'bg-[#3DDE59]' : 'bg-gray-200'}`} />
-              <StepIndicator step={3} currentStep={step} label="Detalhes" />
+              <StepIndicator step={3} currentStep={step} label="Detalhes" onClick={() => setStep(3)} />
               <div className={`h-px w-8 mx-2 ${step > 3 ? 'bg-[#3DDE59]' : 'bg-gray-200'}`} />
-              <StepIndicator step={4} currentStep={step} label="Regras" />
+              <StepIndicator step={4} currentStep={step} label="Regras" onClick={() => setStep(4)} />
               <div className={`h-px w-8 mx-2 ${step > 4 ? 'bg-[#3DDE59]' : 'bg-gray-200'}`} />
-              <StepIndicator step={5} currentStep={step} label="Sourcing" />
+              <StepIndicator step={5} currentStep={step} label="Sourcing" onClick={() => setStep(5)} />
               <div className={`h-px w-8 mx-2 ${step > 5 ? 'bg-[#3DDE59]' : 'bg-gray-200'}`} />
-              <StepIndicator step={6} currentStep={step} label="Publicar" />
+              <StepIndicator step={6} currentStep={step} label="Publicar" onClick={() => setStep(6)} />
             </div>
           )}
 
@@ -603,15 +603,18 @@ export default function CreateRequestPage() {
   );
 }
 
-function StepIndicator({ step, currentStep, label }: { step: number, currentStep: number, label: string }) {
+function StepIndicator({ step, currentStep, label, onClick }: { step: number, currentStep: number, label: string, onClick?: () => void }) {
   const isActive = currentStep >= step;
   const isCompleted = currentStep > step;
 
   return (
-    <div className="flex flex-col items-center gap-2 min-w-[80px]">
+    <div 
+      className={`flex flex-col items-center gap-2 min-w-[80px] ${onClick ? 'cursor-pointer' : ''}`}
+      onClick={onClick}
+    >
       <div className={`
         w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold transition-all
-        ${isCompleted ? 'bg-[#3DDE59] text-[#003467]' : isActive ? 'bg-[#003467] text-white ring-4 ring-[#003467]/10' : 'bg-gray-100 text-gray-400'}
+        ${isCompleted ? 'bg-[#3DDE59] text-[#003467]' : isActive ? 'bg-[#003467] text-white ring-4 ring-[#003467]/10' : 'bg-gray-100 text-gray-400 hover:bg-gray-200'}
       `}>
         {isCompleted ? <Check className="h-4 w-4" /> : step}
       </div>
