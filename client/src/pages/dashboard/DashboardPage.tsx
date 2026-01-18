@@ -45,6 +45,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Link } from "wouter";
+import { useAppStore } from "@/lib/store";
 
 const chartData = [
   { month: "Jan", requests: 120, savings: 45000 },
@@ -63,14 +64,11 @@ const categoryData = [
   { category: "Marketing", value: 5 },
 ];
 
-const recentRequests = [
-  { id: "REQ-2026-001", title: "Migração Nuvem Corporativa", supplier: "TechCorp Inc.", status: "Em Negociação", amount: "R$ 120.000", date: "15/01/2026" },
-  { id: "REQ-2026-002", title: "Materiais de Escritório Q1", supplier: "OfficeDepot", status: "Aprovado", amount: "R$ 4.500", date: "14/01/2026" },
-  { id: "REQ-2026-003", title: "Contrato Agência Marketing", supplier: "Pendente", status: "Em Revisão", amount: "R$ 35.000", date: "12/01/2026" },
-  { id: "REQ-2026-004", title: "Notebooks Funcionários - Lote 2", supplier: "Dell Enterprise", status: "Rascunho", amount: "R$ 45.000", date: "10/01/2026" },
-];
-
 export default function DashboardPage() {
+  const { requests, getMetrics } = useAppStore();
+  const metrics = getMetrics();
+  const recentRequests = requests.slice(0, 5); // Get top 5 recent
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -94,7 +92,7 @@ export default function DashboardPage() {
             <FileText className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">1.248</div>
+            <div className="text-2xl font-bold">{metrics.totalRequests}</div>
             <p className="text-xs text-muted-foreground flex items-center mt-1">
               <span className="text-emerald-600 flex items-center mr-1">
                 <ArrowUpRight className="h-3 w-3 mr-0.5" /> +12%
@@ -110,7 +108,7 @@ export default function DashboardPage() {
             <Clock className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">24</div>
+            <div className="text-2xl font-bold">{metrics.pendingApproval}</div>
             <p className="text-xs text-muted-foreground flex items-center mt-1">
               <span className="text-amber-600 flex items-center mr-1">
                 <ArrowUpRight className="h-3 w-3 mr-0.5" /> +4
@@ -126,7 +124,7 @@ export default function DashboardPage() {
             <DollarSign className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">R$ 342.000</div>
+            <div className="text-2xl font-bold">R$ {metrics.totalSavings.toLocaleString()}</div>
             <p className="text-xs text-muted-foreground flex items-center mt-1">
               <span className="text-emerald-600 flex items-center mr-1">
                 <ArrowUpRight className="h-3 w-3 mr-0.5" /> +8.2%
@@ -142,7 +140,7 @@ export default function DashboardPage() {
             <Users className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">156</div>
+            <div className="text-2xl font-bold">{metrics.activeSuppliers}</div>
             <p className="text-xs text-muted-foreground flex items-center mt-1">
               <span className="text-emerald-600 flex items-center mr-1">
                 <ArrowUpRight className="h-3 w-3 mr-0.5" /> +12
@@ -281,7 +279,7 @@ export default function DashboardPage() {
                     <StatusBadge status={req.status} />
                   </TableCell>
                   <TableCell className="text-right font-medium">{req.amount}</TableCell>
-                  <TableCell className="text-right text-muted-foreground text-sm">{req.date}</TableCell>
+                  <TableCell className="text-right text-muted-foreground text-sm">{req.created}</TableCell>
                   <TableCell>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>

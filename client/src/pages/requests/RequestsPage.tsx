@@ -39,19 +39,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useAppStore } from "@/lib/store";
 import { Link } from "wouter";
 
-const requestsData = [
-  { id: "RFQ-2026-001", title: "Migração Nuvem Corporativa", type: "RFQ", supplier: "TechCorp Inc.", status: "Em Negociação", amount: "R$ 120.000", created: "15/01/2026", owner: "Sarah Connor" },
-  { id: "RFP-2026-002", title: "Parceiro Logística Global", type: "RFP", supplier: "DHL Express", status: "Em Avaliação", amount: "R$ 850.000", created: "14/01/2026", owner: "John Smith" },
-  { id: "REQ-2026-003", title: "Suprimentos Escritório Q1", type: "Requisição", supplier: "OfficeDepot", status: "Aprovado", amount: "R$ 4.500", created: "14/01/2026", owner: "Mike Ross" },
-  { id: "RFI-2026-004", title: "Ferramentas Analytics IA", type: "RFI", supplier: "Múltiplos", status: "Aberta", amount: "N/A", created: "12/01/2026", owner: "Sarah Connor" },
-  { id: "REQ-2026-005", title: "Contrato Agência Marketing", type: "Requisição", supplier: "Pendente", status: "Em Revisão", amount: "R$ 35.000", created: "12/01/2026", owner: "Jessica Pearson" },
-  { id: "REQ-2026-006", title: "Notebooks Funcionários - Lote 2", type: "Requisição", supplier: "Dell Enterprise", status: "Rascunho", amount: "R$ 45.000", created: "10/01/2026", owner: "Mike Ross" },
-  { id: "RFQ-2026-007", title: "Serviços Auditoria Segurança", type: "RFQ", supplier: "SecureOne", status: "Fechado", amount: "R$ 25.000", created: "05/01/2026", owner: "Harvey Specter" },
-];
-
 export default function RequestsPage() {
+  const requests = useAppStore((state) => state.requests);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -131,7 +124,7 @@ export default function RequestsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {requestsData.map((req) => (
+                {requests.map((req) => (
                   <TableRow key={req.id} className="hover:bg-muted/30 cursor-pointer group transition-colors">
                     <TableCell className="font-mono text-xs font-medium text-primary">{req.id}</TableCell>
                     <TableCell className="font-medium">
