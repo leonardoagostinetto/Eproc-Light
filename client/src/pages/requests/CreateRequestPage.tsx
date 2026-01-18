@@ -594,29 +594,63 @@ export default function CreateRequestPage() {
                                   <CardTitle className="text-xl text-[#003467]">{formData.title}</CardTitle>
                                   <CardDescription className="mt-1">ID: RFP-2026-891 • Criado por: Você</CardDescription>
                                </div>
-                               <Badge className="bg-[#003467] hover:bg-[#002850] px-4 py-1 text-sm">RFP - Privada</Badge>
+                               <Badge className="bg-[#3DDE59] text-[#003467] font-bold hover:bg-[#32c94d] px-4 py-1 text-sm shadow-sm border-0">
+                                  RFP - Privada
+                               </Badge>
                             </div>
                          </CardHeader>
-                         <CardContent className="pt-4 grid gap-4">
+                         <CardContent className="pt-4 grid gap-6">
                             <div>
-                               <Label className="text-xs font-bold text-muted-foreground uppercase">Objetivo / Justificativa</Label>
-                               <p className="text-sm mt-1">{formData.objective}</p>
+                               <Label className="text-xs font-bold text-muted-foreground uppercase mb-1 block">Objetivo / Justificativa</Label>
+                               <div className="bg-muted/10 p-3 rounded-md border border-muted/20 text-sm leading-relaxed text-gray-700">
+                                  {formData.objective}
+                               </div>
                             </div>
-                            <div className="grid grid-cols-3 gap-4">
-                               <div>
-                                  <Label className="text-xs font-bold text-muted-foreground uppercase">Centro de Custo</Label>
-                                  <div className="font-medium text-sm flex items-center gap-2 mt-1">
-                                     <div className="h-2 w-2 rounded-full bg-emerald-500"></div>
-                                     CC-2026-TI (Tecnologia)
+                            
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                               <div className="space-y-3">
+                                  <div>
+                                     <Label className="text-xs font-bold text-muted-foreground uppercase">Centro de Custo</Label>
+                                     <div className="font-medium text-sm flex items-center gap-2 mt-1">
+                                        <div className="h-2 w-2 rounded-full bg-emerald-500"></div>
+                                        CC-2026-TI (Tecnologia)
+                                     </div>
+                                  </div>
+                                  <div>
+                                     <Label className="text-xs font-bold text-muted-foreground uppercase">Tags</Label>
+                                     <div className="flex flex-wrap gap-1 mt-1">
+                                        <Badge variant="outline" className="text-xs bg-gray-50 text-gray-600 border-gray-200">hardware</Badge>
+                                        <Badge variant="outline" className="text-xs bg-gray-50 text-gray-600 border-gray-200">urgente</Badge>
+                                        <Badge variant="outline" className="text-xs bg-gray-50 text-gray-600 border-gray-200">expansão</Badge>
+                                        <Badge variant="outline" className="text-xs bg-gray-50 text-gray-600 border-gray-200">q1</Badge>
+                                     </div>
                                   </div>
                                </div>
-                               <div>
-                                  <Label className="text-xs font-bold text-muted-foreground uppercase">Categoria</Label>
-                                  <div className="font-medium text-sm mt-1">Hardware / IT Infrastructure</div>
+
+                               <div className="space-y-3">
+                                  <div>
+                                     <Label className="text-xs font-bold text-muted-foreground uppercase">Categoria</Label>
+                                     <div className="font-medium text-sm mt-1">Hardware / IT Infrastructure</div>
+                                  </div>
+                                  <div>
+                                     <Label className="text-xs font-bold text-muted-foreground uppercase">Anexos da RFP</Label>
+                                     <div className="flex items-center gap-2 mt-1 text-sm text-blue-600 font-medium cursor-pointer hover:underline">
+                                        <Paperclip className="h-3 w-3" /> Especificacao_Tecnica_v2.pdf
+                                     </div>
+                                  </div>
                                </div>
-                               <div>
-                                  <Label className="text-xs font-bold text-muted-foreground uppercase">Moeda</Label>
-                                  <div className="font-medium text-sm mt-1">BRL (Real Brasileiro)</div>
+
+                               <div className="space-y-3">
+                                  <div>
+                                     <Label className="text-xs font-bold text-muted-foreground uppercase">Moeda</Label>
+                                     <div className="font-medium text-sm mt-1">BRL (Real Brasileiro)</div>
+                                  </div>
+                                  <div>
+                                     <Label className="text-xs font-bold text-muted-foreground uppercase">Considerações Fiscais</Label>
+                                     <p className="text-sm mt-1 text-muted-foreground italic">
+                                        "Atenção para isenção de ICMS..."
+                                     </p>
+                                  </div>
                                </div>
                             </div>
                          </CardContent>
@@ -644,9 +678,9 @@ export default function CreateRequestPage() {
                             </div>
                             <div className="pt-2">
                                <span className="text-muted-foreground block mb-1">Local de Entrega</span>
-                               <div className="flex items-start gap-2 bg-gray-50 p-2 rounded text-xs">
-                                  <MapPin className="h-3 w-3 mt-0.5 shrink-0" />
-                                  <span className="font-medium">{deliveryLocation}</span>
+                               <div className="flex items-start gap-2 bg-gray-50 p-2 rounded text-xs border border-gray-100">
+                                  <MapPin className="h-3 w-3 mt-0.5 shrink-0 text-red-500" />
+                                  <span className="font-medium text-gray-700">{deliveryLocation}</span>
                                </div>
                             </div>
                          </CardContent>
@@ -677,9 +711,9 @@ export default function CreateRequestPage() {
                                <span>Exige Homologação Prévia</span>
                             </div>
                             <Separator className="my-2" />
-                            <div className="flex justify-between items-center text-xs">
-                               <span className="text-muted-foreground">Fluxo de Aprovação:</span>
-                               <Badge variant="outline" className="text-[#003467] border-[#003467]">Alçada Diretoria (&gt;500k)</Badge>
+                            <div className="p-2 bg-blue-50 rounded border border-blue-100 text-xs text-blue-800">
+                               <span className="font-bold block mb-1">Nota de Auditoria:</span>
+                               Este processo segue a política de compras corporativa v2025.
                             </div>
                          </CardContent>
                       </Card>
