@@ -5,7 +5,15 @@ Comprehensive B2B e-procurement platform similar to SAP Ariba/Coupa, featuring m
 
 ## Recent Changes (2026-01-18)
 
-### Proposal Evaluation Workflow ✅ (NEW)
+### Brazilian Fiscal Compliance ✅ (NEW)
+- **CNPJ Validation**: Client + server-side validation with check digit verification
+- **Interstate ICMS Rates**: Auto-calculation based on origin/destination states (7%, 12%, internal rates)
+- **Fiscal Fields**: NCM, CFOP, inscricao estadual, state code, fiscal regime on companies/proposals
+- **Tax Calculation**: PIS, COFINS, IPI, ICMS calculation utilities
+- **Fiscal UI**: Company forms with fiscal fields, proposal views with tax information
+- **Utilities**: `shared/fiscal.ts` with Brazilian tax helpers and state data
+
+### Proposal Evaluation Workflow ✅
 - **Proposal Detail Page**: View individual proposals with items, pricing, supplier info
 - **Comparison View**: Side-by-side proposal comparison at `/requests/:id/compare`
 - **Weighted Scoring System**: Configurable weights (price 40%, quality 30%, delivery 15%, technical 15%)
@@ -90,11 +98,10 @@ Users:
 - **Build**: Vite, TypeScript
 
 ## Next Steps
-1. Implement Brazilian fiscal compliance (ICMS, CFOP, NCM)
-2. Build AI-assisted RFP creation with LLM integration
-3. Add real-time notifications with WebSocket
-4. Implement file upload for documents
-5. Add supplier portal for external suppliers to submit proposals
+1. Build AI-assisted RFP creation with LLM integration
+2. Add real-time notifications with WebSocket
+3. Implement file upload for documents
+4. Add supplier portal for external suppliers to submit proposals
 
 ## Known Limitations (Current Demo)
 - Demo users linked by email (admin@acme.com.br, maria.santos@acme.com.br, joao.oliveira@acme.com.br)
