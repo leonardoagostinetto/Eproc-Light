@@ -28,7 +28,7 @@ import {
   Zap,
   Bot
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Progress } from "@/components/ui/progress";
@@ -47,6 +47,56 @@ export default function CreateRequestPage() {
   const [method, setMethod] = useState<'manual' | 'ai' | null>(null);
   const [, setLocation] = useLocation();
   const [deliveryLocation, setDeliveryLocation] = useState("Matriz - Av. Paulista, 1000 - SP");
+
+  // State for mandatory fields validation
+  const [formData, setFormData] = useState({
+    title: "",
+    objective: "",
+    itemName: "",
+    deadline: ""
+  });
+
+  // Effect to pre-fill data when AI method is selected
+  useEffect(() => {
+    if (method === 'ai') {
+      setFormData(prev => ({
+        ...prev,
+        title: "Renovação de Notebooks Alta Performance (Q1/2026)",
+        objective: "Aquisição de 50 unidades de notebooks de alta performance para atender a expansão do time de engenharia, com garantia on-site de 36 meses.",
+        itemName: "Notebook Workstation i9 32GB RAM"
+      }));
+    }
+  }, [method]);
+
+  const updateField = (field: string, value: string) => {
+    setFormData(prev => ({ ...prev, [field]: value }));
+  };
+
+  const getStepStatus = (stepIndex: number) => {
+    if (step === stepIndex) return 'active';
+    
+    // Check validation for completed steps
+    let isValid = false;
+    switch(stepIndex) {
+      case 2: // Scope
+        isValid = !!formData.title && !!formData.objective;
+        break;
+      case 3: // Details
+        isValid = !!formData.itemName;
+        break;
+      case 4: // Rules
+        isValid = !!formData.deadline;
+        break;
+      default:
+        isValid = true; // Other steps (1, 5, 6) assumed valid for now or don't have mandatory text fields
+    }
+
+    if (step > stepIndex) {
+      return isValid ? 'completed' : 'incomplete';
+    }
+    
+    return 'pending';
+  };
 
   // Mock Budget Logic (RF-66 to RF-73)
   const budget = {
@@ -94,15 +144,15 @@ export default function CreateRequestPage() {
           {/* Progress Steps */}
           {step > 1 && (
             <div className="flex items-center justify-between px-6 py-4 bg-white border rounded-lg shadow-sm overflow-x-auto">
-              <StepIndicator step={2} currentStep={step} label="Escopo" onClick={() => setStep(2)} />
-              <div className={`h-px w-8 mx-2 ${step > 2 ? 'bg-[#3DDE59]' : 'bg-gray-200'}`} />
-              <StepIndicator step={3} currentStep={step} label="Detalhes" onClick={() => setStep(3)} />
-              <div className={`h-px w-8 mx-2 ${step > 3 ? 'bg-[#3DDE59]' : 'bg-gray-200'}`} />
-              <StepIndicator step={4} currentStep={step} label="Regras" onClick={() => setStep(4)} />
-              <div className={`h-px w-8 mx-2 ${step > 4 ? 'bg-[#3DDE59]' : 'bg-gray-200'}`} />
-              <StepIndicator step={5} currentStep={step} label="Sourcing" onClick={() => setStep(5)} />
+              <StepIndicator step={2} currentStep={step} label="Escopo" onClick={() => setStep(2)} status={getStepStatus(2)} />
+              <div className={`h-px w-8 mx-2 ${step > 2 ? (getStepStatus(2) === 'completed' ? 'bg-[#3DDE59]' : 'bg-amber-400') : 'bg-gray-200'}`} />
+              <StepIndicator step={3} currentStep={step} label="Detalhes" onClick={() => setStep(3)} status={getStepStatus(3)} />
+              <div className={`h-px w-8 mx-2 ${step > 3 ? (getStepStatus(3) === 'completed' ? 'bg-[#3DDE59]' : 'bg-amber-400') : 'bg-gray-200'}`} />
+              <StepIndicator step={4} currentStep={step} label="Regras" onClick={() => setStep(4)} status={getStepStatus(4)} />
+              <div className={`h-px w-8 mx-2 ${step > 4 ? (getStepStatus(4) === 'completed' ? 'bg-[#3DDE59]' : 'bg-amber-400') : 'bg-gray-200'}`} />
+              <StepIndicator step={5} currentStep={step} label="Sourcing" onClick={() => setStep(5)} status={getStepStatus(5)} />
               <div className={`h-px w-8 mx-2 ${step > 5 ? 'bg-[#3DDE59]' : 'bg-gray-200'}`} />
-              <StepIndicator step={6} currentStep={step} label="Publicar" onClick={() => setStep(6)} />
+              <StepIndicator step={6} currentStep={step} label="Publicar" onClick={() => setStep(6)} status={getStepStatus(6)} />
             </div>
           )}
 
@@ -176,8 +226,13 @@ export default function CreateRequestPage() {
                     </Alert>
                   )}
                   <div className="grid gap-2">
-                    <Label htmlFor="title">Título da Concorrência</Label>
-                    <Input id="title" defaultValue={method === 'ai' ? "Renovação de Notebooks Alta Performance (Q1/2026)" : ""} placeholder="Ex: Aquisição de Servidores" />
+                    <Label htmlFor="title">Título da Concorrência <span className="text-red-500">*</span></Label>
+                    <Input 
+                      id="title" 
+                      value={formData.title} 
+                      onChange={(e) => updateField('title', e.target.value)}
+                      placeholder="Ex: Aquisição de Servidores" 
+                    />
                   </div>
                   
                   <div className="grid grid-cols-2 gap-4">
@@ -209,9 +264,10 @@ export default function CreateRequestPage() {
                   </div>
 
                   <div className="grid gap-2">
-                    <Label>Objetivo / Justificativa</Label>
+                    <Label>Objetivo / Justificativa <span className="text-red-500">*</span></Label>
                     <Textarea 
-                      defaultValue={method === 'ai' ? "Aquisição de 50 unidades de notebooks de alta performance para atender a expansão do time de engenharia, com garantia on-site de 36 meses." : ""}
+                      value={formData.objective}
+                      onChange={(e) => updateField('objective', e.target.value)}
                       placeholder="Descreva o objetivo desta contratação..." 
                       className="min-h-[120px]" 
                     />
@@ -231,8 +287,12 @@ export default function CreateRequestPage() {
                    <div className="border rounded-lg p-4 bg-muted/20 space-y-4 relative">
                      <div className="grid grid-cols-12 gap-4 items-end">
                        <div className="col-span-8 grid gap-2">
-                         <Label>Item / Serviço</Label>
-                         <Input defaultValue={method === 'ai' ? "Notebook Workstation i9 32GB RAM" : ""} placeholder="Nome do item" />
+                         <Label>Item / Serviço <span className="text-red-500">*</span></Label>
+                         <Input 
+                            value={formData.itemName} 
+                            onChange={(e) => updateField('itemName', e.target.value)}
+                            placeholder="Nome do item" 
+                         />
                        </div>
                        <div className="col-span-4 grid gap-2">
                          <Label>Categoria</Label>
@@ -283,10 +343,15 @@ export default function CreateRequestPage() {
                         <h3 className="font-bold text-[#003467] text-lg border-b pb-2">Configuração Básica</h3>
                         
                         <div className="space-y-2">
-                           <Label>Prazo para Propostas</Label>
+                           <Label>Prazo para Propostas <span className="text-red-500">*</span></Label>
                            <div className="relative">
                               <CalendarIcon className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                              <Input className="pl-9" type="date" />
+                              <Input 
+                                className="pl-9" 
+                                type="date" 
+                                value={formData.deadline}
+                                onChange={(e) => updateField('deadline', e.target.value)}
+                              />
                            </div>
                         </div>
 
@@ -603,9 +668,43 @@ export default function CreateRequestPage() {
   );
 }
 
-function StepIndicator({ step, currentStep, label, onClick }: { step: number, currentStep: number, label: string, onClick?: () => void }) {
-  const isActive = currentStep >= step;
-  const isCompleted = currentStep > step;
+function StepIndicator({ 
+  step, 
+  currentStep, 
+  label, 
+  onClick,
+  status = 'pending' 
+}: { 
+  step: number, 
+  currentStep: number, 
+  label: string, 
+  onClick?: () => void,
+  status?: 'active' | 'completed' | 'incomplete' | 'pending'
+}) {
+  // Styles based on status
+  const getStyles = () => {
+    switch (status) {
+      case 'completed':
+        return 'bg-[#3DDE59] text-[#003467]';
+      case 'incomplete':
+        return 'bg-amber-100 text-amber-600 ring-2 ring-amber-400';
+      case 'active':
+        return 'bg-[#003467] text-white ring-4 ring-[#003467]/10';
+      default: // pending
+        return 'bg-gray-100 text-gray-400 hover:bg-gray-200';
+    }
+  };
+
+  const getIcon = () => {
+    switch (status) {
+      case 'completed':
+        return <Check className="h-4 w-4" />;
+      case 'incomplete':
+        return <span className="h-2 w-2 rounded-full bg-amber-500" />;
+      default:
+        return step;
+    }
+  };
 
   return (
     <div 
@@ -614,11 +713,13 @@ function StepIndicator({ step, currentStep, label, onClick }: { step: number, cu
     >
       <div className={`
         w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold transition-all
-        ${isCompleted ? 'bg-[#3DDE59] text-[#003467]' : isActive ? 'bg-[#003467] text-white ring-4 ring-[#003467]/10' : 'bg-gray-100 text-gray-400 hover:bg-gray-200'}
+        ${getStyles()}
       `}>
-        {isCompleted ? <Check className="h-4 w-4" /> : step}
+        {getIcon()}
       </div>
-      <span className={`text-xs font-medium ${isActive ? 'text-[#003467] font-bold' : 'text-muted-foreground'}`}>{label}</span>
+      <span className={`text-xs font-medium ${status === 'active' ? 'text-[#003467] font-bold' : status === 'incomplete' ? 'text-amber-600 font-medium' : 'text-muted-foreground'}`}>
+        {label}
+      </span>
     </div>
   );
 }
