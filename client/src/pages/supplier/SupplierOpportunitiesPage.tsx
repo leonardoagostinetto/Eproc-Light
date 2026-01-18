@@ -55,7 +55,11 @@ const opportunities = [
   }
 ];
 
+import { useLocation } from "wouter";
+
 export default function SupplierOpportunitiesPage() {
+  const [, setLocation] = useLocation();
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -132,7 +136,10 @@ export default function SupplierOpportunitiesPage() {
                       </div>
                    </div>
                    
-                   <Button className="w-full md:w-auto gap-2 bg-[#003467] hover:bg-[#002850] text-white font-semibold shadow-sm group-hover:bg-[#3DDE59] group-hover:text-[#003467] transition-all">
+                   <Button 
+                     onClick={() => setLocation(`/supplier/opportunities/${item.id}`)}
+                     className="w-full md:w-auto gap-2 bg-[#003467] hover:bg-[#002850] text-white font-semibold shadow-sm group-hover:bg-[#3DDE59] group-hover:text-[#003467] transition-all"
+                   >
                      Ver Detalhes <ArrowRight className="h-4 w-4" />
                    </Button>
                 </div>
