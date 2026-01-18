@@ -9,6 +9,13 @@ import LoginPage from "@/pages/auth/LoginPage";
 import DashboardPage from "@/pages/dashboard/DashboardPage";
 import RequestsPage from "@/pages/requests/RequestsPage";
 import CompaniesPage from "@/pages/companies/CompaniesPage";
+import ProposalsPage from "@/pages/proposals/ProposalsPage";
+import ProposalDetailPage from "@/pages/proposals/ProposalDetailPage";
+import NotificationsPage from "@/pages/notifications/NotificationsPage";
+import CreateRequestPage from "@/pages/requests/CreateRequestPage";
+import BudgetPage from "@/pages/budget/BudgetPage";
+import TemplatesPage from "@/pages/templates/TemplatesPage";
+import SearchPage from "@/pages/search/SearchPage";
 
 function Router() {
   return (
@@ -30,9 +37,51 @@ function Router() {
         </MainLayout>
       </Route>
 
+      <Route path="/requests/new">
+        <MainLayout>
+          <CreateRequestPage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/proposals">
+        <MainLayout>
+          <ProposalsPage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/proposals/:id">
+        <MainLayout>
+          <ProposalDetailPage />
+        </MainLayout>
+      </Route>
+
       <Route path="/companies">
         <MainLayout>
           <CompaniesPage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/notifications">
+        <MainLayout>
+          <NotificationsPage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/budget">
+        <MainLayout>
+          <BudgetPage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/templates">
+        <MainLayout>
+          <TemplatesPage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/search">
+        <MainLayout>
+          <SearchPage />
         </MainLayout>
       </Route>
 

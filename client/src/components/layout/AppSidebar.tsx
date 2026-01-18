@@ -7,6 +7,8 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
   SidebarRail,
+  SidebarGroup,
+  SidebarGroupLabel,
 } from "@/components/ui/sidebar";
 import { 
   LayoutDashboard, 
@@ -16,17 +18,24 @@ import {
   Bell, 
   Settings, 
   LogOut,
+  PieChart,
+  Copy
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 
 export function AppSidebar() {
   const [location] = useLocation();
 
-  const menuItems = [
+  const mainMenuItems = [
     { title: "Dashboard", icon: LayoutDashboard, url: "/dashboard" },
     { title: "Requests", icon: FileText, url: "/requests" },
     { title: "Proposals", icon: FileCheck, url: "/proposals" },
     { title: "Companies", icon: Building2, url: "/companies" },
+  ];
+
+  const toolsMenuItems = [
+    { title: "Budget Control", icon: PieChart, url: "/budget" },
+    { title: "Templates", icon: Copy, url: "/templates" },
     { title: "Notifications", icon: Bell, url: "/notifications" },
   ];
 
@@ -43,11 +52,11 @@ export function AppSidebar() {
       
       <SidebarContent>
         <SidebarMenu className="mt-4 px-2">
-          {menuItems.map((item) => (
+          {mainMenuItems.map((item) => (
             <SidebarMenuItem key={item.title}>
               <SidebarMenuButton 
                 asChild 
-                isActive={location === item.url}
+                isActive={location === item.url || location.startsWith(`${item.url}/`)}
                 tooltip={item.title}
                 className="hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-all duration-200"
               >
@@ -59,6 +68,29 @@ export function AppSidebar() {
             </SidebarMenuItem>
           ))}
         </SidebarMenu>
+
+        <SidebarGroup className="mt-4">
+          <SidebarGroupLabel className="px-2 text-xs font-semibold text-sidebar-foreground/60 uppercase tracking-wider group-data-[collapsible=icon]:hidden">
+            Tools & Insights
+          </SidebarGroupLabel>
+          <SidebarMenu className="px-2 mt-2">
+            {toolsMenuItems.map((item) => (
+              <SidebarMenuItem key={item.title}>
+                <SidebarMenuButton 
+                  asChild 
+                  isActive={location === item.url}
+                  tooltip={item.title}
+                  className="hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-all duration-200"
+                >
+                  <Link href={item.url}>
+                    <item.icon className="h-5 w-5" />
+                    <span>{item.title}</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            ))}
+          </SidebarMenu>
+        </SidebarGroup>
       </SidebarContent>
 
       <SidebarFooter className="border-t border-sidebar-border p-4">
