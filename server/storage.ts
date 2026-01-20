@@ -9,7 +9,6 @@ import {
   proposalItems,
   costCenters,
   proposalEvaluations,
-  attachments,
   type User, 
   type InsertUser,
   type Organization,
@@ -28,8 +27,6 @@ import {
   type InsertCostCenter,
   type ProposalEvaluation,
   type InsertProposalEvaluation,
-  type Attachment,
-  type InsertAttachment,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql, asc } from "drizzle-orm";
@@ -96,12 +93,6 @@ export interface IStorage {
   createProposalEvaluation(evaluation: InsertProposalEvaluation): Promise<ProposalEvaluation>;
   updateProposalEvaluation(id: string, updates: Partial<InsertProposalEvaluation>): Promise<ProposalEvaluation | undefined>;
   listEvaluationsByRequest(requestId: string): Promise<ProposalEvaluation[]>;
-  
-  // ============ ATTACHMENTS ============
-  getAttachment(id: string): Promise<Attachment | undefined>;
-  createAttachment(attachment: InsertAttachment): Promise<Attachment>;
-  listAttachments(entityType: string, entityId: string, organizationId?: string): Promise<Attachment[]>;
-  deleteAttachment(id: string): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -353,32 +344,6 @@ export class DatabaseStorage implements IStorage {
       if (evaluation) results.push(evaluation);
     }
     return results;
-  }
-
-  // ============ ATTACHMENTS ============
-  async getAttachment(id: string): Promise<Attachment | undefined> {
-    const [attachment] = await db.select().from(attachments).where(eq(attachments.id, id));
-    return attachment || undefined;
-  }
-
-  async createAttachment(attachment: InsertAttachment): Promise<Attachment> {
-    const [newAttachment] = await db.insert(attachments).values(attachment).returning();
-    return newAttachment;
-  }
-
-  async listAttachments(entityType: string, entityId: string, organizationId?: string): Promise<Attachment[]> {
-    const conditions = [eq(attachments.entityType, entityType), eq(attachments.entityId, entityId)];
-    if (organizationId) {
-      conditions.push(eq(attachments.organizationId, organizationId));
-    }
-    return await db.select().from(attachments)
-      .where(and(...conditions))
-      .orderBy(desc(attachments.createdAt));
-  }
-
-  async deleteAttachment(id: string): Promise<boolean> {
-    const result = await db.delete(attachments).where(eq(attachments.id, id));
-    return result.rowCount ? result.rowCount > 0 : false;
   }
 }
 

@@ -2,8 +2,6 @@ import { sql, relations } from "drizzle-orm";
 
 // Re-export auth schema for Replit Auth integration
 export * from "./models/auth";
-// Re-export chat schema for AI chat integration
-export * from "./models/chat";
 import { 
   pgTable, 
   text, 
@@ -296,34 +294,3 @@ export const proposalEvaluationsRelations = relations(proposalEvaluations, ({ on
 export const insertProposalEvaluationSchema = createInsertSchema(proposalEvaluations).omit({ id: true, createdAt: true });
 export type InsertProposalEvaluation = z.infer<typeof insertProposalEvaluationSchema>;
 export type ProposalEvaluation = typeof proposalEvaluations.$inferSelect;
-
-// ============ ATTACHMENTS ============
-export const attachments = pgTable("attachments", {
-  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
-  organizationId: varchar("organization_id", { length: 36 }).notNull(),
-  uploadedById: varchar("uploaded_by_id", { length: 36 }).notNull(),
-  entityType: varchar("entity_type", { length: 50 }).notNull(), // request, proposal, company
-  entityId: varchar("entity_id", { length: 36 }).notNull(),
-  fileName: text("file_name").notNull(),
-  fileSize: integer("file_size").notNull(),
-  mimeType: varchar("mime_type", { length: 100 }).notNull(),
-  objectPath: text("object_path").notNull(), // Path in object storage
-  category: varchar("category", { length: 50 }), // technical_spec, terms, certificate, quote, other
-  description: text("description"),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-});
-
-export const attachmentsRelations = relations(attachments, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [attachments.organizationId],
-    references: [organizations.id],
-  }),
-  uploader: one(users, {
-    fields: [attachments.uploadedById],
-    references: [users.id],
-  }),
-}));
-
-export const insertAttachmentSchema = createInsertSchema(attachments).omit({ id: true, createdAt: true });
-export type InsertAttachment = z.infer<typeof insertAttachmentSchema>;
-export type Attachment = typeof attachments.$inferSelect;

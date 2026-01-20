@@ -2,7 +2,6 @@ import type { Express, Request, Response, NextFunction, RequestHandler } from "e
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { isAuthenticated } from "./replit_integrations/auth";
-import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
 import { 
   insertUserSchema, 
   insertOrganizationSchema,
@@ -14,8 +13,6 @@ import {
   insertCostCenterSchema,
   insertProposalEvaluationSchema,
 } from "@shared/schema";
-import { validateCNPJ } from "@shared/fiscal";
-import { generateRFPDescription, suggestItemSpecifications, analyzeProposal } from "./replit_integrations/ai/openai";
 
 declare global {
   namespace Express {
@@ -74,9 +71,6 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-
-  // ============ OBJECT STORAGE ROUTES ============
-  registerObjectStorageRoutes(app);
 
   // ============ CURRENT USER (ME) ============
   app.get("/api/me", isAuthenticated, async (req: Request, res: Response) => {
@@ -252,14 +246,6 @@ export async function registerRoutes(
 
   app.post("/api/companies", protectedRoute, async (req: Request, res: Response) => {
     try {
-      // Validate CNPJ if provided
-      if (req.body.cnpj) {
-        const cnpjValidation = validateCNPJ(req.body.cnpj);
-        if (!cnpjValidation.valid) {
-          return res.status(400).json({ error: cnpjValidation.error || "CNPJ inválido" });
-        }
-      }
-      
       const validated = insertCompanySchema.parse({
         ...req.body,
         organizationId: req.organizationId,
@@ -278,15 +264,6 @@ export async function registerRoutes(
       if (!existingCompany || existingCompany.organizationId !== req.organizationId) {
         return res.status(404).json({ error: "Company not found" });
       }
-      
-      // Validate CNPJ if being updated
-      if (req.body.cnpj) {
-        const cnpjValidation = validateCNPJ(req.body.cnpj);
-        if (!cnpjValidation.valid) {
-          return res.status(400).json({ error: cnpjValidation.error || "CNPJ inválido" });
-        }
-      }
-      
       const partialSchema = insertCompanySchema.partial();
       const validated = partialSchema.parse(req.body);
       const company = await storage.updateCompany(req.params.id as string, validated);
@@ -389,15 +366,11 @@ export async function registerRoutes(
 
   app.post("/api/requests", protectedRoute, async (req: Request, res: Response) => {
     try {
-      // Convert date strings to Date objects for Zod validation
-      const body = {
+      const validated = insertRequestSchema.parse({
         ...req.body,
         organizationId: req.organizationId,
         createdById: req.appUser!.id,
-        deadline: req.body.deadline ? new Date(req.body.deadline) : null,
-        desiredDeliveryDate: req.body.desiredDeliveryDate ? new Date(req.body.desiredDeliveryDate) : null,
-      };
-      const validated = insertRequestSchema.parse(body);
+      });
       const request = await storage.createRequest(validated);
       res.status(201).json(request);
     } catch (error) {
@@ -412,14 +385,8 @@ export async function registerRoutes(
       if (!existingRequest || existingRequest.organizationId !== req.organizationId) {
         return res.status(404).json({ error: "Request not found" });
       }
-      // Convert date strings to Date objects for Zod validation
-      const body = {
-        ...req.body,
-        ...(req.body.deadline !== undefined && { deadline: req.body.deadline ? new Date(req.body.deadline) : null }),
-        ...(req.body.desiredDeliveryDate !== undefined && { desiredDeliveryDate: req.body.desiredDeliveryDate ? new Date(req.body.desiredDeliveryDate) : null }),
-      };
       const partialSchema = insertRequestSchema.partial();
-      const validated = partialSchema.parse(body);
+      const validated = partialSchema.parse(req.body);
       const request = await storage.updateRequest(req.params.id as string, validated);
       res.json(request);
     } catch (error) {
@@ -873,173 +840,6 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error updating evaluation:", error);
       res.status(400).json({ error: "Invalid evaluation data" });
-    }
-  });
-
-  // ============ ATTACHMENTS ============
-  app.get("/api/attachments", protectedRoute, async (req: Request, res: Response) => {
-    try {
-      const { entityType, entityId } = req.query;
-      if (!entityType || !entityId) {
-        return res.status(400).json({ error: "entityType and entityId query parameters required" });
-      }
-      const attachments = await storage.listAttachments(entityType as string, entityId as string, req.organizationId);
-      res.json(attachments);
-    } catch (error) {
-      console.error("Error fetching attachments:", error);
-      res.status(500).json({ error: "Failed to fetch attachments" });
-    }
-  });
-
-  app.post("/api/attachments", protectedRoute, async (req: Request, res: Response) => {
-    try {
-      const { entityType, entityId, fileName, fileSize, mimeType, objectPath, category, description } = req.body;
-      
-      if (!entityType || !entityId || !fileName || !fileSize || !mimeType || !objectPath) {
-        return res.status(400).json({ error: "Missing required fields" });
-      }
-
-      // Verify entity belongs to the organization
-      let entityOwnerOrgId: string | undefined;
-      if (entityType === 'request') {
-        const request = await storage.getRequest(entityId);
-        entityOwnerOrgId = request?.organizationId;
-      } else if (entityType === 'proposal') {
-        const proposal = await storage.getProposal(entityId);
-        if (proposal) {
-          const request = await storage.getRequest(proposal.requestId);
-          entityOwnerOrgId = request?.organizationId;
-        }
-      } else if (entityType === 'company') {
-        const company = await storage.getCompany(entityId);
-        entityOwnerOrgId = company?.organizationId;
-      }
-
-      if (!entityOwnerOrgId || entityOwnerOrgId !== req.organizationId) {
-        return res.status(403).json({ error: "Access denied - entity does not belong to your organization" });
-      }
-
-      const attachment = await storage.createAttachment({
-        organizationId: req.organizationId!,
-        uploadedById: req.appUser!.id,
-        entityType,
-        entityId,
-        fileName,
-        fileSize,
-        mimeType,
-        objectPath,
-        category: category || null,
-        description: description || null,
-      });
-
-      res.status(201).json(attachment);
-    } catch (error) {
-      console.error("Error creating attachment:", error);
-      res.status(500).json({ error: "Failed to create attachment" });
-    }
-  });
-
-  app.delete("/api/attachments/:id", protectedRoute, async (req: Request, res: Response) => {
-    try {
-      const attachment = await storage.getAttachment(req.params.id as string);
-      if (!attachment) {
-        return res.status(404).json({ error: "Attachment not found" });
-      }
-      if (attachment.organizationId !== req.organizationId) {
-        return res.status(403).json({ error: "Access denied" });
-      }
-      await storage.deleteAttachment(req.params.id as string);
-      res.status(204).send();
-    } catch (error) {
-      console.error("Error deleting attachment:", error);
-      res.status(500).json({ error: "Failed to delete attachment" });
-    }
-  });
-
-  // ============ AI-ASSISTED RFP CREATION ============
-  app.post("/api/ai/generate-rfp", protectedRoute, async (req: Request, res: Response) => {
-    try {
-      const { title, category, items, deliveryLocation, deadline, additionalContext } = req.body;
-      
-      if (!title || !items || !Array.isArray(items) || items.length === 0) {
-        return res.status(400).json({ error: "Title and items are required" });
-      }
-
-      const result = await generateRFPDescription({
-        title,
-        category,
-        items,
-        deliveryLocation,
-        deadline,
-        additionalContext,
-      });
-
-      res.json(result);
-    } catch (error) {
-      console.error("Error generating RFP:", error);
-      res.status(500).json({ error: "Failed to generate RFP description" });
-    }
-  });
-
-  app.post("/api/ai/suggest-specifications", protectedRoute, async (req: Request, res: Response) => {
-    try {
-      const { itemName, category } = req.body;
-      
-      if (!itemName) {
-        return res.status(400).json({ error: "Item name is required" });
-      }
-
-      const result = await suggestItemSpecifications(itemName, category);
-      res.json(result);
-    } catch (error) {
-      console.error("Error suggesting specifications:", error);
-      res.status(500).json({ error: "Failed to suggest specifications" });
-    }
-  });
-
-  app.post("/api/ai/analyze-proposal", protectedRoute, async (req: Request, res: Response) => {
-    try {
-      const { proposalId } = req.body;
-      
-      if (!proposalId) {
-        return res.status(400).json({ error: "Proposal ID is required" });
-      }
-
-      const proposal = await storage.getProposal(proposalId);
-      if (!proposal) {
-        return res.status(404).json({ error: "Proposal not found" });
-      }
-
-      const request = await storage.getRequest(proposal.requestId);
-      if (!request || request.organizationId !== req.organizationId) {
-        return res.status(403).json({ error: "Access denied" });
-      }
-
-      const company = await storage.getCompany(proposal.companyId);
-      const proposalItems = await storage.listProposalItems(proposalId);
-
-      const result = await analyzeProposal(
-        {
-          supplierName: company?.name || "Unknown",
-          totalAmount: parseFloat(proposal.totalAmount),
-          items: proposalItems.map((item) => ({
-            name: `Item ${item.requestItemId}`,
-            unitPrice: parseFloat(item.unitPrice),
-            quantity: item.quantity,
-          })),
-          paymentTerms: proposal.paymentTerms || undefined,
-          leadTime: proposalItems[0]?.leadTime || undefined,
-        },
-        {
-          title: request.title,
-          desiredDeliveryDate: request.desiredDeliveryDate?.toISOString(),
-        }
-      );
-
-      res.json(result);
-    } catch (error) {
-      console.error("Error analyzing proposal:", error);
-      res.status(500).json({ error: "Failed to analyze proposal" });
     }
   });
 

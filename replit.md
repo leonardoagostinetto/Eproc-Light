@@ -5,24 +5,7 @@ Comprehensive B2B e-procurement platform similar to SAP Ariba/Coupa, featuring m
 
 ## Recent Changes (2026-01-18)
 
-### File Upload & Attachments ✅ (NEW - Complete)
-- **Object Storage Integration**: Presigned URL upload flow with Google Cloud Storage (authenticated)
-- **Attachments Table**: Database table for tracking files attached to requests/proposals/companies
-- **Upload API**: `/api/uploads/request-url` for generating presigned URLs (auth protected), `/api/attachments` for CRUD with org-scoping
-- **Security**: Entity ownership validation on attachment creation, organization-scoped attachment listing
-- **CreateRequestPage Integration**: Users can upload PDF, Word, Excel files (max 10MB) during RFP creation
-- **Components**: ObjectUploader (Uppy v5-based), useUpload hook for custom upload UI
-- **Utilities**: `uploadsApi` and `attachmentsApi` in client API library
-
-### Brazilian Fiscal Compliance ✅
-- **CNPJ Validation**: Client + server-side validation with check digit verification
-- **Interstate ICMS Rates**: Auto-calculation based on origin/destination states (7%, 12%, internal rates)
-- **Fiscal Fields**: NCM, CFOP, inscricao estadual, state code, fiscal regime on companies/proposals
-- **Tax Calculation**: PIS, COFINS, IPI, ICMS calculation utilities
-- **Fiscal UI**: Company forms with fiscal fields, proposal views with tax information
-- **Utilities**: `shared/fiscal.ts` with Brazilian tax helpers and state data
-
-### Proposal Evaluation Workflow ✅
+### Proposal Evaluation Workflow ✅ (NEW)
 - **Proposal Detail Page**: View individual proposals with items, pricing, supplier info
 - **Comparison View**: Side-by-side proposal comparison at `/requests/:id/compare`
 - **Weighted Scoring System**: Configurable weights (price 40%, quality 30%, delivery 15%, technical 15%)
@@ -55,12 +38,6 @@ Comprehensive B2B e-procurement platform similar to SAP Ariba/Coupa, featuring m
 - `/api/request-items` - Line items for requests (protected)
 - `/api/proposals` - Supplier proposals (protected)
 - `/api/proposal-items` - Line items for proposals (protected)
-- `/api/evaluations` - Proposal evaluations with scoring (protected)
-- `/api/attachments` - File attachments for requests/proposals (protected)
-- `/api/uploads/request-url` - Generate presigned upload URLs
-- `/api/ai/generate-rfp` - AI-assisted RFP description generation
-- `/api/ai/suggest-specifications` - AI item specification suggestions
-- `/api/ai/analyze-proposal` - AI proposal analysis
 
 ### Frontend Integration ✅
 - API client library created (`client/src/lib/api.ts`)
@@ -91,13 +68,11 @@ Comprehensive B2B e-procurement platform similar to SAP Ariba/Coupa, featuring m
 - `organizations` - Multi-tenant organizations
 - `users` - User accounts with roles
 - `cost_centers` - Budget tracking
-- `companies` - Supplier/buyer directory (with fiscal fields)
+- `companies` - Supplier/buyer directory
 - `requests` - RFP/RFQ requests
-- `request_items` - Request line items (with NCM codes)
-- `proposals` - Supplier proposals (with tax totals)
-- `proposal_items` - Proposal line items (with ICMS/IPI/PIS/COFINS)
-- `proposal_evaluations` - Weighted scoring for proposals
-- `attachments` - File attachments for requests/proposals/companies
+- `request_items` - Request line items
+- `proposals` - Supplier proposals
+- `proposal_items` - Proposal line items
 
 ### Demo Credentials
 ```
@@ -115,10 +90,11 @@ Users:
 - **Build**: Vite, TypeScript
 
 ## Next Steps
-1. Build AI-assisted RFP creation with LLM integration
-2. Add real-time notifications with WebSocket
-3. Implement file upload for documents
-4. Add supplier portal for external suppliers to submit proposals
+1. Implement Brazilian fiscal compliance (ICMS, CFOP, NCM)
+2. Build AI-assisted RFP creation with LLM integration
+3. Add real-time notifications with WebSocket
+4. Implement file upload for documents
+5. Add supplier portal for external suppliers to submit proposals
 
 ## Known Limitations (Current Demo)
 - Demo users linked by email (admin@acme.com.br, maria.santos@acme.com.br, joao.oliveira@acme.com.br)
@@ -144,26 +120,3 @@ npm run db:push      # Sync database schema
 - Navy blue and green color scheme
 - Brazilian Portuguese language
 - Focus on e-procurement workflows
-
-## AI Agent Rules
-
-### Princípios Gerais
-- Pense antes de implementar
-- Priorize código simples, legível e extensível
-- Evite overengineering
-- Não introduza dependências sem necessidade clara
-
-### Governança
-- Todo prompt estratégico deve ser registrado em `PROMPTS.md`
-- Não sobrescreva código existente sem justificativa
-- Preserve padrões já adotados no projeto
-
-### Implementação
-- Faça mudanças mínimas para atingir o objetivo
-- Prefira soluções explícitas a mágicas
-- Documente decisões relevantes
-
-### Pós-Implementação
-- Resuma o que foi feito
-- Liste arquivos alterados
-- Indique próximos passos ou riscos técnicos
