@@ -20,7 +20,7 @@ const products = [
     price: 6250.00, 
     ncmCode: "8471.30.19",
     contract: true, 
-    image: "https://picsum.photos/seed/notebook/400/300" 
+    image: "https://images.unsplash.com/photo-1588872657578-a3d2e184590c?auto=format&fit=crop&q=80&w=200&h=200" 
   },
   { 
     id: 2, 
@@ -29,7 +29,7 @@ const products = [
     price: 1749.99, 
     ncmCode: "9401.30.10",
     contract: true, 
-    image: "https://picsum.photos/seed/chair/400/300" 
+    image: "https://images.unsplash.com/photo-1592078615290-033ee584e267?auto=format&fit=crop&q=80&w=200&h=200" 
   },
   { 
     id: 3, 
@@ -38,7 +38,7 @@ const products = [
     price: 2100.00, 
     ncmCode: "8471.70.12",
     contract: false, 
-    image: "https://picsum.photos/seed/monitor/400/300" 
+    image: "https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?auto=format&fit=crop&q=80&w=200&h=200" 
   },
   { 
     id: 4, 
@@ -47,7 +47,7 @@ const products = [
     price: 225.00, 
     ncmCode: "4820.10.00",
     contract: true, 
-    image: "https://picsum.photos/seed/office/400/300" 
+    image: "https://images.unsplash.com/photo-1531346878377-a513bc95ba0d?auto=format&fit=crop&q=80&w=200&h=200" 
   },
   { 
     id: 5, 
@@ -56,7 +56,7 @@ const products = [
     price: 425.00, 
     ncmCode: "8471.60.52",
     contract: true, 
-    image: "https://picsum.photos/seed/keyboard/400/300" 
+    image: "https://images.unsplash.com/photo-1527864550417-7fd91fc51a46?auto=format&fit=crop&q=80&w=200&h=200" 
   },
   { 
     id: 6, 
@@ -65,7 +65,7 @@ const products = [
     price: 2995.00, 
     ncmCode: "8523.80.00",
     contract: false, 
-    image: "https://picsum.photos/seed/software/400/300" 
+    image: "https://images.unsplash.com/photo-1626785774573-4b799312c95d?auto=format&fit=crop&q=80&w=200&h=200" 
   },
   { 
     id: 7, 
@@ -74,7 +74,7 @@ const products = [
     price: 1850.00, 
     ncmCode: "9403.30.00",
     contract: true, 
-    image: "https://picsum.photos/seed/desk/400/300" 
+    image: "https://images.unsplash.com/photo-1518455027359-f3f8164ba6bd?auto=format&fit=crop&q=80&w=200&h=200" 
   },
   { 
     id: 8, 
@@ -83,7 +83,7 @@ const products = [
     price: 3200.00, 
     ncmCode: "8443.32.22",
     contract: true, 
-    image: "https://picsum.photos/seed/printer/400/300" 
+    image: "https://images.unsplash.com/photo-1612815154858-60aa4c59eaa6?auto=format&fit=crop&q=80&w=200&h=200" 
   },
 ];
 
