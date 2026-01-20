@@ -1,65 +1,296 @@
-# PROMPTS.md — Registro de Prompts Estratégicos
+# PROMPTS.md — Registro de Prompts do Projeto Ahlex E-proc
 
-Este arquivo registra os prompts estratégicos utilizados no desenvolvimento do projeto Ahlex E-proc.
+Este arquivo registra todos os prompts utilizados no desenvolvimento do projeto, servindo como histórico da evolução do sistema.
 
 ---
 
-## 2026-01-20
+## Fase 1: Fundação do Projeto
 
-### Implementação de Conformidade Fiscal Brasileira
-**Objetivo:** Adicionar suporte a CNPJ, ICMS, IPI, PIS, COFINS, NCM e CFOP
+### 1.1 Criação da Plataforma B2B E-Procurement
+**Data:** Início do projeto  
+**Prompt:** "Build a comprehensive B2B e-procurement SaaS platform similar to SAP Ariba/Coupa, featuring multi-tenant architecture, dual-sided marketplace (buyers and suppliers), AI-assisted RFP creation, Brazilian fiscal compliance, and sophisticated admin controls."
 
 **Decisões tomadas:**
-- Criado `shared/fiscal.ts` com validação de CNPJ (algoritmo completo com dígitos verificadores)
-- Alíquotas ICMS interestadual: 7% (Sul/Sudeste → Norte/Nordeste/Centro-Oeste), 12% demais
-- Campos fiscais adicionados em `proposals` e `proposal_items`
-- Campos `inscricaoEstadual`, `stateCode`, `fiscalRegime` em `companies`
+- Stack: React 19 + Vite + TypeScript + Express.js + PostgreSQL + Drizzle ORM
+- UI: Tailwind CSS + shadcn/ui
+- Roteamento: Wouter
+- Arquitetura multi-tenant com isolamento por organizationId
 
-**Limitações conhecidas:**
-- ICMS 4% para produtos importados não implementado
+**Arquivos criados:**
+- `shared/schema.ts` - Definições do schema do banco
+- `server/storage.ts` - Camada de acesso a dados
+- `server/routes.ts` - Endpoints da API
+- `client/src/App.tsx` - Aplicação React principal
+
+---
+
+### 1.2 Definição do Schema do Banco de Dados
+**Data:** Início do projeto  
+**Prompt:** Criar estrutura de banco de dados para suportar multi-tenancy, usuários, fornecedores, requisições e propostas.
+
+**Decisões tomadas:**
+- 11 tabelas principais: organizations, users, companies, requests, request_items, proposals, proposal_items, cost_centers, auth_users, sessions
+- Chaves estrangeiras com organizationId para isolamento de tenant
+- Tipos de empresa: buyer, supplier, both
+
+**Tabelas criadas:**
+```
+organizations, users, cost_centers, companies, 
+requests, request_items, proposals, proposal_items,
+auth_users, sessions
+```
+
+---
+
+### 1.3 Identidade Visual
+**Data:** Início do projeto  
+**Prompt:** Definir cores e estilo visual da plataforma.
+
+**Decisões tomadas:**
+- Primary: Navy Blue (#003467)
+- Accent: Green (#3DDE59)
+- Design limpo e profissional
+- Interface em Português Brasileiro
+
+---
+
+## Fase 2: Autenticação e Segurança
+
+### 2.1 Integração Replit Auth
+**Data:** 2026-01-18  
+**Prompt:** Implementar autenticação usando Replit Auth com OIDC.
+
+**Decisões tomadas:**
+- Integração OIDC com Google, GitHub, Apple, email
+- Sessões armazenadas em PostgreSQL
+- organizationId derivado do usuário autenticado (não do cliente)
+- Rotas protegidas com middleware de autenticação
+- Landing page para usuários não autenticados
+
+**Arquivos alterados:**
+- `server/routes.ts` - Endpoints de login/logout
+- `server/replit_integrations/auth/` - Integração OIDC
+- `client/src/hooks/useAuth.ts` - Hook de autenticação
+- `client/src/pages/LandingPage.tsx` - Página inicial
+
+---
+
+### 2.2 Controle de Acesso por Papel (RBAC)
+**Data:** 2026-01-18  
+**Prompt:** Implementar controle de acesso baseado em papéis.
+
+**Decisões tomadas:**
+- Papéis: admin, gestor, comprador, aprovador, requisitante
+- Rotas admin-only para gerenciamento de organizações
+- Proteção de recursos por tenant
+
+---
+
+## Fase 3: Funcionalidades Core
+
+### 3.1 Backend e API REST
+**Data:** 2026-01-18  
+**Prompt:** Criar API REST completa com CRUD para todos os recursos.
+
+**Endpoints implementados:**
+- `/api/login`, `/api/logout`, `/api/me`
+- `/api/organizations` (admin only)
+- `/api/users`, `/api/companies`, `/api/cost-centers`
+- `/api/requests`, `/api/request-items`
+- `/api/proposals`, `/api/proposal-items`
+
+**Decisões tomadas:**
+- Validação com Zod schemas
+- Storage layer com Drizzle ORM
+- Tratamento de erros consistente
+
+---
+
+### 3.2 Seed de Dados Demo
+**Data:** 2026-01-18  
+**Prompt:** Popular banco com dados de demonstração.
+
+**Dados criados:**
+- 1 organização: Acme Corporation Brasil
+- 3 usuários: admin, comprador1, aprovador1
+- 5 fornecedores
+- 3 requisições
+- 3 centros de custo
+
+**Arquivo:** `server/seed.ts`
+
+---
+
+### 3.3 Workflow de Avaliação de Propostas
+**Data:** 2026-01-18  
+**Prompt:** Criar fluxo completo de avaliação e comparação de propostas.
+
+**Funcionalidades implementadas:**
+- Página de detalhe da proposta
+- Comparação lado a lado (`/requests/:id/compare`)
+- Sistema de pontuação ponderada (preço 40%, qualidade 30%, entrega 15%, técnico 15%)
+- API de avaliações com cálculo automático
+- Ações de aceitar/rejeitar proposta
+
+**Arquivos criados:**
+- `client/src/pages/proposals/ProposalDetailPage.tsx`
+- `client/src/pages/requests/CompareProposalsPage.tsx`
+
+---
+
+## Fase 4: Conformidade Fiscal Brasileira
+
+### 4.1 Implementação Fiscal Completa
+**Data:** 2026-01-20  
+**Prompt:** Adicionar suporte completo à conformidade fiscal brasileira com CNPJ, ICMS, IPI, PIS, COFINS, NCM e CFOP.
+
+**Decisões tomadas:**
+- Validação de CNPJ com algoritmo completo (dígitos verificadores)
+- Alíquotas ICMS interestadual:
+  - 7%: Sul/Sudeste → Norte/Nordeste/Centro-Oeste
+  - 12%: Demais rotas
+- Códigos NCM para classificação de produtos
+- Códigos CFOP para operações fiscais
+
+**Campos adicionados ao schema:**
+- `companies`: inscricaoEstadual, stateCode, fiscalRegime
+- `proposals`: totalIcms, totalIpi, totalPis, totalCofins, totalWithTaxes
+- `proposal_items`: ncmCode, cfopCode, icmsRate, icmsAmount, ipiRate, ipiAmount, pisRate, cofinsRate
+
+**Limitações documentadas:**
+- ICMS 4% para importados não implementado
 - DIFAL/partilha não implementado
-- Cálculos são estimativas, não servem para geração de NF-e
+- Cálculos são estimativas
+
+**Arquivo criado:** `shared/fiscal.ts`
 
 ---
 
-### Separação Catálogo vs Fornecedores
-**Objetivo:** Restaurar catálogo de produtos e criar página separada de fornecedores
+### 4.2 Separação Catálogo vs Fornecedores
+**Data:** 2026-01-20  
+**Prompt:** Restaurar catálogo de produtos e criar página separada para fornecedores.
 
 **Decisões tomadas:**
-- `/catalog` - Catálogo de produtos com NCM, preços BRL, carrinho
+- `/catalog` - Catálogo com produtos, NCM, preços BRL, carrinho
 - `/suppliers` - Diretório de fornecedores com CNPJ, IE, regime fiscal
 - Navegação atualizada no sidebar
 
+**Arquivos criados/alterados:**
+- `client/src/pages/catalog/CatalogPage.tsx`
+- `client/src/pages/suppliers/SuppliersPage.tsx`
+- `client/src/components/layout/AppSidebar.tsx`
+
 ---
 
-### Enriquecimento do Card de Proposta
-**Objetivo:** Refletir campos fiscais no card de visualização de proposta
+### 4.3 Correção de Imagens do Catálogo
+**Data:** 2026-01-20  
+**Prompt:** "Corrigir imagem" - URLs do Unsplash não carregando.
 
-**Campos adicionados:**
+**Decisões tomadas:**
+- Substituir URLs Unsplash por Picsum.photos (mais confiável)
+
+**Arquivo alterado:** `client/src/pages/catalog/CatalogPage.tsx`
+
+---
+
+### 4.4 Enriquecimento do Card de Proposta
+**Data:** 2026-01-20  
+**Prompt:** "Nos trabalhamos bastante na Nova Requisição, e depois em envio de Envio de Proposta pelo fornecedor, incluimos campos, sofisticamos alguns que ja existiam, faça uma analise desses campos que criamos e faça refletir aqui dentro do card Proposta."
+
+**Análise realizada:**
+- Comparação entre schema, formulário de envio e card de visualização
+- Identificação de campos faltantes
+
+**Campos adicionados ao card:**
 - PIS e COFINS na seção de impostos
 - Inscrição Estadual no card do fornecedor
 - Seção de anexos (UI preparada para upload futuro)
-- Timeline já existia com createdAt/submittedAt
+- Timeline com datas (já existia)
 
-**Arquivos alterados:**
-- `client/src/pages/proposals/ProposalDetailPage.tsx`
+**Arquivo alterado:** `client/src/pages/proposals/ProposalDetailPage.tsx`
 
 ---
 
-## Formato de Registro
+### 4.5 Registro Fictício para Validação
+**Data:** 2026-01-20  
+**Prompt:** "Incluir um registro fiquiticio na proposta para poder validar os ajustes"
 
-Para novos prompts estratégicos, usar o formato:
+**Dados inseridos:**
+- Proposta PROP-2026-001 com todos campos fiscais
+- Fornecedor com IE, UF, regime fiscal
+- Itens com NCM, CFOP, taxas de impostos
+
+**SQL executado:** UPDATE em proposals, proposal_items e companies
+
+---
+
+## Fase 5: Governança do Projeto
+
+### 5.1 Definição das AI Agent Rules
+**Data:** 2026-01-20  
+**Prompt:** Adicionar regras para AI Agents no replit.md
+
+**Regras definidas:**
+- Princípios Gerais: simplicidade, legibilidade, evitar overengineering
+- Governança: registrar prompts, preservar padrões
+- Implementação: mudanças mínimas, soluções explícitas
+- Pós-Implementação: resumir, listar arquivos, indicar próximos passos
+
+**Arquivo alterado:** `replit.md`
+
+---
+
+### 5.2 Criação do PROMPTS.md
+**Data:** 2026-01-20  
+**Prompt:** "Porque não esta criando o arquivo PROMPTS.md?"
+
+**Decisões tomadas:**
+- Criar arquivo para registrar todos os prompts
+- Documentar histórico completo do projeto
+
+**Arquivo criado:** `PROMPTS.md`
+
+---
+
+### 5.3 Atualização da Regra de Governança
+**Data:** 2026-01-20  
+**Prompt:** "Mudar a intrução [Todo prompt estratégico deve ser registrado em PROMPTS.md.] para [Todos os prompt deve ser registrado em PROMPTS.md.]"
+
+**Arquivo alterado:** `replit.md`
+
+---
+
+### 5.4 Registro Histórico Completo
+**Data:** 2026-01-20  
+**Prompt:** "Para termos um historico da evolução do projeto, registrar todos os prompt usados até o momento desde o inicio no arquivo PROMPTS.md"
+
+**Resultado:** Este documento completo
+
+---
+
+## Próximos Passos Planejados
+
+1. Build AI-assisted RFP creation with LLM integration
+2. Add real-time notifications with WebSocket
+3. Implement file upload for documents
+4. Add supplier portal for external suppliers to submit proposals
+5. Add database-backed products table for catalog management
+
+---
+
+## Formato para Novos Registros
 
 ```markdown
-### [Título do Prompt]
-**Objetivo:** [Descrição breve]
+### [Número] [Título]
+**Data:** YYYY-MM-DD  
+**Prompt:** "[Prompt exato ou resumido]"
 
 **Decisões tomadas:**
 - [Lista de decisões]
 
-**Arquivos alterados:**
+**Arquivos alterados/criados:**
 - [Lista de arquivos]
 
-**Próximos passos / Riscos:**
-- [Se aplicável]
+**Próximos passos / Riscos:** (se aplicável)
+- [Lista]
 ```
