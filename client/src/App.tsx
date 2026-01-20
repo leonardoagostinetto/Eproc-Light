@@ -21,6 +21,7 @@ import TemplatesPage from "@/pages/templates/TemplatesPage";
 import SearchPage from "@/pages/search/SearchPage";
 import CatalogPage from "@/pages/catalog/CatalogPage";
 import CartPage from "@/pages/cart/CartPage";
+import SuppliersPage from "@/pages/suppliers/SuppliersPage";
 import SupplierDashboardPage from "@/pages/supplier/SupplierDashboardPage";
 import SupplierOpportunitiesPage from "@/pages/supplier/SupplierOpportunitiesPage";
 import SupplierOpportunityDetailsPage from "@/pages/supplier/SupplierOpportunityDetailsPage";
@@ -98,6 +99,12 @@ function Router() {
       <Route path="/companies">
         <MainLayout>
           <CompaniesPage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/suppliers">
+        <MainLayout>
+          <SuppliersPage />
         </MainLayout>
       </Route>
 

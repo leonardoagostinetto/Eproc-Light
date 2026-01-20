@@ -65,7 +65,7 @@ export function AppSidebar() {
     { title: "Catálogo", icon: ShoppingBag, url: "/catalog" },
     { title: "Requisições", icon: FileText, url: "/requests" },
     { title: "Propostas", icon: FileCheck, url: "/proposals" },
-    { title: "Empresas", icon: Building2, url: "/companies" },
+    { title: "Fornecedores", icon: Building2, url: "/suppliers" },
   ];
 
   const toolsMenuItems = [
