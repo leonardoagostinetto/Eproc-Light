@@ -157,7 +157,7 @@ Estas regras DEVEM ser respeitadas por qualquer AI Agent atuando neste projeto.
 - Não introduza dependências sem necessidade clara.
 
 ### Governança
-- Todo prompt estratégico deve ser registrado em PROMPTS.md.
+- Todos os prompt deve ser registrado em PROMPTS.md.
 - Não sobrescreva código existente sem justificativa.
 - Preserve padrões já adotados no projeto.
 
