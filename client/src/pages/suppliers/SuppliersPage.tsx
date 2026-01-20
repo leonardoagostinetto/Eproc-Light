@@ -411,10 +411,10 @@ export default function SuppliersPage() {
 
                 <CardFooter className="p-4 pt-0 flex items-center justify-between border-t">
                   <div className="flex items-center gap-2">
-                    {supplier.rating > 0 && (
+                    {Number(supplier.rating) > 0 && (
                       <div className="flex items-center gap-1">
                         <Star className="h-4 w-4 text-amber-400 fill-amber-400" />
-                        <span className="text-sm font-medium">{supplier.rating.toFixed(1)}</span>
+                        <span className="text-sm font-medium">{Number(supplier.rating).toFixed(1)}</span>
                       </div>
                     )}
 
