@@ -14,7 +14,9 @@ import {
   AlertCircle,
   Package,
   FileText,
-  Building2
+  Building2,
+  Paperclip,
+  Download
 } from "lucide-react";
 import { Link, useRoute, useLocation } from "wouter";
 import { 
@@ -46,6 +48,8 @@ interface Proposal {
   totalAmount: string;
   totalIcms: string | null;
   totalIpi: string | null;
+  totalPis: string | null;
+  totalCofins: string | null;
   totalWithTaxes: string | null;
   status: ProposalStatus;
   createdAt: string;
@@ -67,6 +71,7 @@ interface Company {
   cnpj: string | null;
   stateCode: string | null;
   fiscalRegime: string | null;
+  inscricaoEstadual: string | null;
 }
 
 interface ProposalItem {
@@ -85,6 +90,8 @@ interface ProposalItem {
   icmsAmount: string | null;
   ipiRate: string | null;
   ipiAmount: string | null;
+  pisRate: string | null;
+  cofinsRate: string | null;
 }
 
 interface RequestItem {
@@ -477,8 +484,40 @@ export default function ProposalDetailPage() {
                         </div>
                       </div>
                     )}
+                    {(proposal.totalPis && parseFloat(proposal.totalPis) > 0 || proposalItems.some(item => item.pisRate && parseFloat(item.pisRate) > 0)) && (
+                      <div className="flex justify-between items-center">
+                        <span className="text-muted-foreground">PIS</span>
+                        <div className="text-right">
+                          <span className="font-medium" data-testid="text-pis-total">
+                            {formatCurrency(proposal.totalPis || "0", proposal.currency)}
+                          </span>
+                          {proposalItems.length > 0 && proposalItems[0].pisRate && (
+                            <span className="text-xs text-muted-foreground ml-1">
+                              ({proposalItems[0].pisRate}%)
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                    {(proposal.totalCofins && parseFloat(proposal.totalCofins) > 0 || proposalItems.some(item => item.cofinsRate && parseFloat(item.cofinsRate) > 0)) && (
+                      <div className="flex justify-between items-center">
+                        <span className="text-muted-foreground">COFINS</span>
+                        <div className="text-right">
+                          <span className="font-medium" data-testid="text-cofins-total">
+                            {formatCurrency(proposal.totalCofins || "0", proposal.currency)}
+                          </span>
+                          {proposalItems.length > 0 && proposalItems[0].cofinsRate && (
+                            <span className="text-xs text-muted-foreground ml-1">
+                              ({proposalItems[0].cofinsRate}%)
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
                     {(!proposalItems.some(item => item.icmsRate && parseFloat(item.icmsRate) > 0) && 
-                      !proposalItems.some(item => item.ipiRate && parseFloat(item.ipiRate) > 0)) && (
+                      !proposalItems.some(item => item.ipiRate && parseFloat(item.ipiRate) > 0) &&
+                      !proposalItems.some(item => item.pisRate && parseFloat(item.pisRate) > 0) &&
+                      !proposalItems.some(item => item.cofinsRate && parseFloat(item.cofinsRate) > 0)) && (
                       <p className="text-xs text-muted-foreground italic">
                         Informações fiscais não disponíveis
                       </p>
@@ -563,6 +602,14 @@ export default function ProposalDetailPage() {
                     </span>
                   </div>
                 )}
+                {company?.inscricaoEstadual && (
+                  <div className="flex justify-between items-center">
+                    <span className="text-muted-foreground">Inscrição Estadual</span>
+                    <span className="font-mono text-xs" data-testid="text-company-ie">
+                      {company.inscricaoEstadual}
+                    </span>
+                  </div>
+                )}
                 {company?.stateCode && (
                   <div className="flex justify-between items-center">
                     <span className="text-muted-foreground">UF</span>
@@ -637,6 +684,35 @@ export default function ProposalDetailPage() {
                   <div className="text-sm font-medium text-foreground">Proposta Criada</div>
                   <div className="text-xs text-muted-foreground">{formatDate(proposal.createdAt)}</div>
                 </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="shadow-sm" data-testid="card-attachments">
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Paperclip className="h-4 w-4 text-[#003467]" /> Anexos
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between p-3 bg-muted/30 rounded-lg border border-dashed">
+                  <div className="flex items-center gap-3">
+                    <div className="h-10 w-10 rounded bg-blue-50 flex items-center justify-center">
+                      <FileText className="h-5 w-5 text-blue-600" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium">Proposta_Comercial.pdf</p>
+                      <p className="text-xs text-muted-foreground">245 KB • Enviado em {formatDate(proposal.submittedAt || proposal.createdAt)}</p>
+                    </div>
+                  </div>
+                  <Button variant="ghost" size="icon" className="h-8 w-8">
+                    <Download className="h-4 w-4" />
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground text-center pt-2 italic">
+                  Upload de arquivos em desenvolvimento
+                </p>
               </div>
             </CardContent>
           </Card>
