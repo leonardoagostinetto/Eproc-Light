@@ -3,9 +3,29 @@
 ## Overview
 Comprehensive B2B e-procurement platform similar to SAP Ariba/Coupa, featuring multi-tenant architecture, dual-sided marketplace (buyers and suppliers), AI-assisted RFP creation, Brazilian fiscal compliance, and sophisticated admin controls.
 
+## Recent Changes (2026-01-20)
+
+### Brazilian Fiscal Compliance ✅ (NEW)
+- **CNPJ Validation**: Full algorithm with check digits verification (`shared/fiscal.ts`)
+- **Interstate ICMS Rates**: 7% for South/Southeast → North/Northeast, 12% for other routes
+- **NCM Product Codes**: Brazilian product classification codes for products
+- **CFOP Operation Codes**: Fiscal operation codes for state and interstate sales
+- **Tax Fields in Schema**: ICMS, IPI, PIS, COFINS rates on proposal items with totals on proposals
+- **Fiscal Regime Support**: Simples Nacional (SN), Lucro Presumido (LP), Lucro Real (LR) with badges
+- **Companies Enhanced**: inscricaoEstadual, stateCode, fiscalRegime fields
+
+### Product Catalog & Suppliers Separation ✅
+- **Catálogo Page** (`/catalog`): Product catalog with 8+ products including notebooks, chairs, monitors. Shows NCM codes, BRL prices, add-to-cart functionality
+- **Fornecedores Page** (`/suppliers`): Supplier directory with CNPJ display, state codes, fiscal regime badges, and supplier creation dialog with CNPJ validation
+
+### Known Fiscal Limitations
+- ICMS calculation simplified - doesn't include 4% rate for imported goods
+- DIFAL/partilha rules not implemented yet
+- Tax calculations are estimates, not for invoice generation
+
 ## Recent Changes (2026-01-18)
 
-### Proposal Evaluation Workflow ✅ (NEW)
+### Proposal Evaluation Workflow ✅
 - **Proposal Detail Page**: View individual proposals with items, pricing, supplier info
 - **Comparison View**: Side-by-side proposal comparison at `/requests/:id/compare`
 - **Weighted Scoring System**: Configurable weights (price 40%, quality 30%, delivery 15%, technical 15%)
@@ -90,11 +110,11 @@ Users:
 - **Build**: Vite, TypeScript
 
 ## Next Steps
-1. Implement Brazilian fiscal compliance (ICMS, CFOP, NCM)
-2. Build AI-assisted RFP creation with LLM integration
-3. Add real-time notifications with WebSocket
-4. Implement file upload for documents
-5. Add supplier portal for external suppliers to submit proposals
+1. Build AI-assisted RFP creation with LLM integration
+2. Add real-time notifications with WebSocket
+3. Implement file upload for documents
+4. Add supplier portal for external suppliers to submit proposals
+5. Add database-backed products table for catalog management
 
 ## Known Limitations (Current Demo)
 - Demo users linked by email (admin@acme.com.br, maria.santos@acme.com.br, joao.oliveira@acme.com.br)
@@ -103,10 +123,13 @@ Users:
 
 ## Important Files
 - `shared/schema.ts` - Database schema definitions
+- `shared/fiscal.ts` - Brazilian fiscal utilities (CNPJ validation, ICMS rates, NCM/CFOP codes)
 - `server/storage.ts` - Data access layer
 - `server/routes.ts` - API endpoint definitions
 - `server/seed.ts` - Database seeding script
 - `client/src/lib/api.ts` - Frontend API client
+- `client/src/pages/catalog/CatalogPage.tsx` - Product catalog page
+- `client/src/pages/suppliers/SuppliersPage.tsx` - Supplier directory page
 
 ## Running the Application
 ```bash
