@@ -2,6 +2,9 @@ import { sql, relations } from "drizzle-orm";
 
 // Re-export auth schema for Replit Auth integration
 export * from "./models/auth";
+
+// Re-export chat schema for AI integrations
+export * from "./models/chat";
 import { 
   pgTable, 
   text, 
