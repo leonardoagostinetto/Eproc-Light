@@ -31,7 +31,10 @@ import {
   Download, 
   Search,
   ArrowUpDown,
-  GitCompare
+  GitCompare,
+  Sparkles,
+  FileText,
+  ChevronDown
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -96,11 +99,36 @@ export default function RequestsPage() {
            <Button variant="outline" className="gap-2" data-testid="button-export">
              <Download className="h-4 w-4" /> Exportar
            </Button>
-           <Link href="/requests/new">
-             <Button className="gap-2 shadow-md bg-[#003467] text-white hover:bg-[#002850]" data-testid="button-new-request">
-               <Plus className="h-4 w-4" /> Nova Requisição
-             </Button>
-           </Link>
+           <DropdownMenu>
+             <DropdownMenuTrigger asChild>
+               <Button className="gap-2 shadow-md bg-[#003467] text-white hover:bg-[#002850]" data-testid="button-new-request">
+                 <Plus className="h-4 w-4" /> Nova Requisição
+                 <ChevronDown className="h-4 w-4 ml-1" />
+               </Button>
+             </DropdownMenuTrigger>
+             <DropdownMenuContent align="end" className="w-56">
+               <DropdownMenuLabel>Tipo de Criação</DropdownMenuLabel>
+               <DropdownMenuSeparator />
+               <Link href="/requests/new/ai">
+                 <DropdownMenuItem className="cursor-pointer" data-testid="menu-ai-create">
+                   <Sparkles className="h-4 w-4 mr-2 text-[#3DDE59]" />
+                   <div>
+                     <div className="font-medium">Com Assistente IA</div>
+                     <div className="text-xs text-gray-500">Descreva sua necessidade</div>
+                   </div>
+                 </DropdownMenuItem>
+               </Link>
+               <Link href="/requests/new">
+                 <DropdownMenuItem className="cursor-pointer" data-testid="menu-manual-create">
+                   <FileText className="h-4 w-4 mr-2" />
+                   <div>
+                     <div className="font-medium">Formulário Manual</div>
+                     <div className="text-xs text-gray-500">Preencha os campos</div>
+                   </div>
+                 </DropdownMenuItem>
+               </Link>
+             </DropdownMenuContent>
+           </DropdownMenu>
         </div>
       </div>
 

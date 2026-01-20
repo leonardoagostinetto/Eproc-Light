@@ -268,13 +268,51 @@ auth_users, sessions
 
 ---
 
+## Fase 6: Inteligência Artificial
+
+### 6.1 Integração OpenAI via Replit AI Integrations
+**Data:** 2026-01-20  
+**Prompt:** Continuação do desenvolvimento - implementar AI-assisted RFP creation
+
+**Decisões tomadas:**
+- Usar Replit AI Integrations (OpenAI) com gpt-4o-mini
+- Endpoint `/api/ai/generate-rfp` para gerar RFP estruturada
+- Endpoint `/api/ai/save-rfp` para salvar RFP gerada
+- Prompt engineering focado em procurement brasileiro
+- Validação Zod em ambos endpoints
+- Código de requisição único com timestamp + random suffix
+
+**Arquivos criados:**
+- `server/replit_integrations/chat/` - Rotas de chat AI
+- `server/replit_integrations/audio/` - Processamento de áudio
+- `server/replit_integrations/image/` - Geração de imagens
+- `server/replit_integrations/batch/` - Processamento em lote
+- `shared/models/chat.ts` - Schema para conversas
+- `client/src/pages/requests/AICreateRequestPage.tsx` - Interface de criação com IA
+
+**Arquivos alterados:**
+- `server/routes.ts` - Endpoints de IA adicionados
+- `client/src/lib/api.ts` - aiApi com generateRfp e saveRfp
+- `client/src/pages/requests/RequestsPage.tsx` - Menu dropdown com opção IA
+- `client/src/App.tsx` - Rota /requests/new/ai adicionada
+- `shared/schema.ts` - Re-export do chat schema
+
+**Funcionalidades:**
+- Usuário descreve necessidade em linguagem natural
+- IA gera título, descrição e lista de itens estruturados
+- Inclui NCM codes, preços de referência, quantidades
+- Permite edição, exclusão e adição de itens antes de salvar
+- Datas sugeridas automaticamente pela IA
+
+---
+
 ## Próximos Passos Planejados
 
-1. Build AI-assisted RFP creation with LLM integration
-2. Add real-time notifications with WebSocket
-3. Implement file upload for documents
-4. Add supplier portal for external suppliers to submit proposals
-5. Add database-backed products table for catalog management
+1. Add real-time notifications with WebSocket
+2. Implement file upload for documents
+3. Add supplier portal for external suppliers to submit proposals
+4. Add database-backed products table for catalog management
+5. Implement AI-assisted negotiation features
 
 ---
 

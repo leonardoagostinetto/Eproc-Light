@@ -5,7 +5,17 @@ Comprehensive B2B e-procurement platform similar to SAP Ariba/Coupa, featuring m
 
 ## Recent Changes (2026-01-20)
 
-### Brazilian Fiscal Compliance ✅ (NEW)
+### AI-Assisted RFP Creation ✅ (NEW)
+- **OpenAI Integration**: Uses Replit AI Integrations with gpt-4o-mini model
+- **Natural Language Input**: Describe purchase needs in Portuguese, AI generates structured RFP
+- **Smart Item Extraction**: AI identifies products, quantities, NCM codes, and reference prices
+- **Interactive Editor**: Preview, edit, add, or remove items before saving
+- **Automatic Suggestions**: Deadline and delivery dates suggested based on context
+- **Protected Endpoints**: `/api/ai/generate-rfp` and `/api/ai/save-rfp` with Zod validation
+- **Unique Code Generation**: Timestamp + random suffix to avoid race conditions
+- **Page Route**: `/requests/new/ai` - AI creation wizard
+
+### Brazilian Fiscal Compliance ✅
 - **CNPJ Validation**: Full algorithm with check digits verification (`shared/fiscal.ts`)
 - **Interstate ICMS Rates**: 7% for South/Southeast → North/Northeast, 12% for other routes
 - **NCM Product Codes**: Brazilian product classification codes for products
@@ -58,6 +68,8 @@ Comprehensive B2B e-procurement platform similar to SAP Ariba/Coupa, featuring m
 - `/api/request-items` - Line items for requests (protected)
 - `/api/proposals` - Supplier proposals (protected)
 - `/api/proposal-items` - Line items for proposals (protected)
+- `/api/ai/generate-rfp` - AI-powered RFP generation from natural language (protected)
+- `/api/ai/save-rfp` - Save AI-generated RFP to database (protected)
 
 ### Frontend Integration ✅
 - API client library created (`client/src/lib/api.ts`)
@@ -110,11 +122,11 @@ Users:
 - **Build**: Vite, TypeScript
 
 ## Next Steps
-1. Build AI-assisted RFP creation with LLM integration
-2. Add real-time notifications with WebSocket
-3. Implement file upload for documents
-4. Add supplier portal for external suppliers to submit proposals
-5. Add database-backed products table for catalog management
+1. Add real-time notifications with WebSocket
+2. Implement file upload for documents
+3. Add supplier portal for external suppliers to submit proposals
+4. Add database-backed products table for catalog management
+5. Implement AI-assisted negotiation features
 
 ## Known Limitations (Current Demo)
 - Demo users linked by email (admin@acme.com.br, maria.santos@acme.com.br, joao.oliveira@acme.com.br)
@@ -125,11 +137,13 @@ Users:
 - `shared/schema.ts` - Database schema definitions
 - `shared/fiscal.ts` - Brazilian fiscal utilities (CNPJ validation, ICMS rates, NCM/CFOP codes)
 - `server/storage.ts` - Data access layer
-- `server/routes.ts` - API endpoint definitions
+- `server/routes.ts` - API endpoint definitions (includes AI endpoints)
 - `server/seed.ts` - Database seeding script
-- `client/src/lib/api.ts` - Frontend API client
+- `client/src/lib/api.ts` - Frontend API client (includes aiApi)
 - `client/src/pages/catalog/CatalogPage.tsx` - Product catalog page
 - `client/src/pages/suppliers/SuppliersPage.tsx` - Supplier directory page
+- `client/src/pages/requests/AICreateRequestPage.tsx` - AI-assisted RFP creation page
+- `PROMPTS.md` - Complete history of all prompts and project evolution
 
 ## Running the Application
 ```bash

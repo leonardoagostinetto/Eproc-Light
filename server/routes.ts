@@ -2,6 +2,8 @@ import type { Express, Request, Response, NextFunction, RequestHandler } from "e
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { isAuthenticated } from "./replit_integrations/auth";
+import OpenAI from "openai";
+import { z } from "zod";
 import { 
   insertUserSchema, 
   insertOrganizationSchema,
@@ -13,6 +15,12 @@ import {
   insertCostCenterSchema,
   insertProposalEvaluationSchema,
 } from "@shared/schema";
+
+// OpenAI client for AI-assisted RFP generation
+const openai = new OpenAI({
+  apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+  baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+});
 
 declare global {
   namespace Express {
@@ -840,6 +848,210 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error updating evaluation:", error);
       res.status(400).json({ error: "Invalid evaluation data" });
+    }
+  });
+
+  // ============ AI-ASSISTED RFP GENERATION ============
+  
+  // Schema for AI-generated RFP request
+  const aiRfpRequestSchema = z.object({
+    description: z.string().min(10, "Descrição deve ter pelo menos 10 caracteres"),
+    type: z.enum(["rfp", "rfq", "rfi"]).optional().default("rfp"),
+  });
+
+  // Schema for AI-generated items
+  const aiGeneratedItemSchema = z.object({
+    name: z.string(),
+    description: z.string(),
+    category: z.string(),
+    ncmCode: z.string().optional(),
+    quantity: z.number().int().positive(),
+    unit: z.string(),
+    targetPrice: z.number().optional(),
+    specifications: z.record(z.string()).optional(),
+  });
+
+  const aiGeneratedRfpSchema = z.object({
+    title: z.string(),
+    description: z.string(),
+    items: z.array(aiGeneratedItemSchema),
+    suggestedDeadlineDays: z.number().int().positive().optional(),
+    suggestedDeliveryDays: z.number().int().positive().optional(),
+  });
+
+  app.post("/api/ai/generate-rfp", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { description, type } = aiRfpRequestSchema.parse(req.body);
+
+      const systemPrompt = `Você é um especialista em compras corporativas (procurement) brasileiro. 
+Sua tarefa é transformar uma descrição de necessidade de compra em uma requisição de compra estruturada (RFP/RFQ/RFI).
+
+IMPORTANTE:
+- Responda SOMENTE em português brasileiro
+- Use códigos NCM reais quando possível (ex: 8471.30.19 para notebooks, 9403.30.00 para móveis de escritório)
+- Preços de referência devem ser em Reais (BRL) e realistas para o mercado brasileiro
+- Unidades devem ser em português (Unidade, Caixa, Metro, Kg, Litro, etc.)
+- Categorias devem ser claras: "Informática", "Mobiliário", "Material de Escritório", "Serviços", etc.
+
+Retorne APENAS um objeto JSON válido no seguinte formato, sem explicações adicionais:
+{
+  "title": "Título conciso da requisição",
+  "description": "Descrição detalhada da necessidade incluindo contexto e requisitos",
+  "items": [
+    {
+      "name": "Nome do item",
+      "description": "Descrição detalhada do item",
+      "category": "Categoria do item",
+      "ncmCode": "XXXX.XX.XX",
+      "quantity": 1,
+      "unit": "Unidade",
+      "targetPrice": 1000.00,
+      "specifications": {"especificação1": "valor1"}
+    }
+  ],
+  "suggestedDeadlineDays": 15,
+  "suggestedDeliveryDays": 30
+}`;
+
+      const userPrompt = `Crie uma requisição de compra do tipo ${type.toUpperCase()} baseada na seguinte descrição:
+
+"${description}"
+
+Extraia todos os itens necessários, sugira quantidades razoáveis se não especificadas, e estime preços de mercado para referência.`;
+
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+        temperature: 0.3,
+        max_tokens: 2000,
+        response_format: { type: "json_object" },
+      });
+
+      const responseContent = completion.choices[0]?.message?.content;
+      if (!responseContent) {
+        return res.status(500).json({ error: "Não foi possível gerar a requisição" });
+      }
+
+      let parsedResponse;
+      try {
+        parsedResponse = JSON.parse(responseContent);
+      } catch (parseError) {
+        console.error("Error parsing AI response:", parseError, responseContent);
+        return res.status(500).json({ error: "Resposta da IA inválida" });
+      }
+
+      // Validate the response structure
+      const validatedRfp = aiGeneratedRfpSchema.parse(parsedResponse);
+
+      res.json({
+        success: true,
+        rfp: validatedRfp,
+        type,
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        console.error("Validation error:", error.errors);
+        return res.status(400).json({ 
+          error: "Dados de entrada inválidos", 
+          details: error.errors 
+        });
+      }
+      console.error("Error generating RFP with AI:", error);
+      res.status(500).json({ error: "Falha ao gerar requisição com IA" });
+    }
+  });
+
+  // Schema for saving AI-generated RFP
+  const saveAiRfpSchema = z.object({
+    rfp: z.object({
+      title: z.string().min(1, "Título é obrigatório"),
+      description: z.string().optional(),
+      items: z.array(z.object({
+        name: z.string().min(1, "Nome do item é obrigatório"),
+        description: z.string().optional(),
+        category: z.string().optional(),
+        ncmCode: z.string().optional().nullable(),
+        quantity: z.number().int().positive("Quantidade deve ser positiva"),
+        unit: z.string().default("Unidade"),
+        targetPrice: z.number().optional().nullable(),
+        specifications: z.record(z.string()).optional().nullable(),
+      })).min(1, "Pelo menos um item é necessário"),
+    }),
+    type: z.enum(["rfp", "rfq", "rfi"]).optional().default("rfp"),
+    costCenterId: z.string().optional().nullable(),
+    deadline: z.string().optional().nullable(),
+    desiredDeliveryDate: z.string().optional().nullable(),
+    deliveryLocation: z.string().optional().nullable(),
+  });
+
+  // Save AI-generated RFP to database
+  app.post("/api/ai/save-rfp", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      // Validate request body with Zod
+      const validated = saveAiRfpSchema.parse(req.body);
+      const { rfp, type, costCenterId, deadline, desiredDeliveryDate, deliveryLocation } = validated;
+
+      // Generate unique code with timestamp to avoid race conditions
+      const year = new Date().getFullYear();
+      const timestamp = Date.now().toString(36).toUpperCase().slice(-4);
+      const randomSuffix = Math.random().toString(36).substring(2, 5).toUpperCase();
+      const code = `RFP-${year}-${timestamp}${randomSuffix}`;
+
+      // Create the request using validated data
+      const requestData = {
+        organizationId: req.organizationId!,
+        createdById: req.appUser!.id,
+        code,
+        title: rfp.title,
+        description: rfp.description || null,
+        type: type,
+        costCenterId: costCenterId || null,
+        currency: "BRL",
+        deadline: deadline ? new Date(deadline) : null,
+        desiredDeliveryDate: desiredDeliveryDate ? new Date(desiredDeliveryDate) : null,
+        deliveryLocation: deliveryLocation || null,
+        visibility: "private",
+        status: "draft",
+      };
+
+      const createdRequest = await storage.createRequest(requestData);
+
+      // Create request items with validated data
+      const createdItems = [];
+      for (const item of rfp.items) {
+        const itemData = {
+          requestId: createdRequest.id,
+          name: item.name,
+          description: item.description || null,
+          category: item.category || null,
+          ncmCode: item.ncmCode || null,
+          quantity: item.quantity,
+          unit: item.unit || "Unidade",
+          targetPrice: item.targetPrice ? String(item.targetPrice) : null,
+          specifications: item.specifications || null,
+        };
+        const createdItem = await storage.createRequestItem(itemData);
+        createdItems.push(createdItem);
+      }
+
+      res.json({
+        success: true,
+        request: createdRequest,
+        items: createdItems,
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        console.error("Validation error in save-rfp:", error.errors);
+        return res.status(400).json({ 
+          error: "Dados da requisição inválidos", 
+          details: error.errors 
+        });
+      }
+      console.error("Error saving AI-generated RFP:", error);
+      res.status(500).json({ error: "Falha ao salvar requisição" });
     }
   });
 

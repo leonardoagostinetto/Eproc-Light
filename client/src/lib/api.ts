@@ -9,6 +9,26 @@ async function handleResponse<T>(response: Response): Promise<T> {
   return response.json();
 }
 
+// Centralized fetch wrapper that includes credentials for cookie-based auth
+function apiFetch(url: string, options: RequestInit = {}): Promise<Response> {
+  return fetch(url, {
+    ...options,
+    credentials: "include",
+    headers: {
+      ...options.headers,
+    },
+  });
+}
+
+// Helper for JSON POST/PATCH requests with auth
+function apiJsonFetch<T>(url: string, method: string, data: any): Promise<T> {
+  return apiFetch(url, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  }).then((res) => handleResponse<T>(res));
+}
+
 // ============ ORGANIZATIONS ============
 export const organizationsApi = {
   list: () => fetch(`${API_BASE}/organizations`).then(handleResponse),
@@ -201,4 +221,38 @@ export const evaluationsApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
     }).then(handleResponse),
+};
+
+// ============ AI-ASSISTED RFP ============
+export interface AIGeneratedItem {
+  name: string;
+  description: string;
+  category: string;
+  ncmCode?: string;
+  quantity: number;
+  unit: string;
+  targetPrice?: number;
+  specifications?: Record<string, string>;
+}
+
+export interface AIGeneratedRFP {
+  title: string;
+  description: string;
+  items: AIGeneratedItem[];
+  suggestedDeadlineDays?: number;
+  suggestedDeliveryDays?: number;
+}
+
+export const aiApi = {
+  generateRfp: (description: string, type: "rfp" | "rfq" | "rfi" = "rfp"): Promise<{ success: boolean; rfp: AIGeneratedRFP; type: string }> =>
+    apiJsonFetch(`${API_BASE}/ai/generate-rfp`, "POST", { description, type }),
+  saveRfp: (data: {
+    rfp: AIGeneratedRFP;
+    type?: string;
+    costCenterId?: string;
+    deadline?: string;
+    desiredDeliveryDate?: string;
+    deliveryLocation?: string;
+  }): Promise<{ success: boolean; request: { id: string; code: string }; items: any[] }> =>
+    apiJsonFetch(`${API_BASE}/ai/save-rfp`, "POST", data),
 };
