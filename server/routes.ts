@@ -14,7 +14,9 @@ import {
   insertProposalItemSchema,
   insertCostCenterSchema,
   insertProposalEvaluationSchema,
+  insertNotificationSchema,
 } from "@shared/schema";
+import { wsServer } from "./websocket";
 
 // OpenAI client for AI-assisted RFP generation
 const openai = new OpenAI({
@@ -79,6 +81,9 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+
+  // Initialize WebSocket server for real-time notifications
+  wsServer.setup(httpServer);
 
   // ============ CURRENT USER (ME) ============
   app.get("/api/me", isAuthenticated, async (req: Request, res: Response) => {
@@ -1052,6 +1057,83 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
       }
       console.error("Error saving AI-generated RFP:", error);
       res.status(500).json({ error: "Falha ao salvar requisição" });
+    }
+  });
+
+  // ============ NOTIFICATIONS ============
+  
+  // Get notifications for current user
+  app.get("/api/notifications", isAuthenticated, requireOrganization, async (req: Request, res: Response) => {
+    try {
+      const { unreadOnly } = req.query;
+      const notifications = await storage.listNotifications(
+        req.organizationId!,
+        req.appUser!.id,
+        unreadOnly === "true"
+      );
+      res.json(notifications);
+    } catch (error) {
+      console.error("Error fetching notifications:", error);
+      res.status(500).json({ error: "Failed to fetch notifications" });
+    }
+  });
+
+  // Get unread count
+  app.get("/api/notifications/count", isAuthenticated, requireOrganization, async (req: Request, res: Response) => {
+    try {
+      const count = await storage.getUnreadCount(req.organizationId!, req.appUser!.id);
+      res.json({ count });
+    } catch (error) {
+      console.error("Error fetching notification count:", error);
+      res.status(500).json({ error: "Failed to fetch notification count" });
+    }
+  });
+
+  // Mark notification as read
+  app.patch("/api/notifications/:id/read", isAuthenticated, requireOrganization, async (req: Request, res: Response) => {
+    try {
+      const notification = await storage.markNotificationRead(req.params.id);
+      if (!notification) {
+        return res.status(404).json({ error: "Notification not found" });
+      }
+      res.json(notification);
+    } catch (error) {
+      console.error("Error marking notification as read:", error);
+      res.status(500).json({ error: "Failed to mark notification as read" });
+    }
+  });
+
+  // Mark all notifications as read
+  app.post("/api/notifications/read-all", isAuthenticated, requireOrganization, async (req: Request, res: Response) => {
+    try {
+      const count = await storage.markAllNotificationsRead(req.organizationId!, req.appUser!.id);
+      res.json({ success: true, count });
+    } catch (error) {
+      console.error("Error marking all notifications as read:", error);
+      res.status(500).json({ error: "Failed to mark all notifications as read" });
+    }
+  });
+
+  // Create notification (internal use, but exposed for testing)
+  app.post("/api/notifications", isAuthenticated, requireOrganization, async (req: Request, res: Response) => {
+    try {
+      const validatedData = insertNotificationSchema.parse({
+        ...req.body,
+        organizationId: req.organizationId,
+      });
+      
+      const notification = await storage.createNotification(validatedData);
+      
+      // Broadcast via WebSocket
+      wsServer.broadcast(notification);
+      
+      res.status(201).json(notification);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid notification data", details: error.errors });
+      }
+      console.error("Error creating notification:", error);
+      res.status(500).json({ error: "Failed to create notification" });
     }
   });
 

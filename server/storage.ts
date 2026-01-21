@@ -9,6 +9,7 @@ import {
   proposalItems,
   costCenters,
   proposalEvaluations,
+  notifications,
   type User, 
   type InsertUser,
   type Organization,
@@ -27,6 +28,8 @@ import {
   type InsertCostCenter,
   type ProposalEvaluation,
   type InsertProposalEvaluation,
+  type Notification,
+  type InsertNotification,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql, asc } from "drizzle-orm";
@@ -93,6 +96,13 @@ export interface IStorage {
   createProposalEvaluation(evaluation: InsertProposalEvaluation): Promise<ProposalEvaluation>;
   updateProposalEvaluation(id: string, updates: Partial<InsertProposalEvaluation>): Promise<ProposalEvaluation | undefined>;
   listEvaluationsByRequest(requestId: string): Promise<ProposalEvaluation[]>;
+  
+  // ============ NOTIFICATIONS ============
+  createNotification(notification: InsertNotification): Promise<Notification>;
+  listNotifications(organizationId: string, userId?: string, unreadOnly?: boolean): Promise<Notification[]>;
+  markNotificationRead(id: string): Promise<Notification | undefined>;
+  markAllNotificationsRead(organizationId: string, userId: string): Promise<number>;
+  getUnreadCount(organizationId: string, userId?: string): Promise<number>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -344,6 +354,72 @@ export class DatabaseStorage implements IStorage {
       if (evaluation) results.push(evaluation);
     }
     return results;
+  }
+
+  // ============ NOTIFICATIONS ============
+  async createNotification(notification: InsertNotification): Promise<Notification> {
+    const [newNotification] = await db.insert(notifications).values(notification).returning();
+    return newNotification;
+  }
+
+  async listNotifications(organizationId: string, userId?: string, unreadOnly?: boolean): Promise<Notification[]> {
+    let conditions = [eq(notifications.organizationId, organizationId)];
+    
+    if (userId) {
+      conditions.push(sql`(${notifications.userId} = ${userId} OR ${notifications.userId} IS NULL)`);
+    }
+    
+    if (unreadOnly) {
+      conditions.push(eq(notifications.read, false));
+    }
+    
+    return await db
+      .select()
+      .from(notifications)
+      .where(and(...conditions))
+      .orderBy(desc(notifications.createdAt))
+      .limit(50);
+  }
+
+  async markNotificationRead(id: string): Promise<Notification | undefined> {
+    const [notification] = await db
+      .update(notifications)
+      .set({ read: true })
+      .where(eq(notifications.id, id))
+      .returning();
+    return notification || undefined;
+  }
+
+  async markAllNotificationsRead(organizationId: string, userId: string): Promise<number> {
+    const result = await db
+      .update(notifications)
+      .set({ read: true })
+      .where(
+        and(
+          eq(notifications.organizationId, organizationId),
+          sql`(${notifications.userId} = ${userId} OR ${notifications.userId} IS NULL)`,
+          eq(notifications.read, false)
+        )
+      );
+    return result.rowCount || 0;
+  }
+
+  async getUnreadCount(organizationId: string, userId?: string): Promise<number> {
+    let conditions = [
+      eq(notifications.organizationId, organizationId),
+      eq(notifications.read, false)
+    ];
+    
+    if (userId) {
+      conditions.push(sql`(${notifications.userId} = ${userId} OR ${notifications.userId} IS NULL)`);
+    }
+    
+    const [result] = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(notifications)
+      .where(and(...conditions));
+    
+    return Number(result?.count) || 0;
   }
 }
 

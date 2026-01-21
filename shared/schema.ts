@@ -297,3 +297,32 @@ export const proposalEvaluationsRelations = relations(proposalEvaluations, ({ on
 export const insertProposalEvaluationSchema = createInsertSchema(proposalEvaluations).omit({ id: true, createdAt: true });
 export type InsertProposalEvaluation = z.infer<typeof insertProposalEvaluationSchema>;
 export type ProposalEvaluation = typeof proposalEvaluations.$inferSelect;
+
+// ============ NOTIFICATIONS ============
+export const notifications = pgTable("notifications", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id", { length: 36 }).notNull(),
+  userId: varchar("user_id", { length: 36 }), // null = broadcast to all org users
+  type: varchar("type", { length: 50 }).notNull(), // proposal_received, proposal_status, deadline_reminder, rfp_published
+  title: text("title").notNull(),
+  message: text("message").notNull(),
+  link: text("link"), // optional URL to navigate to
+  metadata: json("metadata"), // additional data (requestId, proposalId, etc)
+  read: boolean("read").default(false),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const notificationsRelations = relations(notifications, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [notifications.organizationId],
+    references: [organizations.id],
+  }),
+  user: one(users, {
+    fields: [notifications.userId],
+    references: [users.id],
+  }),
+}));
+
+export const insertNotificationSchema = createInsertSchema(notifications).omit({ id: true, createdAt: true });
+export type InsertNotification = z.infer<typeof insertNotificationSchema>;
+export type Notification = typeof notifications.$inferSelect;
