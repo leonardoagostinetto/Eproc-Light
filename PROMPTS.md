@@ -306,13 +306,73 @@ auth_users, sessions
 
 ---
 
+## Fase 7: Notificações em Tempo Real
+
+### 7.1 Implementação do Sistema de Notificações WebSocket
+**Data:** 2026-01-21  
+**Prompt:** "Add real-time notifications with WebSocket"
+
+**Decisões tomadas:**
+- Servidor WebSocket integrado ao Express na rota `/ws/notifications`
+- Autenticação via cookie de sessão (connect.sid) validada server-side
+- Tabela `notifications` com suporte multi-tenant (organizationId)
+- Notificações podem ser direcionadas a usuário específico (userId) ou broadcast para toda organização (userId null)
+- Cliente WebSocket com reconexão automática usando backoff exponencial
+- REST endpoints para listar, criar e marcar notificações como lidas
+
+**Arquivos criados:**
+- `server/websocket.ts` - Servidor WebSocket com autenticação por sessão
+- `client/src/hooks/useWebSocket.ts` - Hook React para conexão WebSocket
+- `client/src/components/layout/NotificationBell.tsx` - Componente sino com dropdown
+- `client/src/pages/notifications/NotificationsPage.tsx` - Página completa de notificações
+
+**Arquivos alterados:**
+- `shared/schema.ts` - Tabela notifications adicionada
+- `server/storage.ts` - CRUD para notificações
+- `server/routes.ts` - Endpoints de notificação adicionados
+- `server/index.ts` - Inicialização do WebSocket server
+- `client/src/lib/api.ts` - notificationsApi adicionado
+- `client/src/components/layout/Header.tsx` - NotificationBell integrado
+- `client/src/App.tsx` - Rota /notifications adicionada
+
+**Funcionalidades:**
+- Sino de notificações no header com contador de não lidas
+- Dropdown com últimas 10 notificações
+- Página completa com tabs (Todas/Não lidas/Urgentes)
+- Notificações automáticas quando proposta é submetida ou RFP publicada
+- Marcação individual ou em lote como lida
+
+### 7.2 Correção de Segurança WebSocket
+**Data:** 2026-01-21  
+**Prompt:** "Porque o ultimo prompt não foi gravado no arquivo PROMPTS.md?" (durante revisão de segurança)
+
+**Decisões tomadas:**
+- Remover parâmetros de query string (organizationId, userId) do cliente WebSocket
+- Validar cookie de sessão server-side extraindo session ID do connect.sid
+- Consultar tabela sessions no PostgreSQL para obter dados da sessão
+- Derivar organizationId e userId do usuário autenticado na sessão
+- Rejeitar conexões sem sessão válida com código de erro apropriado
+
+**Arquivos alterados:**
+- `server/websocket.ts` - Validação de sessão server-side implementada
+- `client/src/hooks/useWebSocket.ts` - Removidos parâmetros de autenticação, usando apenas enabled flag
+- `client/src/components/layout/NotificationBell.tsx` - Atualizado para nova API do hook
+
+**Impacto de Segurança:**
+- Eliminada vulnerabilidade IDOR (Insecure Direct Object Reference)
+- Isolamento multi-tenant agora aplicado corretamente no WebSocket
+- Sessões validadas contra banco de dados PostgreSQL
+
+---
+
 ## Próximos Passos Planejados
 
-1. Add real-time notifications with WebSocket
+1. ~~Add real-time notifications with WebSocket~~ ✅
 2. Implement file upload for documents
 3. Add supplier portal for external suppliers to submit proposals
 4. Add database-backed products table for catalog management
 5. Implement AI-assisted negotiation features
+6. Add deadline reminder notifications (cron job)
 
 ---
 
