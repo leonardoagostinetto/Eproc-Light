@@ -60,8 +60,7 @@ export function NotificationBell() {
   }, []);
 
   useNotificationWebSocket({
-    organizationId: appUser?.user?.organizationId || "",
-    userId: appUser?.user?.id || "",
+    enabled: isAuthenticated && !!appUser?.user,
     onNotification: handleNewNotification,
   });
 

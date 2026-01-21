@@ -3,9 +3,21 @@
 ## Overview
 Comprehensive B2B e-procurement platform similar to SAP Ariba/Coupa, featuring multi-tenant architecture, dual-sided marketplace (buyers and suppliers), AI-assisted RFP creation, Brazilian fiscal compliance, and sophisticated admin controls.
 
+## Recent Changes (2026-01-21)
+
+### Real-time Notifications with WebSocket ✅ (NEW)
+- **WebSocket Server**: Integrated with Express on `/ws/notifications` path
+- **Notification Bell**: Header dropdown showing real-time notifications with unread count
+- **Auto-reconnect**: WebSocket client reconnects automatically with exponential backoff
+- **Notification Types**: proposal_received, rfp_published, deadline_reminder, proposal_status
+- **REST Endpoints**: GET/POST `/api/notifications`, PATCH `/api/notifications/:id/read`, POST `/api/notifications/read-all`
+- **Database Table**: `notifications` table with organizationId, userId (null=broadcast), type, title, message, link, metadata
+- **Event Triggers**: Notifications sent when proposals submitted and RFPs published
+- **Full Page View**: `/notifications` page with tabs for all/unread/urgent notifications
+
 ## Recent Changes (2026-01-20)
 
-### AI-Assisted RFP Creation ✅ (NEW)
+### AI-Assisted RFP Creation ✅
 - **OpenAI Integration**: Uses Replit AI Integrations with gpt-4o-mini model
 - **Natural Language Input**: Describe purchase needs in Portuguese, AI generates structured RFP
 - **Smart Item Extraction**: AI identifies products, quantities, NCM codes, and reference prices
@@ -122,11 +134,11 @@ Users:
 - **Build**: Vite, TypeScript
 
 ## Next Steps
-1. Add real-time notifications with WebSocket
-2. Implement file upload for documents
-3. Add supplier portal for external suppliers to submit proposals
-4. Add database-backed products table for catalog management
-5. Implement AI-assisted negotiation features
+1. Implement file upload for documents
+2. Add supplier portal for external suppliers to submit proposals
+3. Add database-backed products table for catalog management
+4. Implement AI-assisted negotiation features
+5. Add deadline reminder notifications (cron job)
 
 ## Known Limitations (Current Demo)
 - Demo users linked by email (admin@acme.com.br, maria.santos@acme.com.br, joao.oliveira@acme.com.br)
@@ -134,12 +146,16 @@ Users:
 - No user registration flow yet - admin must add users manually
 
 ## Important Files
-- `shared/schema.ts` - Database schema definitions
+- `shared/schema.ts` - Database schema definitions (includes notifications table)
 - `shared/fiscal.ts` - Brazilian fiscal utilities (CNPJ validation, ICMS rates, NCM/CFOP codes)
-- `server/storage.ts` - Data access layer
-- `server/routes.ts` - API endpoint definitions (includes AI endpoints)
+- `server/storage.ts` - Data access layer (includes notification CRUD)
+- `server/routes.ts` - API endpoint definitions (includes AI and notification endpoints)
+- `server/websocket.ts` - WebSocket server for real-time notifications
 - `server/seed.ts` - Database seeding script
-- `client/src/lib/api.ts` - Frontend API client (includes aiApi)
+- `client/src/lib/api.ts` - Frontend API client (includes aiApi, notificationsApi)
+- `client/src/hooks/useWebSocket.ts` - WebSocket client hook with auto-reconnect
+- `client/src/components/layout/NotificationBell.tsx` - Notification bell dropdown component
+- `client/src/pages/notifications/NotificationsPage.tsx` - Full notifications page
 - `client/src/pages/catalog/CatalogPage.tsx` - Product catalog page
 - `client/src/pages/suppliers/SuppliersPage.tsx` - Supplier directory page
 - `client/src/pages/requests/AICreateRequestPage.tsx` - AI-assisted RFP creation page

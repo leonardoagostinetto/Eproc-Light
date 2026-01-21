@@ -8,22 +8,22 @@ interface WebSocketMessage {
 }
 
 interface UseWebSocketOptions {
-  organizationId: string;
-  userId: string;
+  enabled?: boolean;
   onNotification?: (notification: NotificationData) => void;
 }
 
-export function useNotificationWebSocket({ organizationId, userId, onNotification }: UseWebSocketOptions) {
+export function useNotificationWebSocket({ enabled = true, onNotification }: UseWebSocketOptions) {
   const [isConnected, setIsConnected] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const reconnectAttemptsRef = useRef(0);
 
   const connect = useCallback(() => {
+    if (!enabled) return;
     if (wsRef.current?.readyState === WebSocket.OPEN) return;
 
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const wsUrl = `${protocol}//${window.location.host}/ws/notifications?organizationId=${organizationId}&userId=${userId}`;
+    const wsUrl = `${protocol}//${window.location.host}/ws/notifications`;
 
     try {
       wsRef.current = new WebSocket(wsUrl);
@@ -49,13 +49,15 @@ export function useNotificationWebSocket({ organizationId, userId, onNotificatio
         setIsConnected(false);
         console.log("WebSocket disconnected");
 
-        const delay = Math.min(1000 * Math.pow(2, reconnectAttemptsRef.current), 30000);
-        reconnectAttemptsRef.current += 1;
-        
-        reconnectTimeoutRef.current = setTimeout(() => {
-          console.log("Attempting to reconnect WebSocket...");
-          connect();
-        }, delay);
+        if (enabled) {
+          const delay = Math.min(1000 * Math.pow(2, reconnectAttemptsRef.current), 30000);
+          reconnectAttemptsRef.current += 1;
+          
+          reconnectTimeoutRef.current = setTimeout(() => {
+            console.log("Attempting to reconnect WebSocket...");
+            connect();
+          }, delay);
+        }
       };
 
       wsRef.current.onerror = (error) => {
@@ -64,7 +66,7 @@ export function useNotificationWebSocket({ organizationId, userId, onNotificatio
     } catch (error) {
       console.error("Failed to create WebSocket:", error);
     }
-  }, [organizationId, userId, onNotification]);
+  }, [enabled, onNotification]);
 
   const disconnect = useCallback(() => {
     if (reconnectTimeoutRef.current) {
@@ -79,14 +81,14 @@ export function useNotificationWebSocket({ organizationId, userId, onNotificatio
   }, []);
 
   useEffect(() => {
-    if (organizationId && userId) {
+    if (enabled) {
       connect();
     }
 
     return () => {
       disconnect();
     };
-  }, [organizationId, userId, connect, disconnect]);
+  }, [enabled, connect, disconnect]);
 
   return { isConnected, connect, disconnect };
 }

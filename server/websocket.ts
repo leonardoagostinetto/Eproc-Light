@@ -1,11 +1,45 @@
 import { WebSocketServer, WebSocket } from "ws";
 import type { Server } from "http";
 import type { Notification } from "@shared/schema";
+import { parse as parseCookie } from "cookie";
+import { db } from "./db";
+import { sessions, users } from "@shared/schema";
+import { eq } from "drizzle-orm";
 
 interface AuthenticatedClient {
   ws: WebSocket;
   organizationId: string;
   userId: string;
+}
+
+async function validateSession(sessionId: string): Promise<{ userId: string; organizationId: string } | null> {
+  try {
+    const [session] = await db.select().from(sessions).where(eq(sessions.sid, sessionId));
+    if (!session || !session.sess) return null;
+    
+    const sessionData = session.sess as any;
+    const passport = sessionData.passport;
+    if (!passport?.user?.claims?.email) return null;
+    
+    const email = passport.user.claims.email;
+    const [appUser] = await db.select().from(users).where(eq(users.email, email));
+    if (!appUser) return null;
+    
+    return { userId: appUser.id, organizationId: appUser.organizationId };
+  } catch (error) {
+    console.error("Error validating WebSocket session:", error);
+    return null;
+  }
+}
+
+function extractSessionId(cookies: string | undefined): string | null {
+  if (!cookies) return null;
+  const parsed = parseCookie(cookies);
+  const sessionCookie = parsed["connect.sid"];
+  if (!sessionCookie) return null;
+  
+  const match = sessionCookie.match(/^s:(.+)\./);
+  return match ? match[1] : null;
 }
 
 class NotificationWebSocketServer {
@@ -15,16 +49,20 @@ class NotificationWebSocketServer {
   setup(server: Server) {
     this.wss = new WebSocketServer({ server, path: "/ws/notifications" });
 
-    this.wss.on("connection", (ws, req) => {
-      const url = new URL(req.url || "", `http://${req.headers.host}`);
-      const organizationId = url.searchParams.get("organizationId");
-      const userId = url.searchParams.get("userId");
-
-      if (!organizationId || !userId) {
-        ws.close(4001, "Missing organizationId or userId");
+    this.wss.on("connection", async (ws, req) => {
+      const sessionId = extractSessionId(req.headers.cookie);
+      if (!sessionId) {
+        ws.close(4001, "No session cookie");
         return;
       }
 
+      const authInfo = await validateSession(sessionId);
+      if (!authInfo) {
+        ws.close(4003, "Invalid or expired session");
+        return;
+      }
+
+      const { organizationId, userId } = authInfo;
       const client: AuthenticatedClient = { ws, organizationId, userId };
       
       if (!this.clients.has(organizationId)) {

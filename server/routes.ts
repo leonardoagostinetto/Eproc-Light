@@ -415,6 +415,22 @@ export async function registerRoutes(
         return res.status(404).json({ error: "Request not found" });
       }
       const request = await storage.publishRequest(req.params.id as string);
+      
+      // Create notification for all organization users about new RFP
+      if (request) {
+        const notification = await storage.createNotification({
+          organizationId: request.organizationId,
+          userId: null, // broadcast to all org users
+          type: "rfp_published",
+          title: "Nova RFP Publicada",
+          message: `A requisição "${request.title}" foi publicada e está aberta para propostas`,
+          link: `/requests/${request.id}`,
+          metadata: { requestId: request.id, code: request.code },
+          read: false,
+        });
+        wsServer.broadcast(notification);
+      }
+      
       res.json(request);
     } catch (error) {
       console.error("Error publishing request:", error);
@@ -601,6 +617,23 @@ export async function registerRoutes(
         return res.status(403).json({ error: "Access denied" });
       }
       const proposal = await storage.submitProposal(req.params.id as string);
+      
+      // Create notification for request creator
+      if (proposal && request) {
+        const company = await storage.getCompany(proposal.companyId);
+        const notification = await storage.createNotification({
+          organizationId: request.organizationId,
+          userId: request.createdById,
+          type: "proposal_received",
+          title: "Nova Proposta Recebida",
+          message: `${company?.name || "Um fornecedor"} enviou uma proposta para "${request.title}"`,
+          link: `/proposals/${proposal.id}`,
+          metadata: { proposalId: proposal.id, requestId: request.id },
+          read: false,
+        });
+        wsServer.broadcast(notification);
+      }
+      
       res.json(proposal);
     } catch (error) {
       console.error("Error submitting proposal:", error);
