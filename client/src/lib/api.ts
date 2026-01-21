@@ -256,3 +256,28 @@ export const aiApi = {
   }): Promise<{ success: boolean; request: { id: string; code: string }; items: any[] }> =>
     apiJsonFetch(`${API_BASE}/ai/save-rfp`, "POST", data),
 };
+
+// ============ NOTIFICATIONS ============
+export interface NotificationData {
+  id: string;
+  organizationId: string;
+  userId: string | null;
+  type: string;
+  title: string;
+  message: string;
+  link: string | null;
+  metadata: any;
+  read: boolean;
+  createdAt: string;
+}
+
+export const notificationsApi = {
+  list: (unreadOnly?: boolean): Promise<NotificationData[]> =>
+    apiFetch(`${API_BASE}/notifications${unreadOnly ? "?unreadOnly=true" : ""}`).then((res) => handleResponse<NotificationData[]>(res)),
+  getCount: (): Promise<{ count: number }> =>
+    apiFetch(`${API_BASE}/notifications/count`).then((res) => handleResponse<{ count: number }>(res)),
+  markRead: (id: string): Promise<NotificationData> =>
+    apiFetch(`${API_BASE}/notifications/${id}/read`, { method: "PATCH" }).then((res) => handleResponse<NotificationData>(res)),
+  markAllRead: (): Promise<{ success: boolean; count: number }> =>
+    apiFetch(`${API_BASE}/notifications/read-all`, { method: "POST" }).then((res) => handleResponse<{ success: boolean; count: number }>(res)),
+};

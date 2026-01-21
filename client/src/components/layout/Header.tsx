@@ -1,4 +1,3 @@
-import { Separator } from "@/components/ui/separator";
 import { Input } from "@/components/ui/input";
 import { 
   DropdownMenu, 
@@ -10,8 +9,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { SidebarTrigger } from "@/components/ui/sidebar";
-import { Search, Bell, HelpCircle } from "lucide-react";
+import { Search, HelpCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { NotificationBell } from "./NotificationBell";
+import { useAuth } from "@/hooks/use-auth";
 
 export function Header() {
   return (
@@ -36,10 +37,7 @@ export function Header() {
           <HelpCircle className="h-5 w-5" />
         </Button>
 
-        <Button variant="ghost" size="icon" className="relative text-muted-foreground hover:text-primary hover:bg-primary/5 rounded-full">
-          <Bell className="h-5 w-5" />
-          <span className="absolute top-2.5 right-2.5 h-2 w-2 rounded-full bg-destructive border-2 border-background" />
-        </Button>
+        <NotificationBell />
         
         <div className="h-8 w-px bg-border mx-2 hidden sm:block" />
 

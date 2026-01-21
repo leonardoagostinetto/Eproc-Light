@@ -1092,7 +1092,8 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
   // Mark notification as read
   app.patch("/api/notifications/:id/read", isAuthenticated, requireOrganization, async (req: Request, res: Response) => {
     try {
-      const notification = await storage.markNotificationRead(req.params.id);
+      const notificationId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+      const notification = await storage.markNotificationRead(notificationId);
       if (!notification) {
         return res.status(404).json({ error: "Notification not found" });
       }
