@@ -15,6 +15,9 @@ import {
   insertCostCenterSchema,
   insertProposalEvaluationSchema,
   insertNotificationSchema,
+  insertQuestionnaireTemplateSchema,
+  insertQuestionnaireQuestionSchema,
+  insertSupplierQuestionnaireAssignmentSchema,
 } from "@shared/schema";
 import { wsServer } from "./websocket";
 import { hasPermission, type Permission } from "@shared/permissions";
@@ -24,6 +27,11 @@ const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
   baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
 });
+
+// Helper to extract string from route params (handles string | string[])
+function getParam(param: string | string[]): string {
+  return Array.isArray(param) ? param[0] : param;
+}
 
 declare global {
   namespace Express {
@@ -1351,6 +1359,334 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
       }
       console.error("Error creating notification:", error);
       res.status(500).json({ error: "Failed to create notification" });
+    }
+  });
+
+  // ============ QUESTIONNAIRE TEMPLATES ============
+  
+  // List questionnaire templates
+  app.get("/api/questionnaire-templates", protectedRoute, requirePermission("questionnaires:read"), async (req: Request, res: Response) => {
+    try {
+      const { status, category } = req.query;
+      const templates = await storage.listQuestionnaireTemplates(req.organizationId!, {
+        status: status as string | undefined,
+        category: category as string | undefined,
+      });
+      res.json(templates);
+    } catch (error) {
+      console.error("Error fetching questionnaire templates:", error);
+      res.status(500).json({ error: "Falha ao buscar modelos de questionário" });
+    }
+  });
+
+  // Get single questionnaire template with questions
+  app.get("/api/questionnaire-templates/:id", protectedRoute, requirePermission("questionnaires:read"), async (req: Request, res: Response) => {
+    try {
+      const template = await storage.getQuestionnaireTemplate(getParam(req.params.id));
+      if (!template || template.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Modelo não encontrado" });
+      }
+      const questions = await storage.listQuestionnaireQuestions(template.id);
+      res.json({ ...template, questions });
+    } catch (error) {
+      console.error("Error fetching questionnaire template:", error);
+      res.status(500).json({ error: "Falha ao buscar modelo de questionário" });
+    }
+  });
+
+  // Create questionnaire template
+  app.post("/api/questionnaire-templates", protectedRoute, requirePermission("questionnaires:create"), async (req: Request, res: Response) => {
+    try {
+      const validatedData = insertQuestionnaireTemplateSchema.parse({
+        ...req.body,
+        organizationId: req.organizationId,
+        createdById: req.appUser!.id,
+      });
+      const template = await storage.createQuestionnaireTemplate(validatedData);
+      res.status(201).json(template);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Dados inválidos", details: error.errors });
+      }
+      console.error("Error creating questionnaire template:", error);
+      res.status(500).json({ error: "Falha ao criar modelo de questionário" });
+    }
+  });
+
+  // Update questionnaire template
+  app.put("/api/questionnaire-templates/:id", protectedRoute, requirePermission("questionnaires:update"), async (req: Request, res: Response) => {
+    try {
+      const existing = await storage.getQuestionnaireTemplate(getParam(req.params.id));
+      if (!existing || existing.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Modelo não encontrado" });
+      }
+      const template = await storage.updateQuestionnaireTemplate(getParam(req.params.id), req.body);
+      res.json(template);
+    } catch (error) {
+      console.error("Error updating questionnaire template:", error);
+      res.status(500).json({ error: "Falha ao atualizar modelo de questionário" });
+    }
+  });
+
+  // Delete questionnaire template
+  app.delete("/api/questionnaire-templates/:id", protectedRoute, requirePermission("questionnaires:delete"), async (req: Request, res: Response) => {
+    try {
+      const existing = await storage.getQuestionnaireTemplate(getParam(req.params.id));
+      if (!existing || existing.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Modelo não encontrado" });
+      }
+      await storage.deleteQuestionnaireTemplate(getParam(req.params.id));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting questionnaire template:", error);
+      res.status(500).json({ error: "Falha ao excluir modelo de questionário" });
+    }
+  });
+
+  // ============ QUESTIONNAIRE QUESTIONS ============
+  
+  // Add question to template
+  app.post("/api/questionnaire-templates/:templateId/questions", protectedRoute, requirePermission("questionnaires:update"), async (req: Request, res: Response) => {
+    try {
+      const template = await storage.getQuestionnaireTemplate(getParam(req.params.templateId));
+      if (!template || template.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Modelo não encontrado" });
+      }
+      const validatedData = insertQuestionnaireQuestionSchema.parse({
+        ...req.body,
+        templateId: getParam(req.params.templateId),
+      });
+      const question = await storage.createQuestionnaireQuestion(validatedData);
+      res.status(201).json(question);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Dados inválidos", details: error.errors });
+      }
+      console.error("Error creating questionnaire question:", error);
+      res.status(500).json({ error: "Falha ao criar pergunta" });
+    }
+  });
+
+  // Update question
+  app.put("/api/questionnaire-questions/:id", protectedRoute, requirePermission("questionnaires:update"), async (req: Request, res: Response) => {
+    try {
+      const question = await storage.getQuestionnaireQuestion(getParam(req.params.id));
+      if (!question) {
+        return res.status(404).json({ error: "Pergunta não encontrada" });
+      }
+      const template = await storage.getQuestionnaireTemplate(question.templateId);
+      if (!template || template.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Pergunta não encontrada" });
+      }
+      const updated = await storage.updateQuestionnaireQuestion(getParam(req.params.id), req.body);
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating questionnaire question:", error);
+      res.status(500).json({ error: "Falha ao atualizar pergunta" });
+    }
+  });
+
+  // Delete question
+  app.delete("/api/questionnaire-questions/:id", protectedRoute, requirePermission("questionnaires:update"), async (req: Request, res: Response) => {
+    try {
+      const question = await storage.getQuestionnaireQuestion(getParam(req.params.id));
+      if (!question) {
+        return res.status(404).json({ error: "Pergunta não encontrada" });
+      }
+      const template = await storage.getQuestionnaireTemplate(question.templateId);
+      if (!template || template.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Pergunta não encontrada" });
+      }
+      await storage.deleteQuestionnaireQuestion(getParam(req.params.id));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting questionnaire question:", error);
+      res.status(500).json({ error: "Falha ao excluir pergunta" });
+    }
+  });
+
+  // ============ SUPPLIER QUESTIONNAIRE ASSIGNMENTS ============
+  
+  // List assignments
+  app.get("/api/questionnaire-assignments", protectedRoute, requirePermission("questionnaires:read"), async (req: Request, res: Response) => {
+    try {
+      const { companyId, templateId, status } = req.query;
+      const assignments = await storage.listSupplierQuestionnaireAssignments(req.organizationId!, {
+        companyId: companyId as string | undefined,
+        templateId: templateId as string | undefined,
+        status: status as string | undefined,
+      });
+      res.json(assignments);
+    } catch (error) {
+      console.error("Error fetching questionnaire assignments:", error);
+      res.status(500).json({ error: "Falha ao buscar atribuições" });
+    }
+  });
+
+  // Get single assignment with responses
+  app.get("/api/questionnaire-assignments/:id", protectedRoute, requirePermission("questionnaires:read"), async (req: Request, res: Response) => {
+    try {
+      const assignment = await storage.getSupplierQuestionnaireAssignment(getParam(req.params.id));
+      if (!assignment || assignment.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Atribuição não encontrada" });
+      }
+      const template = await storage.getQuestionnaireTemplate(assignment.templateId);
+      const questions = template ? await storage.listQuestionnaireQuestions(template.id) : [];
+      const responses = await storage.listQuestionnaireResponses(assignment.id);
+      const company = await storage.getCompany(assignment.companyId);
+      res.json({ 
+        ...assignment, 
+        template: template ? { ...template, questions } : null, 
+        responses,
+        company 
+      });
+    } catch (error) {
+      console.error("Error fetching questionnaire assignment:", error);
+      res.status(500).json({ error: "Falha ao buscar atribuição" });
+    }
+  });
+
+  // Create assignment (assign questionnaire to supplier)
+  app.post("/api/questionnaire-assignments", protectedRoute, requirePermission("questionnaires:assign"), async (req: Request, res: Response) => {
+    try {
+      // Verify template exists and belongs to org
+      const template = await storage.getQuestionnaireTemplate(req.body.templateId);
+      if (!template || template.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Modelo não encontrado" });
+      }
+      // Verify company exists and belongs to org
+      const company = await storage.getCompany(req.body.companyId);
+      if (!company || company.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Fornecedor não encontrado" });
+      }
+      // Calculate max possible score
+      const questions = await storage.listQuestionnaireQuestions(template.id);
+      const maxPossibleScore = questions.reduce((sum, q) => sum + (q.weight * 10), 0); // max 10 per question
+      
+      const validatedData = insertSupplierQuestionnaireAssignmentSchema.parse({
+        ...req.body,
+        organizationId: req.organizationId,
+        assignedById: req.appUser!.id,
+        maxPossibleScore,
+      });
+      const assignment = await storage.createSupplierQuestionnaireAssignment(validatedData);
+      res.status(201).json(assignment);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Dados inválidos", details: error.errors });
+      }
+      console.error("Error creating questionnaire assignment:", error);
+      res.status(500).json({ error: "Falha ao atribuir questionário" });
+    }
+  });
+
+  // ============ QUESTIONNAIRE RESPONSES ============
+  
+  // Submit/update responses for an assignment
+  app.post("/api/questionnaire-assignments/:id/responses", protectedRoute, requirePermission("questionnaires:respond"), async (req: Request, res: Response) => {
+    try {
+      const assignment = await storage.getSupplierQuestionnaireAssignment(getParam(req.params.id));
+      if (!assignment || assignment.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Atribuição não encontrada" });
+      }
+      if (assignment.status === "reviewed") {
+        return res.status(400).json({ error: "Este questionário já foi avaliado" });
+      }
+      
+      const { responses } = req.body;
+      if (!Array.isArray(responses)) {
+        return res.status(400).json({ error: "Respostas devem ser um array" });
+      }
+      
+      const savedResponses = [];
+      for (const response of responses) {
+        const saved = await storage.upsertQuestionnaireResponse({
+          assignmentId: getParam(req.params.id),
+          questionId: response.questionId,
+          answerText: response.answerText,
+          answerNumber: response.answerNumber,
+          answerBoolean: response.answerBoolean,
+          answerOptionIds: response.answerOptionIds,
+          fileReference: response.fileReference,
+        });
+        savedResponses.push(saved);
+      }
+      
+      // Update assignment status to in_progress
+      if (assignment.status === "assigned") {
+        await storage.updateSupplierQuestionnaireAssignment(getParam(req.params.id), { status: "in_progress" });
+      }
+      
+      res.json(savedResponses);
+    } catch (error) {
+      console.error("Error saving questionnaire responses:", error);
+      res.status(500).json({ error: "Falha ao salvar respostas" });
+    }
+  });
+
+  // Submit assignment for review
+  app.post("/api/questionnaire-assignments/:id/submit", protectedRoute, requirePermission("questionnaires:respond"), async (req: Request, res: Response) => {
+    try {
+      const assignment = await storage.getSupplierQuestionnaireAssignment(getParam(req.params.id));
+      if (!assignment || assignment.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Atribuição não encontrada" });
+      }
+      if (assignment.status === "reviewed" || assignment.status === "submitted") {
+        return res.status(400).json({ error: "Questionário já foi submetido" });
+      }
+      
+      const updated = await storage.updateSupplierQuestionnaireAssignment(getParam(req.params.id), {
+        status: "submitted",
+        submittedAt: new Date(),
+      } as any);
+      
+      res.json(updated);
+    } catch (error) {
+      console.error("Error submitting questionnaire:", error);
+      res.status(500).json({ error: "Falha ao submeter questionário" });
+    }
+  });
+
+  // Review assignment (score responses)
+  app.post("/api/questionnaire-assignments/:id/review", protectedRoute, requirePermission("questionnaires:review"), async (req: Request, res: Response) => {
+    try {
+      const assignment = await storage.getSupplierQuestionnaireAssignment(getParam(req.params.id));
+      if (!assignment || assignment.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Atribuição não encontrada" });
+      }
+      
+      const { scores, reviewNotes } = req.body;
+      if (!Array.isArray(scores)) {
+        return res.status(400).json({ error: "Scores devem ser um array" });
+      }
+      
+      // Update each response with score and comments
+      let totalWeightedScore = 0;
+      const questions = await storage.listQuestionnaireQuestions(assignment.templateId);
+      const questionWeights = new Map(questions.map(q => [q.id, q.weight]));
+      
+      for (const scoreData of scores) {
+        await storage.updateQuestionnaireResponse(scoreData.responseId, {
+          score: scoreData.score,
+          reviewerComments: scoreData.comments,
+        });
+        const weight = questionWeights.get(scoreData.questionId) || 1;
+        totalWeightedScore += scoreData.score * weight;
+      }
+      
+      // Update assignment with total score
+      const updated = await storage.updateSupplierQuestionnaireAssignment(getParam(req.params.id), {
+        status: "reviewed",
+        totalScore: totalWeightedScore.toString(),
+        reviewedById: req.appUser!.id,
+        reviewNotes,
+        reviewedAt: new Date(),
+      } as any);
+      
+      res.json(updated);
+    } catch (error) {
+      console.error("Error reviewing questionnaire:", error);
+      res.status(500).json({ error: "Falha ao avaliar questionário" });
     }
   });
 
