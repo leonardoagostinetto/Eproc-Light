@@ -18,9 +18,11 @@ import {
   insertQuestionnaireTemplateSchema,
   insertQuestionnaireQuestionSchema,
   insertSupplierQuestionnaireAssignmentSchema,
+  insertSupplierDocumentSchema,
 } from "@shared/schema";
 import { wsServer } from "./websocket";
 import { hasPermission, type Permission } from "@shared/permissions";
+import { registerObjectStorageRoutes, ObjectStorageService, ObjectNotFoundError } from "./replit_integrations/object_storage";
 
 // OpenAI client for AI-assisted RFP generation
 const openai = new OpenAI({
@@ -1793,6 +1795,238 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
     } catch (error) {
       console.error("Error sending deadline reminders:", error);
       res.status(500).json({ error: "Falha ao enviar lembretes" });
+    }
+  });
+
+  // ============ SUPPLIER DOCUMENTS (RF-10) ============
+  const objectStorageService = new ObjectStorageService();
+  registerObjectStorageRoutes(app);
+
+  // Request upload URL for supplier document
+  app.post("/api/supplier-documents/request-upload", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { name, size, contentType, companyId, type, displayName, expiresAt } = req.body;
+
+      if (!name || !companyId || !type) {
+        return res.status(400).json({ error: "Campos obrigatórios: name, companyId, type" });
+      }
+
+      // Verify company belongs to organization
+      const company = await storage.getCompany(companyId);
+      if (!company || company.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Empresa não encontrada" });
+      }
+
+      // For suppliers, verify they can only upload to their own company
+      if (req.appUser?.role === "fornecedor") {
+        const supplierCompanies = await storage.listCompanies(req.organizationId!, { type: "supplier" });
+        const userCompany = supplierCompanies.find(c => c.email === req.appUser?.email);
+        if (!userCompany || userCompany.id !== companyId) {
+          return res.status(403).json({ error: "Acesso não autorizado" });
+        }
+      }
+
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      const objectPath = objectStorageService.normalizeObjectEntityPath(uploadURL);
+
+      res.json({
+        uploadURL,
+        objectPath,
+        metadata: { name, size, contentType, companyId, type, displayName, expiresAt },
+      });
+    } catch (error) {
+      console.error("Error generating upload URL:", error);
+      res.status(500).json({ error: "Falha ao gerar URL de upload" });
+    }
+  });
+
+  // Confirm upload and save document metadata
+  app.post("/api/supplier-documents", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const result = insertSupplierDocumentSchema.safeParse({
+        ...req.body,
+        organizationId: req.organizationId,
+        uploadedById: req.appUser?.id,
+      });
+
+      if (!result.success) {
+        return res.status(400).json({ error: "Dados inválidos", details: result.error.issues });
+      }
+
+      // Verify company belongs to organization
+      const company = await storage.getCompany(result.data.companyId);
+      if (!company || company.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Empresa não encontrada" });
+      }
+
+      // For suppliers, verify they can only upload to their own company
+      if (req.appUser?.role === "fornecedor") {
+        const supplierCompanies = await storage.listCompanies(req.organizationId!, { type: "supplier" });
+        const userCompany = supplierCompanies.find(c => c.email === req.appUser?.email);
+        if (!userCompany || userCompany.id !== result.data.companyId) {
+          return res.status(403).json({ error: "Acesso não autorizado" });
+        }
+      }
+
+      const document = await storage.createSupplierDocument(result.data);
+
+      // Notify admin/gestores about new document
+      const admins = (await storage.getUsersByOrganization(req.organizationId!)).filter((u: { role: string }) => 
+        u.role === "admin" || u.role === "gestor"
+      );
+      for (const admin of admins) {
+        const notification = await storage.createNotification({
+          organizationId: req.organizationId!,
+          userId: admin.id,
+          type: "document_uploaded",
+          title: "Novo Documento Enviado",
+          message: `${company.name} enviou um documento: ${result.data.name}`,
+          link: `/admin/suppliers/${company.id}?tab=documents`,
+          metadata: { documentId: document.id, companyId: company.id },
+          read: false,
+        });
+        wsServer.broadcast(notification);
+      }
+
+      res.status(201).json(document);
+    } catch (error) {
+      console.error("Error creating supplier document:", error);
+      res.status(500).json({ error: "Falha ao salvar documento" });
+    }
+  });
+
+  // List supplier documents
+  app.get("/api/supplier-documents", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { companyId, type, status } = req.query;
+      
+      let filters: { companyId?: string; type?: string; status?: string } = {};
+      if (companyId) filters.companyId = String(companyId);
+      if (type) filters.type = String(type);
+      if (status) filters.status = String(status);
+
+      // For suppliers, only show their own documents
+      if (req.appUser?.role === "fornecedor") {
+        const supplierCompanies = await storage.listCompanies(req.organizationId!, { type: "supplier" });
+        const userCompany = supplierCompanies.find(c => c.email === req.appUser?.email);
+        if (!userCompany) {
+          return res.json([]);
+        }
+        filters.companyId = userCompany.id;
+      }
+
+      const documents = await storage.listSupplierDocuments(req.organizationId!, filters);
+      res.json(documents);
+    } catch (error) {
+      console.error("Error listing supplier documents:", error);
+      res.status(500).json({ error: "Falha ao listar documentos" });
+    }
+  });
+
+  // Get single document
+  app.get("/api/supplier-documents/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const documentId = getParam(req.params.id);
+      const document = await storage.getSupplierDocument(documentId);
+      
+      if (!document || document.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Documento não encontrado" });
+      }
+
+      // For suppliers, only show their own documents
+      if (req.appUser?.role === "fornecedor") {
+        const supplierCompanies = await storage.listCompanies(req.organizationId!, { type: "supplier" });
+        const userCompany = supplierCompanies.find(c => c.email === req.appUser?.email);
+        if (!userCompany || userCompany.id !== document.companyId) {
+          return res.status(403).json({ error: "Acesso não autorizado" });
+        }
+      }
+
+      res.json(document);
+    } catch (error) {
+      console.error("Error getting supplier document:", error);
+      res.status(500).json({ error: "Falha ao obter documento" });
+    }
+  });
+
+  // Download document (stream from object storage)
+  app.get("/api/supplier-documents/:id/download", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const documentId = getParam(req.params.id);
+      const document = await storage.getSupplierDocument(documentId);
+      
+      if (!document || document.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Documento não encontrado" });
+      }
+
+      // For suppliers, only allow access to their own documents
+      if (req.appUser?.role === "fornecedor") {
+        const supplierCompanies = await storage.listCompanies(req.organizationId!, { type: "supplier" });
+        const userCompany = supplierCompanies.find(c => c.email === req.appUser?.email);
+        if (!userCompany || userCompany.id !== document.companyId) {
+          return res.status(403).json({ error: "Acesso não autorizado" });
+        }
+      }
+
+      const objectFile = await objectStorageService.getObjectEntityFile(document.objectPath);
+      await objectStorageService.downloadObject(objectFile, res);
+    } catch (error) {
+      console.error("Error downloading supplier document:", error);
+      if (error instanceof ObjectNotFoundError) {
+        return res.status(404).json({ error: "Arquivo não encontrado no storage" });
+      }
+      res.status(500).json({ error: "Falha ao baixar documento" });
+    }
+  });
+
+  // Update document (status, expiry, etc.)
+  app.patch("/api/supplier-documents/:id", protectedRoute, requirePermission("companies:update"), async (req: Request, res: Response) => {
+    try {
+      const documentId = getParam(req.params.id);
+      const document = await storage.getSupplierDocument(documentId);
+      
+      if (!document || document.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Documento não encontrado" });
+      }
+
+      const { status, expiresAt, name } = req.body;
+      const updates: any = {};
+      if (status !== undefined) updates.status = status;
+      if (expiresAt !== undefined) updates.expiresAt = expiresAt ? new Date(expiresAt) : null;
+      if (name !== undefined) updates.name = name;
+
+      const updated = await storage.updateSupplierDocument(documentId, updates);
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating supplier document:", error);
+      res.status(500).json({ error: "Falha ao atualizar documento" });
+    }
+  });
+
+  // Delete document
+  app.delete("/api/supplier-documents/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const documentId = getParam(req.params.id);
+      const document = await storage.getSupplierDocument(documentId);
+      
+      if (!document || document.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Documento não encontrado" });
+      }
+
+      // For suppliers, only allow deleting their own documents
+      if (req.appUser?.role === "fornecedor") {
+        const supplierCompanies = await storage.listCompanies(req.organizationId!, { type: "supplier" });
+        const userCompany = supplierCompanies.find(c => c.email === req.appUser?.email);
+        if (!userCompany || userCompany.id !== document.companyId) {
+          return res.status(403).json({ error: "Acesso não autorizado" });
+        }
+      }
+
+      await storage.deleteSupplierDocument(documentId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting supplier document:", error);
+      res.status(500).json({ error: "Falha ao excluir documento" });
     }
   });
 
