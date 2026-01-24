@@ -399,6 +399,7 @@ export const supplierQuestionnaireAssignments = pgTable("supplier_questionnaire_
   maxPossibleScore: integer("max_possible_score"),
   reviewedById: varchar("reviewed_by_id", { length: 36 }),
   reviewNotes: text("review_notes"),
+  lastReminderSentAt: timestamp("last_reminder_sent_at"), // RF-09: Track when reminder was last sent
   createdAt: timestamp("created_at").defaultNow().notNull(),
   submittedAt: timestamp("submitted_at"),
   reviewedAt: timestamp("reviewed_at"),
