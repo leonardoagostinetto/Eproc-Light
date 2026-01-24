@@ -5,7 +5,18 @@ Comprehensive B2B e-procurement platform similar to SAP Ariba/Coupa, featuring m
 
 ## Recent Changes (2026-01-24)
 
-### Role-Based Access Control (RBAC) - RF-05 ✅ (NEW)
+### Configurable Session Timeouts - RF-06 ✅ (NEW)
+- **Organization-Level Settings**: `sessionTimeoutMinutes` field in organizations table (5-480 minutes, default 30)
+- **Session Expiry Middleware**: Checks `lastActivityAt` timestamp against org timeout settings
+- **Session Destruction**: Expired sessions are fully destroyed server-side with cookie cleared
+- **Activity Tracking**: All `protectedRoute` endpoints update `lastActivityAt` except `/api/session` (polling)
+- **Timeout Warning Modal**: `SessionTimeoutWarning` component shows countdown 5 minutes before expiry
+- **Session Refresh**: Explicit refresh endpoint `/api/session/refresh` to extend session
+- **Admin Settings Page**: `/admin/settings` for configuring session timeout with permission gating
+- **Auto Logout**: Redirects to `/login` with 440 Session Timeout on expiry
+- **useSession Hook**: Provides session status, time remaining, and refresh capabilities
+
+### Role-Based Access Control (RBAC) - RF-05 ✅
 - **Permissions Matrix**: 5 roles (admin, gestor, comprador, aprovador, requisitante) with 30+ granular permissions
 - **Permission Middleware**: `requirePermission`, `requireAnyPermission`, `requireAdmin` in server routes
 - **Frontend Hook**: `usePermissions` hook with `can()`, `canAny()`, `canAccessAdmin` helpers
