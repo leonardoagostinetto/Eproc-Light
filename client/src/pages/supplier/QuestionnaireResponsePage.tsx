@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from "@/hooks/use-toast";
 import { questionnairesApi, type SupplierQuestionnaireAssignment, type QuestionnaireQuestion } from "@/lib/api";
-import { ArrowLeft, Save, Send, FileText, AlertCircle, CheckCircle, Clock } from "lucide-react";
+import { ArrowLeft, Save, Send, FileText, AlertCircle, CheckCircle, Clock, Upload, Loader2, X, FileCheck } from "lucide-react";
 import { Link } from "wouter";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -41,8 +41,89 @@ export default function QuestionnaireResponsePage() {
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [responses, setResponses] = useState<Record<string, ResponseData>>({});
+  const [uploadingFiles, setUploadingFiles] = useState<Record<string, boolean>>({});
+  const [uploadedFileNames, setUploadedFileNames] = useState<Record<string, string>>({});
   
   const { toast } = useToast();
+
+  async function handleFileUpload(questionId: string, file: File, questionText: string) {
+    if (!file || !assignment?.companyId) return;
+    
+    setUploadingFiles(prev => ({ ...prev, [questionId]: true }));
+    
+    try {
+      const docName = `${questionText.substring(0, 50)} - ${file.name}`;
+      
+      const uploadUrlResponse = await fetch("/api/supplier-documents/request-upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          name: file.name,
+          size: file.size,
+          contentType: file.type,
+          companyId: assignment.companyId,
+          type: "other",
+          displayName: docName,
+        }),
+      });
+      
+      if (!uploadUrlResponse.ok) throw new Error("Failed to get upload URL");
+      const { uploadURL, objectPath } = await uploadUrlResponse.json();
+      
+      const uploadResponse = await fetch(uploadURL, {
+        method: "PUT",
+        headers: { "Content-Type": file.type },
+        body: file,
+      });
+      
+      if (!uploadResponse.ok) throw new Error("Failed to upload file");
+      
+      const metadataResponse = await fetch("/api/supplier-documents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          companyId: assignment.companyId,
+          name: docName,
+          type: "other",
+          fileName: file.name,
+          objectPath: objectPath,
+          fileSize: file.size,
+          mimeType: file.type,
+        }),
+      });
+      
+      if (!metadataResponse.ok) throw new Error("Failed to save document metadata");
+      const savedDoc = await metadataResponse.json();
+      
+      updateResponse(questionId, { fileReference: `doc:${savedDoc.id}:${file.name}` });
+      setUploadedFileNames(prev => ({ ...prev, [questionId]: file.name }));
+      
+      toast({
+        title: "Arquivo enviado",
+        description: `${file.name} foi salvo com sucesso`,
+      });
+    } catch (error) {
+      console.error("File upload error:", error);
+      toast({
+        title: "Erro ao enviar arquivo",
+        description: "Tente novamente mais tarde",
+        variant: "destructive",
+      });
+    } finally {
+      setUploadingFiles(prev => ({ ...prev, [questionId]: false }));
+    }
+  }
+
+  function clearFileUpload(questionId: string) {
+    updateResponse(questionId, { fileReference: undefined });
+    setUploadedFileNames(prev => {
+      const newState = { ...prev };
+      delete newState[questionId];
+      return newState;
+    });
+  }
 
   useEffect(() => {
     if (assignmentId) {
@@ -251,17 +332,66 @@ export default function QuestionnaireResponsePage() {
         );
 
       case "file":
+        const isUploading = uploadingFiles[question.id];
+        const uploadedFileName = uploadedFileNames[question.id];
+        const hasFileRef = response.fileReference?.startsWith("doc:");
+        const existingFileName = hasFileRef && response.fileReference ? 
+          response.fileReference.split(":")[2] || "Documento anexado" : null;
+        
         return (
-          <div className="space-y-2">
-            <Input
-              value={response.fileReference || ""}
-              onChange={(e) => updateResponse(question.id, { fileReference: e.target.value })}
-              placeholder="Referência do documento (ex: DOC-001 ou URL)"
-              disabled={isReadOnly}
-              data-testid={`response-file-${question.id}`}
-            />
+          <div className="space-y-3">
+            {hasFileRef || uploadedFileName ? (
+              <div className="flex items-center gap-3 p-3 bg-emerald-50 border border-emerald-200 rounded-lg">
+                <FileCheck className="h-5 w-5 text-emerald-600" />
+                <div className="flex-1">
+                  <p className="font-medium text-emerald-800">
+                    {uploadedFileName || existingFileName || "Documento anexado"}
+                  </p>
+                  <p className="text-xs text-emerald-600">Arquivo salvo com sucesso</p>
+                </div>
+                {!isReadOnly && (
+                  <Button 
+                    variant="ghost" 
+                    size="icon"
+                    onClick={() => clearFileUpload(question.id)}
+                    className="h-8 w-8 text-emerald-700 hover:bg-emerald-100"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <div className="relative">
+                <input
+                  type="file"
+                  id={`file-${question.id}`}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                  disabled={isReadOnly || isUploading}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) handleFileUpload(question.id, file, question.text);
+                  }}
+                  data-testid={`response-file-${question.id}`}
+                />
+                <div className={`flex items-center justify-center gap-2 p-4 border-2 border-dashed rounded-lg transition-colors ${
+                  isReadOnly ? "border-gray-200 bg-gray-50" : "border-[#003467]/30 hover:border-[#003467] hover:bg-[#003467]/5"
+                }`}>
+                  {isUploading ? (
+                    <>
+                      <Loader2 className="h-5 w-5 animate-spin text-[#003467]" />
+                      <span className="text-[#003467]">Enviando arquivo...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="h-5 w-5 text-[#003467]" />
+                      <span className="text-[#003467]">Clique para enviar arquivo</span>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
             <p className="text-xs text-muted-foreground">
-              Informe a referência do documento enviado no portal ou uma URL de acesso.
+              Envie um arquivo para responder esta pergunta. Formatos aceitos: PDF, DOC, XLS, imagens.
             </p>
           </div>
         );
