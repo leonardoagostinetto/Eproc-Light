@@ -46,7 +46,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Link } from "wouter";
-import { requestsApi, companiesApi, proposalsApi } from "@/lib/api";
+import { requestsApi, companiesApi, proposalsApi, questionnairesApi } from "@/lib/api";
 import { format } from "date-fns";
 
 const DEMO_ORG_ID = "f99cef50-e6e8-477f-8b92-964a9de1d705";
@@ -96,6 +96,9 @@ export default function DashboardPage() {
           pendingApproval: reqs.filter((r: any) => r.status === "draft").length,
           totalSuppliers: (companiesData as any[]).length,
         });
+        
+        // RF-09: Check for questionnaire deadline reminders silently
+        questionnairesApi.checkDeadlineReminders().catch(() => {});
       } catch (error) {
         console.error("Error fetching dashboard data:", error);
       } finally {

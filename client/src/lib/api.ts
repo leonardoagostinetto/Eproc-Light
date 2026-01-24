@@ -441,4 +441,10 @@ export const questionnairesApi = {
     reviewNotes?: string;
   }): Promise<SupplierQuestionnaireAssignment> =>
     apiJsonFetch(`${API_BASE}/questionnaire-assignments/${assignmentId}/review`, "POST", data),
+  
+  // RF-09: Deadline reminders
+  checkDeadlineReminders: (): Promise<{ remindersSent: number; pendingCount: number }> =>
+    apiFetch(`${API_BASE}/questionnaire-deadline-reminders`, { method: "POST" }).then((res) => 
+      handleResponse<{ remindersSent: number; pendingCount: number }>(res)
+    ),
 };

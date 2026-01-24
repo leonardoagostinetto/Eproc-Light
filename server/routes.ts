@@ -1746,5 +1746,57 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
     }
   });
 
+  // RF-09: Check for upcoming deadlines and send reminders (called on dashboard load or periodically)
+  app.post("/api/questionnaire-deadline-reminders", protectedRoute, requirePermission("questionnaires:read"), async (req: Request, res: Response) => {
+    try {
+      const assignments = await storage.listSupplierQuestionnaireAssignments(req.organizationId!);
+      const now = new Date();
+      const threeDaysFromNow = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
+      
+      const pendingAssignments = assignments.filter(a => 
+        (a.status === "assigned" || a.status === "in_progress") && 
+        a.dueDate && 
+        new Date(a.dueDate) <= threeDaysFromNow &&
+        new Date(a.dueDate) > now
+      );
+      
+      let remindersSent = 0;
+      for (const assignment of pendingAssignments) {
+        // Check if reminder was already sent recently (within last 24 hours)
+        const existingNotifications = await storage.listNotifications(req.organizationId!, null);
+        const recentReminder = existingNotifications.find(n => 
+          n.type === "deadline_reminder" && 
+          n.metadata && 
+          (n.metadata as any).assignmentId === assignment.id &&
+          new Date(n.createdAt).getTime() > now.getTime() - 24 * 60 * 60 * 1000
+        );
+        
+        if (!recentReminder) {
+          const template = await storage.getQuestionnaireTemplate(assignment.templateId);
+          const company = await storage.getCompany(assignment.companyId);
+          const daysLeft = Math.ceil((new Date(assignment.dueDate!).getTime() - now.getTime()) / (24 * 60 * 60 * 1000));
+          
+          const notification = await storage.createNotification({
+            organizationId: req.organizationId!,
+            userId: null,
+            type: "deadline_reminder",
+            title: "Prazo de Questionário Próximo",
+            message: `O questionário "${template?.name}" para ${company?.name} vence em ${daysLeft} dia(s)`,
+            link: `/supplier/questionnaires/${assignment.id}`,
+            metadata: { assignmentId: assignment.id, templateId: assignment.templateId, companyId: assignment.companyId, dueDate: assignment.dueDate },
+            read: false,
+          });
+          wsServer.broadcast(notification);
+          remindersSent++;
+        }
+      }
+      
+      res.json({ remindersSent, pendingCount: pendingAssignments.length });
+    } catch (error) {
+      console.error("Error sending deadline reminders:", error);
+      res.status(500).json({ error: "Falha ao enviar lembretes" });
+    }
+  });
+
   return httpServer;
 }
