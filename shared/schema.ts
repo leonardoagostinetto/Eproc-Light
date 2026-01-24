@@ -327,3 +327,134 @@ export const notificationsRelations = relations(notifications, ({ one }) => ({
 export const insertNotificationSchema = createInsertSchema(notifications).omit({ id: true, createdAt: true });
 export type InsertNotification = z.infer<typeof insertNotificationSchema>;
 export type Notification = typeof notifications.$inferSelect;
+
+// ============ QUESTIONNAIRE TEMPLATES ============
+export const questionnaireTemplates = pgTable("questionnaire_templates", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id", { length: 36 }).notNull(),
+  name: text("name").notNull(),
+  description: text("description"),
+  category: varchar("category", { length: 50 }), // technical, financial, compliance, general
+  status: varchar("status", { length: 20 }).notNull().default("draft"), // draft, active, archived
+  createdById: varchar("created_by_id", { length: 36 }).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const questionnaireTemplatesRelations = relations(questionnaireTemplates, ({ one, many }) => ({
+  organization: one(organizations, {
+    fields: [questionnaireTemplates.organizationId],
+    references: [organizations.id],
+  }),
+  creator: one(users, {
+    fields: [questionnaireTemplates.createdById],
+    references: [users.id],
+  }),
+  questions: many(questionnaireQuestions),
+  assignments: many(supplierQuestionnaireAssignments),
+}));
+
+export const insertQuestionnaireTemplateSchema = createInsertSchema(questionnaireTemplates).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertQuestionnaireTemplate = z.infer<typeof insertQuestionnaireTemplateSchema>;
+export type QuestionnaireTemplate = typeof questionnaireTemplates.$inferSelect;
+
+// ============ QUESTIONNAIRE QUESTIONS ============
+export const questionnaireQuestions = pgTable("questionnaire_questions", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  templateId: varchar("template_id", { length: 36 }).notNull(),
+  text: text("text").notNull(),
+  description: text("description"), // help text
+  type: varchar("type", { length: 20 }).notNull(), // text, multiple_choice, yes_no, numeric, file
+  options: json("options"), // for multiple_choice: [{value: "a", label: "Option A"}, ...]
+  weight: integer("weight").notNull().default(1), // scoring weight
+  required: boolean("required").notNull().default(true),
+  orderIndex: integer("order_index").notNull().default(0),
+  minValue: integer("min_value"), // for numeric questions
+  maxValue: integer("max_value"), // for numeric questions
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const questionnaireQuestionsRelations = relations(questionnaireQuestions, ({ one, many }) => ({
+  template: one(questionnaireTemplates, {
+    fields: [questionnaireQuestions.templateId],
+    references: [questionnaireTemplates.id],
+  }),
+  responses: many(questionnaireResponses),
+}));
+
+export const insertQuestionnaireQuestionSchema = createInsertSchema(questionnaireQuestions).omit({ id: true, createdAt: true });
+export type InsertQuestionnaireQuestion = z.infer<typeof insertQuestionnaireQuestionSchema>;
+export type QuestionnaireQuestion = typeof questionnaireQuestions.$inferSelect;
+
+// ============ SUPPLIER QUESTIONNAIRE ASSIGNMENTS ============
+export const supplierQuestionnaireAssignments = pgTable("supplier_questionnaire_assignments", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id", { length: 36 }).notNull(),
+  templateId: varchar("template_id", { length: 36 }).notNull(),
+  companyId: varchar("company_id", { length: 36 }).notNull(), // supplier
+  assignedById: varchar("assigned_by_id", { length: 36 }).notNull(),
+  dueDate: timestamp("due_date"),
+  status: varchar("status", { length: 20 }).notNull().default("assigned"), // assigned, in_progress, submitted, reviewed
+  totalScore: decimal("total_score", { precision: 5, scale: 2 }),
+  maxPossibleScore: integer("max_possible_score"),
+  reviewedById: varchar("reviewed_by_id", { length: 36 }),
+  reviewNotes: text("review_notes"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  submittedAt: timestamp("submitted_at"),
+  reviewedAt: timestamp("reviewed_at"),
+});
+
+export const supplierQuestionnaireAssignmentsRelations = relations(supplierQuestionnaireAssignments, ({ one, many }) => ({
+  organization: one(organizations, {
+    fields: [supplierQuestionnaireAssignments.organizationId],
+    references: [organizations.id],
+  }),
+  template: one(questionnaireTemplates, {
+    fields: [supplierQuestionnaireAssignments.templateId],
+    references: [questionnaireTemplates.id],
+  }),
+  company: one(companies, {
+    fields: [supplierQuestionnaireAssignments.companyId],
+    references: [companies.id],
+  }),
+  assignedBy: one(users, {
+    fields: [supplierQuestionnaireAssignments.assignedById],
+    references: [users.id],
+  }),
+  responses: many(questionnaireResponses),
+}));
+
+export const insertSupplierQuestionnaireAssignmentSchema = createInsertSchema(supplierQuestionnaireAssignments).omit({ id: true, createdAt: true, submittedAt: true, reviewedAt: true });
+export type InsertSupplierQuestionnaireAssignment = z.infer<typeof insertSupplierQuestionnaireAssignmentSchema>;
+export type SupplierQuestionnaireAssignment = typeof supplierQuestionnaireAssignments.$inferSelect;
+
+// ============ QUESTIONNAIRE RESPONSES ============
+export const questionnaireResponses = pgTable("questionnaire_responses", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  assignmentId: varchar("assignment_id", { length: 36 }).notNull(),
+  questionId: varchar("question_id", { length: 36 }).notNull(),
+  answerText: text("answer_text"), // for text type
+  answerNumber: decimal("answer_number", { precision: 15, scale: 2 }), // for numeric type
+  answerBoolean: boolean("answer_boolean"), // for yes_no type
+  answerOptionIds: json("answer_option_ids"), // for multiple_choice: ["a", "b"]
+  fileReference: text("file_reference"), // URL or path to uploaded file
+  score: integer("score"), // reviewer-assigned score (0-10)
+  reviewerComments: text("reviewer_comments"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const questionnaireResponsesRelations = relations(questionnaireResponses, ({ one }) => ({
+  assignment: one(supplierQuestionnaireAssignments, {
+    fields: [questionnaireResponses.assignmentId],
+    references: [supplierQuestionnaireAssignments.id],
+  }),
+  question: one(questionnaireQuestions, {
+    fields: [questionnaireResponses.questionId],
+    references: [questionnaireQuestions.id],
+  }),
+}));
+
+export const insertQuestionnaireResponseSchema = createInsertSchema(questionnaireResponses).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertQuestionnaireResponse = z.infer<typeof insertQuestionnaireResponseSchema>;
+export type QuestionnaireResponse = typeof questionnaireResponses.$inferSelect;

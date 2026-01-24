@@ -10,6 +10,10 @@ import {
   costCenters,
   proposalEvaluations,
   notifications,
+  questionnaireTemplates,
+  questionnaireQuestions,
+  supplierQuestionnaireAssignments,
+  questionnaireResponses,
   type User, 
   type InsertUser,
   type Organization,
@@ -30,6 +34,14 @@ import {
   type InsertProposalEvaluation,
   type Notification,
   type InsertNotification,
+  type QuestionnaireTemplate,
+  type InsertQuestionnaireTemplate,
+  type QuestionnaireQuestion,
+  type InsertQuestionnaireQuestion,
+  type SupplierQuestionnaireAssignment,
+  type InsertSupplierQuestionnaireAssignment,
+  type QuestionnaireResponse,
+  type InsertQuestionnaireResponse,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql, asc } from "drizzle-orm";
@@ -103,6 +115,33 @@ export interface IStorage {
   markNotificationRead(id: string): Promise<Notification | undefined>;
   markAllNotificationsRead(organizationId: string, userId: string): Promise<number>;
   getUnreadCount(organizationId: string, userId?: string): Promise<number>;
+  
+  // ============ QUESTIONNAIRE TEMPLATES ============
+  getQuestionnaireTemplate(id: string): Promise<QuestionnaireTemplate | undefined>;
+  createQuestionnaireTemplate(template: InsertQuestionnaireTemplate): Promise<QuestionnaireTemplate>;
+  listQuestionnaireTemplates(organizationId: string, filters?: { status?: string; category?: string }): Promise<QuestionnaireTemplate[]>;
+  updateQuestionnaireTemplate(id: string, updates: Partial<InsertQuestionnaireTemplate>): Promise<QuestionnaireTemplate | undefined>;
+  deleteQuestionnaireTemplate(id: string): Promise<boolean>;
+  
+  // ============ QUESTIONNAIRE QUESTIONS ============
+  getQuestionnaireQuestion(id: string): Promise<QuestionnaireQuestion | undefined>;
+  createQuestionnaireQuestion(question: InsertQuestionnaireQuestion): Promise<QuestionnaireQuestion>;
+  listQuestionnaireQuestions(templateId: string): Promise<QuestionnaireQuestion[]>;
+  updateQuestionnaireQuestion(id: string, updates: Partial<InsertQuestionnaireQuestion>): Promise<QuestionnaireQuestion | undefined>;
+  deleteQuestionnaireQuestion(id: string): Promise<boolean>;
+  
+  // ============ SUPPLIER QUESTIONNAIRE ASSIGNMENTS ============
+  getSupplierQuestionnaireAssignment(id: string): Promise<SupplierQuestionnaireAssignment | undefined>;
+  createSupplierQuestionnaireAssignment(assignment: InsertSupplierQuestionnaireAssignment): Promise<SupplierQuestionnaireAssignment>;
+  listSupplierQuestionnaireAssignments(organizationId: string, filters?: { companyId?: string; templateId?: string; status?: string }): Promise<SupplierQuestionnaireAssignment[]>;
+  updateSupplierQuestionnaireAssignment(id: string, updates: Partial<InsertSupplierQuestionnaireAssignment>): Promise<SupplierQuestionnaireAssignment | undefined>;
+  
+  // ============ QUESTIONNAIRE RESPONSES ============
+  getQuestionnaireResponse(id: string): Promise<QuestionnaireResponse | undefined>;
+  createQuestionnaireResponse(response: InsertQuestionnaireResponse): Promise<QuestionnaireResponse>;
+  listQuestionnaireResponses(assignmentId: string): Promise<QuestionnaireResponse[]>;
+  updateQuestionnaireResponse(id: string, updates: Partial<InsertQuestionnaireResponse>): Promise<QuestionnaireResponse | undefined>;
+  upsertQuestionnaireResponse(response: InsertQuestionnaireResponse): Promise<QuestionnaireResponse>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -420,6 +459,137 @@ export class DatabaseStorage implements IStorage {
       .where(and(...conditions));
     
     return Number(result?.count) || 0;
+  }
+
+  // ============ QUESTIONNAIRE TEMPLATES ============
+  async getQuestionnaireTemplate(id: string): Promise<QuestionnaireTemplate | undefined> {
+    const [template] = await db.select().from(questionnaireTemplates).where(eq(questionnaireTemplates.id, id));
+    return template || undefined;
+  }
+
+  async createQuestionnaireTemplate(template: InsertQuestionnaireTemplate): Promise<QuestionnaireTemplate> {
+    const [newTemplate] = await db.insert(questionnaireTemplates).values(template).returning();
+    return newTemplate;
+  }
+
+  async listQuestionnaireTemplates(organizationId: string, filters?: { status?: string; category?: string }): Promise<QuestionnaireTemplate[]> {
+    const conditions = [eq(questionnaireTemplates.organizationId, organizationId)];
+    
+    if (filters?.status) {
+      conditions.push(eq(questionnaireTemplates.status, filters.status));
+    }
+    if (filters?.category) {
+      conditions.push(eq(questionnaireTemplates.category, filters.category));
+    }
+    
+    return await db.select().from(questionnaireTemplates).where(and(...conditions)).orderBy(desc(questionnaireTemplates.createdAt));
+  }
+
+  async updateQuestionnaireTemplate(id: string, updates: Partial<InsertQuestionnaireTemplate>): Promise<QuestionnaireTemplate | undefined> {
+    const [template] = await db.update(questionnaireTemplates).set({ ...updates, updatedAt: new Date() }).where(eq(questionnaireTemplates.id, id)).returning();
+    return template || undefined;
+  }
+
+  async deleteQuestionnaireTemplate(id: string): Promise<boolean> {
+    const result = await db.delete(questionnaireTemplates).where(eq(questionnaireTemplates.id, id));
+    return (result.rowCount || 0) > 0;
+  }
+
+  // ============ QUESTIONNAIRE QUESTIONS ============
+  async getQuestionnaireQuestion(id: string): Promise<QuestionnaireQuestion | undefined> {
+    const [question] = await db.select().from(questionnaireQuestions).where(eq(questionnaireQuestions.id, id));
+    return question || undefined;
+  }
+
+  async createQuestionnaireQuestion(question: InsertQuestionnaireQuestion): Promise<QuestionnaireQuestion> {
+    const [newQuestion] = await db.insert(questionnaireQuestions).values(question).returning();
+    return newQuestion;
+  }
+
+  async listQuestionnaireQuestions(templateId: string): Promise<QuestionnaireQuestion[]> {
+    return await db.select().from(questionnaireQuestions).where(eq(questionnaireQuestions.templateId, templateId)).orderBy(asc(questionnaireQuestions.orderIndex));
+  }
+
+  async updateQuestionnaireQuestion(id: string, updates: Partial<InsertQuestionnaireQuestion>): Promise<QuestionnaireQuestion | undefined> {
+    const [question] = await db.update(questionnaireQuestions).set(updates).where(eq(questionnaireQuestions.id, id)).returning();
+    return question || undefined;
+  }
+
+  async deleteQuestionnaireQuestion(id: string): Promise<boolean> {
+    const result = await db.delete(questionnaireQuestions).where(eq(questionnaireQuestions.id, id));
+    return (result.rowCount || 0) > 0;
+  }
+
+  // ============ SUPPLIER QUESTIONNAIRE ASSIGNMENTS ============
+  async getSupplierQuestionnaireAssignment(id: string): Promise<SupplierQuestionnaireAssignment | undefined> {
+    const [assignment] = await db.select().from(supplierQuestionnaireAssignments).where(eq(supplierQuestionnaireAssignments.id, id));
+    return assignment || undefined;
+  }
+
+  async createSupplierQuestionnaireAssignment(assignment: InsertSupplierQuestionnaireAssignment): Promise<SupplierQuestionnaireAssignment> {
+    const [newAssignment] = await db.insert(supplierQuestionnaireAssignments).values(assignment).returning();
+    return newAssignment;
+  }
+
+  async listSupplierQuestionnaireAssignments(organizationId: string, filters?: { companyId?: string; templateId?: string; status?: string }): Promise<SupplierQuestionnaireAssignment[]> {
+    const conditions = [eq(supplierQuestionnaireAssignments.organizationId, organizationId)];
+    
+    if (filters?.companyId) {
+      conditions.push(eq(supplierQuestionnaireAssignments.companyId, filters.companyId));
+    }
+    if (filters?.templateId) {
+      conditions.push(eq(supplierQuestionnaireAssignments.templateId, filters.templateId));
+    }
+    if (filters?.status) {
+      conditions.push(eq(supplierQuestionnaireAssignments.status, filters.status));
+    }
+    
+    return await db.select().from(supplierQuestionnaireAssignments).where(and(...conditions)).orderBy(desc(supplierQuestionnaireAssignments.createdAt));
+  }
+
+  async updateSupplierQuestionnaireAssignment(id: string, updates: Partial<InsertSupplierQuestionnaireAssignment>): Promise<SupplierQuestionnaireAssignment | undefined> {
+    const [assignment] = await db.update(supplierQuestionnaireAssignments).set(updates).where(eq(supplierQuestionnaireAssignments.id, id)).returning();
+    return assignment || undefined;
+  }
+
+  // ============ QUESTIONNAIRE RESPONSES ============
+  async getQuestionnaireResponse(id: string): Promise<QuestionnaireResponse | undefined> {
+    const [response] = await db.select().from(questionnaireResponses).where(eq(questionnaireResponses.id, id));
+    return response || undefined;
+  }
+
+  async createQuestionnaireResponse(response: InsertQuestionnaireResponse): Promise<QuestionnaireResponse> {
+    const [newResponse] = await db.insert(questionnaireResponses).values(response).returning();
+    return newResponse;
+  }
+
+  async listQuestionnaireResponses(assignmentId: string): Promise<QuestionnaireResponse[]> {
+    return await db.select().from(questionnaireResponses).where(eq(questionnaireResponses.assignmentId, assignmentId));
+  }
+
+  async updateQuestionnaireResponse(id: string, updates: Partial<InsertQuestionnaireResponse>): Promise<QuestionnaireResponse | undefined> {
+    const [response] = await db.update(questionnaireResponses).set({ ...updates, updatedAt: new Date() }).where(eq(questionnaireResponses.id, id)).returning();
+    return response || undefined;
+  }
+
+  async upsertQuestionnaireResponse(response: InsertQuestionnaireResponse): Promise<QuestionnaireResponse> {
+    // Check if response already exists for this assignment + question
+    const [existing] = await db.select().from(questionnaireResponses).where(
+      and(
+        eq(questionnaireResponses.assignmentId, response.assignmentId),
+        eq(questionnaireResponses.questionId, response.questionId)
+      )
+    );
+    
+    if (existing) {
+      const [updated] = await db.update(questionnaireResponses)
+        .set({ ...response, updatedAt: new Date() })
+        .where(eq(questionnaireResponses.id, existing.id))
+        .returning();
+      return updated;
+    }
+    
+    return this.createQuestionnaireResponse(response);
   }
 }
 

@@ -18,6 +18,13 @@ export type Permission =
   | 'companies:read'
   | 'companies:update'
   | 'companies:delete'
+  | 'questionnaires:create'
+  | 'questionnaires:read'
+  | 'questionnaires:update'
+  | 'questionnaires:delete'
+  | 'questionnaires:assign'
+  | 'questionnaires:respond'
+  | 'questionnaires:review'
   | 'users:create'
   | 'users:read'
   | 'users:update'
@@ -41,6 +48,7 @@ const PERMISSIONS_MATRIX: Record<Role, Permission[]> = {
     'requests:create', 'requests:read', 'requests:update', 'requests:delete', 'requests:publish', 'requests:approve',
     'proposals:create', 'proposals:read', 'proposals:update', 'proposals:submit', 'proposals:evaluate', 'proposals:accept', 'proposals:reject',
     'companies:create', 'companies:read', 'companies:update', 'companies:delete',
+    'questionnaires:create', 'questionnaires:read', 'questionnaires:update', 'questionnaires:delete', 'questionnaires:assign', 'questionnaires:respond', 'questionnaires:review',
     'users:create', 'users:read', 'users:update', 'users:delete', 'users:manage_roles',
     'cost_centers:create', 'cost_centers:read', 'cost_centers:update', 'cost_centers:delete',
     'organization:read', 'organization:update',
@@ -51,6 +59,7 @@ const PERMISSIONS_MATRIX: Record<Role, Permission[]> = {
     'requests:create', 'requests:read', 'requests:update', 'requests:publish', 'requests:approve',
     'proposals:read', 'proposals:evaluate', 'proposals:accept', 'proposals:reject',
     'companies:create', 'companies:read', 'companies:update',
+    'questionnaires:create', 'questionnaires:read', 'questionnaires:update', 'questionnaires:assign', 'questionnaires:review',
     'users:create', 'users:read', 'users:update', 'users:manage_roles',
     'cost_centers:read', 'cost_centers:update',
     'organization:read',
@@ -60,6 +69,7 @@ const PERMISSIONS_MATRIX: Record<Role, Permission[]> = {
     'requests:create', 'requests:read', 'requests:update',
     'proposals:read', 'proposals:evaluate',
     'companies:create', 'companies:read', 'companies:update',
+    'questionnaires:read', 'questionnaires:assign', 'questionnaires:review',
     'users:read',
     'cost_centers:read',
     'organization:read',
@@ -69,6 +79,7 @@ const PERMISSIONS_MATRIX: Record<Role, Permission[]> = {
     'requests:read', 'requests:approve',
     'proposals:read', 'proposals:evaluate', 'proposals:accept', 'proposals:reject',
     'companies:read',
+    'questionnaires:read', 'questionnaires:review',
     'users:read',
     'cost_centers:read',
     'organization:read',
@@ -78,6 +89,7 @@ const PERMISSIONS_MATRIX: Record<Role, Permission[]> = {
     'requests:create', 'requests:read',
     'proposals:read',
     'companies:read',
+    'questionnaires:read', 'questionnaires:respond',
     'users:read',
     'cost_centers:read',
     'organization:read',
