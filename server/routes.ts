@@ -1570,6 +1570,20 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
         maxPossibleScore,
       });
       const assignment = await storage.createSupplierQuestionnaireAssignment(validatedData);
+      
+      // RF-09: Notify supplier about new questionnaire assignment
+      const notification = await storage.createNotification({
+        organizationId: req.organizationId!,
+        userId: null, // broadcast to org (ideally filter to supplier users)
+        type: "questionnaire_assigned",
+        title: "Novo Questionário Atribuído",
+        message: `O questionário "${template.name}" foi atribuído para ${company.name}. Prazo: ${req.body.dueDate ? new Date(req.body.dueDate).toLocaleDateString('pt-BR') : 'Não definido'}`,
+        link: `/supplier/questionnaires/${assignment.id}`,
+        metadata: { assignmentId: assignment.id, templateId: template.id, companyId: company.id },
+        read: false,
+      });
+      wsServer.broadcast(notification);
+      
       res.status(201).json(assignment);
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -1640,6 +1654,21 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
         submittedAt: new Date(),
       } as any);
       
+      // RF-09: Notify gestors/admins about submitted questionnaire
+      const template = await storage.getQuestionnaireTemplate(assignment.templateId);
+      const company = await storage.getCompany(assignment.companyId);
+      const notification = await storage.createNotification({
+        organizationId: req.organizationId!,
+        userId: assignment.assignedById, // notify the person who assigned it
+        type: "questionnaire_submitted",
+        title: "Questionário Submetido",
+        message: `${company?.name || 'Fornecedor'} respondeu o questionário "${template?.name || 'Qualificação'}"`,
+        link: `/admin/questionnaires?assignmentId=${assignment.id}`,
+        metadata: { assignmentId: assignment.id, templateId: assignment.templateId, companyId: assignment.companyId },
+        read: false,
+      });
+      wsServer.broadcast(notification);
+      
       res.json(updated);
     } catch (error) {
       console.error("Error submitting questionnaire:", error);
@@ -1682,6 +1711,33 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
         reviewNotes,
         reviewedAt: new Date(),
       } as any);
+      
+      // RF-09: Notify supplier about review completion
+      const template = await storage.getQuestionnaireTemplate(assignment.templateId);
+      const company = await storage.getCompany(assignment.companyId);
+      const maxScore = assignment.maxPossibleScore || 100;
+      const percentage = maxScore > 0 ? (totalWeightedScore / maxScore) * 100 : 0;
+      const qualified = percentage >= 70;
+      
+      const notification = await storage.createNotification({
+        organizationId: req.organizationId!,
+        userId: null, // broadcast to org (supplier users will see)
+        type: "questionnaire_reviewed",
+        title: qualified ? "Qualificação Aprovada" : "Qualificação Reprovada",
+        message: qualified 
+          ? `${company?.name || 'Fornecedor'} foi qualificado no questionário "${template?.name}" com ${percentage.toFixed(0)}%`
+          : `${company?.name || 'Fornecedor'} não atingiu a pontuação mínima (70%) no questionário "${template?.name}". Pontuação: ${percentage.toFixed(0)}%`,
+        link: `/supplier/questionnaires/${assignment.id}`,
+        metadata: { 
+          assignmentId: assignment.id, 
+          templateId: assignment.templateId, 
+          companyId: assignment.companyId,
+          score: percentage,
+          qualified 
+        },
+        read: false,
+      });
+      wsServer.broadcast(notification);
       
       res.json(updated);
     } catch (error) {
