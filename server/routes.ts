@@ -35,6 +35,7 @@ declare global {
         email: string;
         name: string;
         role: string;
+        department: string | null;
       };
     }
   }
@@ -59,7 +60,41 @@ const requireOrganization: RequestHandler = async (req: Request, res: Response, 
       email: appUser.email,
       name: appUser.name,
       role: appUser.role,
+      department: appUser.department,
     };
+
+    // Check session timeout based on organization settings
+    const session = req.session as any;
+    const org = await storage.getOrganization(appUser.organizationId);
+    const timeoutMinutes = org?.sessionTimeoutMinutes || 30;
+    const timeoutMs = timeoutMinutes * 60 * 1000;
+    
+    const now = Date.now();
+    const lastActivity = session.lastActivityAt || now;
+    
+    if (now - lastActivity > timeoutMs) {
+      // Session has timed out - destroy the session
+      return new Promise<void>((resolve) => {
+        req.session.destroy((err) => {
+          if (err) {
+            console.error("Error destroying session:", err);
+          }
+          res.clearCookie("connect.sid");
+          res.status(440).json({ 
+            error: "Session expired", 
+            code: "SESSION_TIMEOUT",
+            message: "Sua sessão expirou por inatividade. Por favor, faça login novamente."
+          });
+          resolve();
+        });
+      });
+    }
+    
+    // Update last activity timestamp (skip for session info endpoint to avoid extending on polling)
+    if (!req.path.includes('/api/session')) {
+      session.lastActivityAt = now;
+    }
+    
     next();
   } catch (error) {
     console.error("Error in requireOrganization middleware:", error);
@@ -122,32 +157,111 @@ export async function registerRoutes(
   wsServer.setup(httpServer);
 
   // ============ CURRENT USER (ME) ============
-  app.get("/api/me", isAuthenticated, async (req: Request, res: Response) => {
+  app.get("/api/me", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const user = req.user as any;
-      if (!user?.claims?.email) {
-        return res.status(401).json({ error: "Unauthorized" });
-      }
-
-      const appUser = await storage.getUserByEmail(user.claims.email);
-      if (!appUser) {
-        return res.status(403).json({ error: "No organization access" });
-      }
-
-      const organization = await storage.getOrganization(appUser.organizationId);
+      const organization = await storage.getOrganization(req.organizationId!);
 
       res.json({
-        id: appUser.id,
-        email: appUser.email,
-        name: appUser.name,
-        role: appUser.role,
-        department: appUser.department,
-        organizationId: appUser.organizationId,
+        id: req.appUser!.id,
+        email: req.appUser!.email,
+        name: req.appUser!.name,
+        role: req.appUser!.role,
+        department: req.appUser!.department,
+        organizationId: req.organizationId,
         organization: organization ? { id: organization.id, name: organization.name } : null,
       });
     } catch (error) {
       console.error("Error fetching current user:", error);
       res.status(500).json({ error: "Failed to fetch user profile" });
+    }
+  });
+
+  // ============ SESSION MANAGEMENT ============
+  app.get("/api/session", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const session = req.session as any;
+      const org = await storage.getOrganization(req.organizationId!);
+      const timeoutMinutes = org?.sessionTimeoutMinutes || 30;
+      const timeoutMs = timeoutMinutes * 60 * 1000;
+      const warningThresholdMs = 5 * 60 * 1000; // 5 minutes before timeout
+      
+      const now = Date.now();
+      const lastActivity = session.lastActivityAt || now;
+      const expiresAt = lastActivity + timeoutMs;
+      const remainingMs = Math.max(0, expiresAt - now);
+      const showWarning = remainingMs > 0 && remainingMs <= warningThresholdMs;
+      
+      res.json({
+        timeoutMinutes,
+        lastActivityAt: lastActivity,
+        expiresAt,
+        remainingMs,
+        remainingMinutes: Math.floor(remainingMs / 60000),
+        remainingSeconds: Math.floor((remainingMs % 60000) / 1000),
+        showWarning,
+        warningThresholdMinutes: 5,
+      });
+    } catch (error) {
+      console.error("Error fetching session info:", error);
+      res.status(500).json({ error: "Failed to fetch session info" });
+    }
+  });
+
+  app.post("/api/session/refresh", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const session = req.session as any;
+      const org = await storage.getOrganization(req.organizationId!);
+      const timeoutMinutes = org?.sessionTimeoutMinutes || 30;
+      const timeoutMs = timeoutMinutes * 60 * 1000;
+      
+      // Update last activity to extend session
+      const now = Date.now();
+      session.lastActivityAt = now;
+      
+      res.json({
+        success: true,
+        message: "Sessão renovada com sucesso",
+        lastActivityAt: now,
+        expiresAt: now + timeoutMs,
+        timeoutMinutes,
+      });
+    } catch (error) {
+      console.error("Error refreshing session:", error);
+      res.status(500).json({ error: "Failed to refresh session" });
+    }
+  });
+
+  // Update organization session timeout settings (admin only)
+  app.patch("/api/organizations/:id/session-settings", [...protectedRoute, requireAdmin], async (req: Request, res: Response) => {
+    try {
+      if (req.organizationId !== req.params.id && !hasPermission(req.appUser!.role, 'admin:access')) {
+        return res.status(403).json({ error: "Can only modify your own organization" });
+      }
+      
+      const { sessionTimeoutMinutes } = req.body;
+      
+      if (!sessionTimeoutMinutes || sessionTimeoutMinutes < 5 || sessionTimeoutMinutes > 480) {
+        return res.status(400).json({ 
+          error: "Session timeout must be between 5 and 480 minutes (8 hours)" 
+        });
+      }
+      
+      const organization = await storage.updateOrganization(req.params.id as string, {
+        sessionTimeoutMinutes,
+      });
+      
+      if (!organization) {
+        return res.status(404).json({ error: "Organization not found" });
+      }
+      
+      res.json({
+        success: true,
+        message: "Configuração de timeout atualizada",
+        sessionTimeoutMinutes: organization.sessionTimeoutMinutes,
+      });
+    } catch (error) {
+      console.error("Error updating session settings:", error);
+      res.status(400).json({ error: "Invalid session settings" });
     }
   });
   

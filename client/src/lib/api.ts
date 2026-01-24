@@ -281,3 +281,36 @@ export const notificationsApi = {
   markAllRead: (): Promise<{ success: boolean; count: number }> =>
     apiFetch(`${API_BASE}/notifications/read-all`, { method: "POST" }).then((res) => handleResponse<{ success: boolean; count: number }>(res)),
 };
+
+// ============ SESSION MANAGEMENT ============
+export interface SessionInfo {
+  timeoutMinutes: number;
+  lastActivityAt: number;
+  expiresAt: number;
+  remainingMs: number;
+  remainingMinutes: number;
+  remainingSeconds: number;
+  showWarning: boolean;
+  warningThresholdMinutes: number;
+}
+
+export interface SessionRefreshResponse {
+  success: boolean;
+  message: string;
+  lastActivityAt: number;
+  expiresAt: number;
+  timeoutMinutes: number;
+}
+
+export const sessionApi = {
+  getInfo: (): Promise<SessionInfo> =>
+    apiFetch(`${API_BASE}/session`).then((res) => handleResponse<SessionInfo>(res)),
+  refresh: (): Promise<SessionRefreshResponse> =>
+    apiFetch(`${API_BASE}/session/refresh`, { method: "POST" }).then((res) => handleResponse<SessionRefreshResponse>(res)),
+  updateSettings: (organizationId: string, sessionTimeoutMinutes: number): Promise<{ success: boolean; sessionTimeoutMinutes: number }> =>
+    apiFetch(`${API_BASE}/organizations/${organizationId}/session-settings`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionTimeoutMinutes }),
+    }).then((res) => handleResponse<{ success: boolean; sessionTimeoutMinutes: number }>(res)),
+};

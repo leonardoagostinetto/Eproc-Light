@@ -40,6 +40,7 @@ import AdminBillingPage from "@/pages/admin/AdminBillingPage";
 import AdminAIOpsPage from "@/pages/admin/AdminAIOpsPage";
 import AdminCRMPage from "@/pages/admin/AdminCRMPage";
 import AdminCatalogPage from "@/pages/admin/AdminCatalogPage";
+import AdminSettingsPage from "@/pages/admin/AdminSettingsPage";
 
 function Router() {
   return (
@@ -194,6 +195,11 @@ function Router() {
       <Route path="/admin/crm">
         <MainLayout>
           <AdminCRMPage />
+        </MainLayout>
+      </Route>
+      <Route path="/admin/settings">
+        <MainLayout>
+          <AdminSettingsPage />
         </MainLayout>
       </Route>
 

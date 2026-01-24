@@ -61,6 +61,7 @@ export function AppSidebar() {
     { title: "CRM & Leads", icon: Megaphone, url: "/admin/crm" },
     { title: "Governança & Users", icon: Users, url: "/admin/users" },
     { title: "Config. Fiscais", icon: Settings, url: "/admin/fiscal" },
+    { title: "Configurações", icon: Settings, url: "/admin/settings" },
   ];
 
   const buyerMenu = [

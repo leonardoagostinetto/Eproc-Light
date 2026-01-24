@@ -25,6 +25,7 @@ export const organizations = pgTable("organizations", {
   name: text("name").notNull(),
   cnpj: varchar("cnpj", { length: 18 }),
   address: text("address"),
+  sessionTimeoutMinutes: integer("session_timeout_minutes").default(30).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
