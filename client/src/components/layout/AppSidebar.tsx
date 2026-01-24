@@ -33,9 +33,12 @@ import {
   Package
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
+import { usePermissions } from "@/hooks/usePermissions";
+import type { Permission } from "@shared/permissions";
 
 export function AppSidebar() {
   const [location] = useLocation();
+  const { can, canAccessAdmin, isAdmin, isManager } = usePermissions();
 
   // Show Supplier Menu if on supplier routes
   const isSupplierMode = location.startsWith("/supplier");
@@ -172,14 +175,16 @@ export function AppSidebar() {
              </SidebarMenuItem>
           ) : !isSupplierMode ? (
              <>
-               <SidebarMenuItem>
-                 <SidebarMenuButton asChild tooltip="Modo Admin" className="text-white/60 hover:text-white hover:bg-white/5 rounded-sm">
-                   <Link href="/admin/dashboard">
-                     <ShieldAlert className="h-4.5 w-4.5" />
-                     <span>Admin Portal</span>
-                   </Link>
-                 </SidebarMenuButton>
-               </SidebarMenuItem>
+               {canAccessAdmin && (
+                 <SidebarMenuItem>
+                   <SidebarMenuButton asChild tooltip="Modo Admin" className="text-white/60 hover:text-white hover:bg-white/5 rounded-sm" data-testid="link-admin-portal">
+                     <Link href="/admin/dashboard">
+                       <ShieldAlert className="h-4.5 w-4.5" />
+                       <span>Admin Portal</span>
+                     </Link>
+                   </SidebarMenuButton>
+                 </SidebarMenuItem>
+               )}
                <SidebarMenuItem>
                  <SidebarMenuButton asChild tooltip="Modo Fornecedor" className="text-white/60 hover:text-white hover:bg-white/5 rounded-sm">
                    <Link href="/supplier/dashboard">

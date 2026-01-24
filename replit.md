@@ -3,9 +3,28 @@
 ## Overview
 Comprehensive B2B e-procurement platform similar to SAP Ariba/Coupa, featuring multi-tenant architecture, dual-sided marketplace (buyers and suppliers), AI-assisted RFP creation, Brazilian fiscal compliance, and sophisticated admin controls.
 
+## Recent Changes (2026-01-24)
+
+### Role-Based Access Control (RBAC) - RF-05 ✅ (NEW)
+- **Permissions Matrix**: 5 roles (admin, gestor, comprador, aprovador, requisitante) with 30+ granular permissions
+- **Permission Middleware**: `requirePermission`, `requireAnyPermission`, `requireAdmin` in server routes
+- **Frontend Hook**: `usePermissions` hook with `can()`, `canAny()`, `canAccessAdmin` helpers
+- **Admin Users Page**: Full CRUD for users with role management at `/admin/users`
+- **Protected Endpoints**: All sensitive routes now have permission checks:
+  - Organizations: adminRoute for list, organization:read for get
+  - Users: users:read/create/update/delete/manage_roles
+  - Cost centers: cost_centers:read/create/update
+  - Companies: companies:read/create/update  
+  - Requests: requests:read/create/update/publish
+  - Request items: requests:read/update
+  - Proposals: proposals:read/create/update/submit
+  - Proposal items: proposals:read/update
+  - Evaluations: proposals:evaluate
+- **Security Model**: Backend permission enforcement is source of truth; frontend UI gating for UX
+
 ## Recent Changes (2026-01-21)
 
-### Real-time Notifications with WebSocket ✅ (NEW)
+### Real-time Notifications with WebSocket ✅
 - **WebSocket Server**: Integrated with Express on `/ws/notifications` path
 - **Notification Bell**: Header dropdown showing real-time notifications with unread count
 - **Auto-reconnect**: WebSocket client reconnects automatically with exponential backoff

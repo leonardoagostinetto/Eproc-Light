@@ -17,6 +17,7 @@ import {
   insertNotificationSchema,
 } from "@shared/schema";
 import { wsServer } from "./websocket";
+import { hasPermission, type Permission } from "@shared/permissions";
 
 // OpenAI client for AI-assisted RFP generation
 const openai = new OpenAI({
@@ -69,10 +70,45 @@ const requireOrganization: RequestHandler = async (req: Request, res: Response, 
 const protectedRoute: RequestHandler[] = [isAuthenticated, requireOrganization];
 
 const requireAdmin: RequestHandler = async (req: Request, res: Response, next: NextFunction) => {
-  if (!req.appUser || req.appUser.role !== 'admin') {
+  if (!req.appUser || !hasPermission(req.appUser.role, 'admin:access')) {
     return res.status(403).json({ error: "Admin access required" });
   }
   next();
+};
+
+const requirePermission = (permission: Permission): RequestHandler => {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    if (!req.appUser) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    
+    if (!hasPermission(req.appUser.role, permission)) {
+      return res.status(403).json({ 
+        error: "Insufficient permissions",
+        required: permission,
+        userRole: req.appUser.role
+      });
+    }
+    next();
+  };
+};
+
+const requireAnyPermission = (...permissions: Permission[]): RequestHandler => {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    if (!req.appUser) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    
+    const hasAny = permissions.some(p => hasPermission(req.appUser!.role, p));
+    if (!hasAny) {
+      return res.status(403).json({ 
+        error: "Insufficient permissions",
+        required: permissions,
+        userRole: req.appUser.role
+      });
+    }
+    next();
+  };
 };
 
 const adminRoute: RequestHandler[] = [isAuthenticated, requireOrganization, requireAdmin];
@@ -116,7 +152,7 @@ export async function registerRoutes(
   });
   
   // ============ ORGANIZATIONS ============
-  app.get("/api/organizations", async (req: Request, res: Response) => {
+  app.get("/api/organizations", adminRoute, async (req: Request, res: Response) => {
     try {
       const organizations = await storage.listOrganizations();
       res.json(organizations);
@@ -126,8 +162,12 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/organizations/:id", async (req: Request, res: Response) => {
+  app.get("/api/organizations/:id", [...protectedRoute, requirePermission('organization:read')], async (req: Request, res: Response) => {
     try {
+      // Users can only view their own organization unless admin
+      if (req.organizationId !== req.params.id && !hasPermission(req.appUser!.role, 'admin:access')) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const organization = await storage.getOrganization(req.params.id as string);
       if (!organization) {
         return res.status(404).json({ error: "Organization not found" });
@@ -169,7 +209,7 @@ export async function registerRoutes(
   });
 
   // ============ USERS ============
-  app.get("/api/users", protectedRoute, async (req: Request, res: Response) => {
+  app.get("/api/users", [...protectedRoute, requirePermission('users:read')], async (req: Request, res: Response) => {
     try {
       const users = await storage.getUsersByOrganization(req.organizationId!);
       res.json(users);
@@ -179,7 +219,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/users/:id", protectedRoute, async (req: Request, res: Response) => {
+  app.get("/api/users/:id", [...protectedRoute, requirePermission('users:read')], async (req: Request, res: Response) => {
     try {
       const user = await storage.getUser(req.params.id as string);
       if (!user) {
@@ -195,7 +235,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/users", protectedRoute, async (req: Request, res: Response) => {
+  app.post("/api/users", [...protectedRoute, requirePermission('users:create')], async (req: Request, res: Response) => {
     try {
       const validated = insertUserSchema.parse({
         ...req.body,
@@ -209,12 +249,20 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/users/:id", protectedRoute, async (req: Request, res: Response) => {
+  app.patch("/api/users/:id", [...protectedRoute, requirePermission('users:update')], async (req: Request, res: Response) => {
     try {
       const existingUser = await storage.getUser(req.params.id as string);
       if (!existingUser || existingUser.organizationId !== req.organizationId) {
         return res.status(404).json({ error: "User not found" });
       }
+      
+      // Check if changing role requires manage_roles permission
+      if (req.body.role && req.body.role !== existingUser.role) {
+        if (!hasPermission(req.appUser!.role, 'users:manage_roles')) {
+          return res.status(403).json({ error: "Permission to change roles required" });
+        }
+      }
+      
       const partialSchema = insertUserSchema.partial();
       const validated = partialSchema.parse(req.body);
       const user = await storage.updateUser(req.params.id as string, validated);
@@ -224,9 +272,30 @@ export async function registerRoutes(
       res.status(400).json({ error: "Invalid user data" });
     }
   });
+  
+  app.delete("/api/users/:id", [...protectedRoute, requirePermission('users:delete')], async (req: Request, res: Response) => {
+    try {
+      const existingUser = await storage.getUser(req.params.id as string);
+      if (!existingUser || existingUser.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      // Prevent self-deletion
+      if (existingUser.id === req.appUser!.id) {
+        return res.status(400).json({ error: "Cannot delete own account" });
+      }
+      
+      // Soft delete by setting status to 'inactive'
+      const user = await storage.updateUser(req.params.id as string, { status: 'inactive' });
+      res.json({ success: true, user });
+    } catch (error) {
+      console.error("Error deleting user:", error);
+      res.status(500).json({ error: "Failed to delete user" });
+    }
+  });
 
   // ============ COMPANIES ============
-  app.get("/api/companies", protectedRoute, async (req: Request, res: Response) => {
+  app.get("/api/companies", [...protectedRoute, requirePermission('companies:read')], async (req: Request, res: Response) => {
     try {
       const { type, category } = req.query;
       const filters: any = {};
@@ -241,7 +310,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/companies/:id", protectedRoute, async (req: Request, res: Response) => {
+  app.get("/api/companies/:id", [...protectedRoute, requirePermission('companies:read')], async (req: Request, res: Response) => {
     try {
       const company = await storage.getCompany(req.params.id as string);
       if (!company) {
@@ -257,7 +326,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/companies", protectedRoute, async (req: Request, res: Response) => {
+  app.post("/api/companies", [...protectedRoute, requirePermission('companies:create')], async (req: Request, res: Response) => {
     try {
       const validated = insertCompanySchema.parse({
         ...req.body,
@@ -271,7 +340,7 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/companies/:id", protectedRoute, async (req: Request, res: Response) => {
+  app.patch("/api/companies/:id", [...protectedRoute, requirePermission('companies:update')], async (req: Request, res: Response) => {
     try {
       const existingCompany = await storage.getCompany(req.params.id as string);
       if (!existingCompany || existingCompany.organizationId !== req.organizationId) {
@@ -288,7 +357,7 @@ export async function registerRoutes(
   });
 
   // ============ COST CENTERS ============
-  app.get("/api/cost-centers", protectedRoute, async (req: Request, res: Response) => {
+  app.get("/api/cost-centers", [...protectedRoute, requirePermission('cost_centers:read')], async (req: Request, res: Response) => {
     try {
       const costCenters = await storage.listCostCenters(req.organizationId!);
       res.json(costCenters);
@@ -298,7 +367,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/cost-centers/:id", protectedRoute, async (req: Request, res: Response) => {
+  app.get("/api/cost-centers/:id", [...protectedRoute, requirePermission('cost_centers:read')], async (req: Request, res: Response) => {
     try {
       const costCenter = await storage.getCostCenter(req.params.id as string);
       if (!costCenter) {
@@ -314,7 +383,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/cost-centers", protectedRoute, async (req: Request, res: Response) => {
+  app.post("/api/cost-centers", [...protectedRoute, requirePermission('cost_centers:create')], async (req: Request, res: Response) => {
     try {
       const validated = insertCostCenterSchema.parse({
         ...req.body,
@@ -328,7 +397,7 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/cost-centers/:id", protectedRoute, async (req: Request, res: Response) => {
+  app.patch("/api/cost-centers/:id", [...protectedRoute, requirePermission('cost_centers:update')], async (req: Request, res: Response) => {
     try {
       const existingCostCenter = await storage.getCostCenter(req.params.id as string);
       if (!existingCostCenter || existingCostCenter.organizationId !== req.organizationId) {
@@ -345,7 +414,7 @@ export async function registerRoutes(
   });
 
   // ============ REQUESTS/RFPs ============
-  app.get("/api/requests", protectedRoute, async (req: Request, res: Response) => {
+  app.get("/api/requests", [...protectedRoute, requirePermission('requests:read')], async (req: Request, res: Response) => {
     try {
       const { status, createdById } = req.query;
       
@@ -361,7 +430,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/requests/:id", protectedRoute, async (req: Request, res: Response) => {
+  app.get("/api/requests/:id", [...protectedRoute, requirePermission('requests:read')], async (req: Request, res: Response) => {
     try {
       const request = await storage.getRequest(req.params.id as string);
       if (!request) {
@@ -377,7 +446,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/requests", protectedRoute, async (req: Request, res: Response) => {
+  app.post("/api/requests", [...protectedRoute, requirePermission('requests:create')], async (req: Request, res: Response) => {
     try {
       const validated = insertRequestSchema.parse({
         ...req.body,
@@ -392,7 +461,7 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/requests/:id", protectedRoute, async (req: Request, res: Response) => {
+  app.patch("/api/requests/:id", [...protectedRoute, requirePermission('requests:update')], async (req: Request, res: Response) => {
     try {
       const existingRequest = await storage.getRequest(req.params.id as string);
       if (!existingRequest || existingRequest.organizationId !== req.organizationId) {
@@ -408,7 +477,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/requests/:id/publish", protectedRoute, async (req: Request, res: Response) => {
+  app.post("/api/requests/:id/publish", [...protectedRoute, requirePermission('requests:publish')], async (req: Request, res: Response) => {
     try {
       const existingRequest = await storage.getRequest(req.params.id as string);
       if (!existingRequest || existingRequest.organizationId !== req.organizationId) {
@@ -439,7 +508,7 @@ export async function registerRoutes(
   });
 
   // ============ REQUEST ITEMS ============
-  app.get("/api/requests/:requestId/items", protectedRoute, async (req: Request, res: Response) => {
+  app.get("/api/requests/:requestId/items", [...protectedRoute, requirePermission('requests:read')], async (req: Request, res: Response) => {
     try {
       const request = await storage.getRequest(req.params.requestId as string);
       if (!request || request.organizationId !== req.organizationId) {
@@ -453,7 +522,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/request-items/:id", protectedRoute, async (req: Request, res: Response) => {
+  app.get("/api/request-items/:id", [...protectedRoute, requirePermission('requests:read')], async (req: Request, res: Response) => {
     try {
       const item = await storage.getRequestItem(parseInt(req.params.id as string));
       if (!item) {
@@ -470,7 +539,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/request-items", protectedRoute, async (req: Request, res: Response) => {
+  app.post("/api/request-items", [...protectedRoute, requirePermission('requests:update')], async (req: Request, res: Response) => {
     try {
       const request = await storage.getRequest(req.body.requestId);
       if (!request || request.organizationId !== req.organizationId) {
@@ -485,7 +554,7 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/request-items/:id", protectedRoute, async (req: Request, res: Response) => {
+  app.patch("/api/request-items/:id", [...protectedRoute, requirePermission('requests:update')], async (req: Request, res: Response) => {
     try {
       const existingItem = await storage.getRequestItem(parseInt(req.params.id as string));
       if (!existingItem) {
@@ -503,7 +572,7 @@ export async function registerRoutes(
     }
   });
 
-  app.delete("/api/request-items/:id", protectedRoute, async (req: Request, res: Response) => {
+  app.delete("/api/request-items/:id", [...protectedRoute, requirePermission('requests:update')], async (req: Request, res: Response) => {
     try {
       const existingItem = await storage.getRequestItem(parseInt(req.params.id as string));
       if (!existingItem) {
@@ -522,7 +591,7 @@ export async function registerRoutes(
   });
 
   // ============ PROPOSALS ============
-  app.get("/api/proposals", protectedRoute, async (req: Request, res: Response) => {
+  app.get("/api/proposals", [...protectedRoute, requirePermission('proposals:read')], async (req: Request, res: Response) => {
     try {
       const { requestId, companyId } = req.query;
       
@@ -551,7 +620,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/proposals/:id", protectedRoute, async (req: Request, res: Response) => {
+  app.get("/api/proposals/:id", [...protectedRoute, requirePermission('proposals:read')], async (req: Request, res: Response) => {
     try {
       const proposal = await storage.getProposal(req.params.id as string);
       if (!proposal) {
@@ -568,7 +637,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/proposals", protectedRoute, async (req: Request, res: Response) => {
+  app.post("/api/proposals", [...protectedRoute, requirePermission('proposals:create')], async (req: Request, res: Response) => {
     try {
       const request = await storage.getRequest(req.body.requestId);
       if (!request) {
@@ -586,7 +655,7 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/proposals/:id", protectedRoute, async (req: Request, res: Response) => {
+  app.patch("/api/proposals/:id", [...protectedRoute, requirePermission('proposals:update')], async (req: Request, res: Response) => {
     try {
       const existingProposal = await storage.getProposal(req.params.id as string);
       if (!existingProposal) {
@@ -606,7 +675,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/proposals/:id/submit", protectedRoute, async (req: Request, res: Response) => {
+  app.post("/api/proposals/:id/submit", [...protectedRoute, requirePermission('proposals:submit')], async (req: Request, res: Response) => {
     try {
       const existingProposal = await storage.getProposal(req.params.id as string);
       if (!existingProposal) {
@@ -642,7 +711,7 @@ export async function registerRoutes(
   });
 
   // ============ PROPOSAL ITEMS ============
-  app.get("/api/proposals/:proposalId/items", protectedRoute, async (req: Request, res: Response) => {
+  app.get("/api/proposals/:proposalId/items", [...protectedRoute, requirePermission('proposals:read')], async (req: Request, res: Response) => {
     try {
       const proposal = await storage.getProposal(req.params.proposalId as string);
       if (!proposal) {
@@ -660,7 +729,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/proposal-items/:id", protectedRoute, async (req: Request, res: Response) => {
+  app.get("/api/proposal-items/:id", [...protectedRoute, requirePermission('proposals:read')], async (req: Request, res: Response) => {
     try {
       const item = await storage.getProposalItem(parseInt(req.params.id as string));
       if (!item) {
@@ -681,7 +750,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/proposal-items", protectedRoute, async (req: Request, res: Response) => {
+  app.post("/api/proposal-items", [...protectedRoute, requirePermission('proposals:update')], async (req: Request, res: Response) => {
     try {
       const proposal = await storage.getProposal(req.body.proposalId);
       if (!proposal) {
@@ -700,7 +769,7 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/proposal-items/:id", protectedRoute, async (req: Request, res: Response) => {
+  app.patch("/api/proposal-items/:id", [...protectedRoute, requirePermission('proposals:update')], async (req: Request, res: Response) => {
     try {
       const existingItem = await storage.getProposalItem(parseInt(req.params.id as string));
       if (!existingItem) {
@@ -722,7 +791,7 @@ export async function registerRoutes(
     }
   });
 
-  app.delete("/api/proposal-items/:id", protectedRoute, async (req: Request, res: Response) => {
+  app.delete("/api/proposal-items/:id", [...protectedRoute, requirePermission('proposals:update')], async (req: Request, res: Response) => {
     try {
       const existingItem = await storage.getProposalItem(parseInt(req.params.id as string));
       if (!existingItem) {
@@ -745,7 +814,7 @@ export async function registerRoutes(
   });
 
   // ============ PROPOSAL EVALUATIONS ============
-  app.get("/api/evaluations", protectedRoute, async (req: Request, res: Response) => {
+  app.get("/api/evaluations", [...protectedRoute, requirePermission('proposals:evaluate')], async (req: Request, res: Response) => {
     try {
       const { requestId } = req.query;
       if (!requestId) {
@@ -763,7 +832,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/evaluations/:id", protectedRoute, async (req: Request, res: Response) => {
+  app.get("/api/evaluations/:id", [...protectedRoute, requirePermission('proposals:evaluate')], async (req: Request, res: Response) => {
     try {
       const evaluation = await storage.getProposalEvaluation(req.params.id as string);
       if (!evaluation) {
@@ -784,7 +853,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/proposals/:proposalId/evaluation", protectedRoute, async (req: Request, res: Response) => {
+  app.get("/api/proposals/:proposalId/evaluation", [...protectedRoute, requirePermission('proposals:evaluate')], async (req: Request, res: Response) => {
     try {
       const proposal = await storage.getProposal(req.params.proposalId as string);
       if (!proposal) {
@@ -802,7 +871,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/evaluations", protectedRoute, async (req: Request, res: Response) => {
+  app.post("/api/evaluations", [...protectedRoute, requirePermission('proposals:evaluate')], async (req: Request, res: Response) => {
     try {
       const proposal = await storage.getProposal(req.body.proposalId);
       if (!proposal) {
@@ -843,7 +912,7 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/evaluations/:id", protectedRoute, async (req: Request, res: Response) => {
+  app.patch("/api/evaluations/:id", [...protectedRoute, requirePermission('proposals:evaluate')], async (req: Request, res: Response) => {
     try {
       const existingEval = await storage.getProposalEvaluation(req.params.id as string);
       if (!existingEval) {
