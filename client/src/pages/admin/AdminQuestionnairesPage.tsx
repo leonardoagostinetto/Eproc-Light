@@ -8,11 +8,17 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useToast } from "@/hooks/use-toast";
 import { usePermissions } from "@/hooks/usePermissions";
-import { questionnairesApi, type QuestionnaireTemplate, type QuestionnaireQuestion } from "@/lib/api";
-import { Plus, FileText, Edit, Trash2, ChevronRight, GripVertical, ArrowLeft, Save, Check, Eye } from "lucide-react";
+import { questionnairesApi, companiesApi, type QuestionnaireTemplate, type QuestionnaireQuestion } from "@/lib/api";
+import { Plus, FileText, Edit, Trash2, ChevronRight, GripVertical, ArrowLeft, Save, Check, Eye, Users, CalendarIcon } from "lucide-react";
 import { Link } from "wouter";
+import { format } from "date-fns";
+import { ptBR } from "date-fns/locale";
+import { cn } from "@/lib/utils";
+import { useAuth } from "@/hooks/use-auth";
 
 const QUESTION_TYPES = [
   { value: "text", label: "Texto Livre" },
@@ -35,6 +41,13 @@ const STATUS_LABELS: Record<string, string> = {
   archived: "Arquivado",
 };
 
+interface Company {
+  id: string;
+  name: string;
+  type: string;
+  cnpj?: string;
+}
+
 export default function AdminQuestionnairesPage() {
   const [templates, setTemplates] = useState<QuestionnaireTemplate[]>([]);
   const [loading, setLoading] = useState(true);
@@ -42,6 +55,14 @@ export default function AdminQuestionnairesPage() {
   const [isCreating, setIsCreating] = useState(false);
   const [isAddingQuestion, setIsAddingQuestion] = useState(false);
   const [editingQuestion, setEditingQuestion] = useState<QuestionnaireQuestion | null>(null);
+  
+  const [isAssigning, setIsAssigning] = useState(false);
+  const [assigningTemplateId, setAssigningTemplateId] = useState<string | null>(null);
+  const [suppliers, setSuppliers] = useState<Company[]>([]);
+  const [loadingSuppliers, setLoadingSuppliers] = useState(false);
+  const [selectedSupplierId, setSelectedSupplierId] = useState<string>("");
+  const [assignmentDueDate, setAssignmentDueDate] = useState<Date | undefined>(undefined);
+  const [creatingAssignment, setCreatingAssignment] = useState(false);
   
   const [newTemplate, setNewTemplate] = useState({
     name: "",
@@ -62,10 +83,68 @@ export default function AdminQuestionnairesPage() {
   
   const { toast } = useToast();
   const { can, canAccessAdmin } = usePermissions();
+  const { user } = useAuth();
 
   useEffect(() => {
     loadTemplates();
   }, []);
+
+  async function loadSuppliers() {
+    if (!user) return;
+    try {
+      setLoadingSuppliers(true);
+      const orgId = (user as any).organizationId || "";
+      const data = await companiesApi.list(orgId, { type: "supplier" }) as Company[];
+      setSuppliers(data);
+    } catch (error) {
+      toast({
+        title: "Erro",
+        description: "Falha ao carregar fornecedores",
+        variant: "destructive",
+      });
+    } finally {
+      setLoadingSuppliers(false);
+    }
+  }
+
+  function openAssignDialog(templateId: string) {
+    setAssigningTemplateId(templateId);
+    setSelectedSupplierId("");
+    setAssignmentDueDate(undefined);
+    setIsAssigning(true);
+    loadSuppliers();
+  }
+
+  async function handleCreateAssignment() {
+    if (!assigningTemplateId || !selectedSupplierId) return;
+    
+    try {
+      setCreatingAssignment(true);
+      await questionnairesApi.createAssignment({
+        templateId: assigningTemplateId,
+        companyId: selectedSupplierId,
+        dueDate: assignmentDueDate?.toISOString(),
+      });
+      
+      toast({
+        title: "Sucesso",
+        description: "Questionário atribuído ao fornecedor com sucesso",
+      });
+      
+      setIsAssigning(false);
+      setAssigningTemplateId(null);
+      setSelectedSupplierId("");
+      setAssignmentDueDate(undefined);
+    } catch (error) {
+      toast({
+        title: "Erro",
+        description: "Falha ao atribuir questionário",
+        variant: "destructive",
+      });
+    } finally {
+      setCreatingAssignment(false);
+    }
+  }
 
   async function loadTemplates() {
     try {
@@ -643,7 +722,21 @@ export default function AdminQuestionnairesPage() {
                     <span>{template.questions?.length || 0} perguntas</span>
                   </div>
                 </div>
-                <div className="flex justify-end mt-4">
+                <div className="flex justify-end mt-4 gap-2">
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    className="gap-1"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openAssignDialog(template.id);
+                    }}
+                    disabled={template.status !== "active"}
+                    data-testid={`assign-template-${template.id}`}
+                  >
+                    <Users className="h-4 w-4" />
+                    Atribuir
+                  </Button>
                   <Button variant="ghost" size="sm" className="gap-1">
                     Editar <ChevronRight className="h-4 w-4" />
                   </Button>
@@ -653,6 +746,82 @@ export default function AdminQuestionnairesPage() {
           ))}
         </div>
       )}
+
+      <Dialog open={isAssigning} onOpenChange={setIsAssigning}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Atribuir Questionário</DialogTitle>
+            <DialogDescription>
+              Selecione um fornecedor para enviar este questionário de qualificação.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label>Fornecedor *</Label>
+              <Select 
+                value={selectedSupplierId} 
+                onValueChange={setSelectedSupplierId}
+                disabled={loadingSuppliers}
+              >
+                <SelectTrigger data-testid="supplier-select">
+                  <SelectValue placeholder={loadingSuppliers ? "Carregando..." : "Selecione um fornecedor"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {suppliers.map((supplier) => (
+                    <SelectItem key={supplier.id} value={supplier.id}>
+                      {supplier.name} {supplier.cnpj && `(${supplier.cnpj})`}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {suppliers.length === 0 && !loadingSuppliers && (
+                <p className="text-sm text-muted-foreground mt-1">
+                  Nenhum fornecedor encontrado. Cadastre fornecedores primeiro.
+                </p>
+              )}
+            </div>
+            <div>
+              <Label>Prazo de Entrega</Label>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    className={cn(
+                      "w-full justify-start text-left font-normal",
+                      !assignmentDueDate && "text-muted-foreground"
+                    )}
+                    data-testid="due-date-picker"
+                  >
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {assignmentDueDate ? format(assignmentDueDate, "dd/MM/yyyy", { locale: ptBR }) : "Selecionar data"}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar
+                    mode="single"
+                    selected={assignmentDueDate}
+                    onSelect={setAssignmentDueDate}
+                    disabled={(date) => date < new Date()}
+                    initialFocus
+                  />
+                </PopoverContent>
+              </Popover>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsAssigning(false)}>
+              Cancelar
+            </Button>
+            <Button 
+              onClick={handleCreateAssignment} 
+              disabled={!selectedSupplierId || creatingAssignment}
+              data-testid="confirm-assign-button"
+            >
+              {creatingAssignment ? "Atribuindo..." : "Atribuir Questionário"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

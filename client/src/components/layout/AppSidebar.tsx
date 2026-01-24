@@ -48,6 +48,7 @@ export function AppSidebar() {
   const supplierMenu = [
     { title: "Portal do Fornecedor", icon: Briefcase, url: "/supplier/dashboard" },
     { title: "Oportunidades", icon: FileText, url: "/supplier/opportunities" },
+    { title: "Questionários", icon: ClipboardList, url: "/supplier/questionnaires" },
     { title: "Meus Pedidos", icon: ShoppingBag, url: "/supplier/orders" },
     { title: "Perfil e Documentos", icon: UserCircle, url: "/supplier/profile" },
   ];

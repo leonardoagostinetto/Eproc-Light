@@ -29,6 +29,8 @@ import SupplierOpportunityDetailsPage from "@/pages/supplier/SupplierOpportunity
 import SupplierProposalPage from "@/pages/supplier/SupplierProposalPage";
 import SupplierOrdersPage from "@/pages/supplier/SupplierOrdersPage";
 import SupplierProfilePage from "@/pages/supplier/SupplierProfilePage";
+import SupplierQuestionnairesPage from "@/pages/supplier/SupplierQuestionnairesPage";
+import QuestionnaireResponsePage from "@/pages/supplier/QuestionnaireResponsePage";
 import OrganizationPage from "@/pages/settings/OrganizationPage";
 import AdminDashboardPage from "@/pages/admin/AdminDashboardPage";
 import AdminUsersPage from "@/pages/admin/AdminUsersPage";
@@ -243,6 +245,18 @@ function Router() {
       <Route path="/supplier/profile">
         <MainLayout>
           <SupplierProfilePage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/supplier/questionnaires/:assignmentId">
+        <MainLayout>
+          <QuestionnaireResponsePage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/supplier/questionnaires">
+        <MainLayout>
+          <SupplierQuestionnairesPage />
         </MainLayout>
       </Route>
 
