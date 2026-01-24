@@ -495,3 +495,150 @@ export const supplierDocumentsRelations = relations(supplierDocuments, ({ one })
 export const insertSupplierDocumentSchema = createInsertSchema(supplierDocuments).omit({ id: true, createdAt: true });
 export type InsertSupplierDocument = z.infer<typeof insertSupplierDocumentSchema>;
 export type SupplierDocument = typeof supplierDocuments.$inferSelect;
+
+// ============ APPROVAL WORKFLOWS ============
+export const approvalWorkflows = pgTable("approval_workflows", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id", { length: 36 }).notNull(),
+  name: text("name").notNull(),
+  description: text("description"),
+  isActive: boolean("is_active").notNull().default(true),
+  isDefault: boolean("is_default").notNull().default(false),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const approvalWorkflowSteps = pgTable("approval_workflow_steps", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  workflowId: varchar("workflow_id", { length: 36 }).notNull(),
+  name: text("name").notNull(),
+  description: text("description"),
+  stepOrder: integer("step_order").notNull(),
+  approverType: varchar("approver_type", { length: 30 }).notNull(), // role, user, cost_center_manager
+  approverRole: varchar("approver_role", { length: 50 }), // if approverType is 'role'
+  approverUserId: varchar("approver_user_id", { length: 36 }), // if approverType is 'user'
+  requireAllApprovers: boolean("require_all_approvers").notNull().default(false), // for parallel approvals
+  timeoutHours: integer("timeout_hours"), // auto-escalate after N hours
+  canDelegate: boolean("can_delegate").notNull().default(true),
+});
+
+export const approvalWorkflowRules = pgTable("approval_workflow_rules", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  workflowId: varchar("workflow_id", { length: 36 }).notNull(),
+  field: varchar("field", { length: 50 }).notNull(), // total_amount, cost_center, request_type
+  operator: varchar("operator", { length: 20 }).notNull(), // equals, greater_than, less_than, contains
+  value: text("value").notNull(), // threshold value or comparison value
+  priority: integer("priority").notNull().default(0), // higher priority rules are evaluated first
+});
+
+export const approvalInstances = pgTable("approval_instances", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id", { length: 36 }).notNull(),
+  workflowId: varchar("workflow_id", { length: 36 }).notNull(),
+  requestId: varchar("request_id", { length: 36 }).notNull(),
+  status: varchar("status", { length: 20 }).notNull().default("pending"), // pending, approved, rejected, cancelled
+  currentStepOrder: integer("current_step_order").notNull().default(1),
+  submittedById: varchar("submitted_by_id", { length: 36 }).notNull(),
+  submittedAt: timestamp("submitted_at").defaultNow().notNull(),
+  completedAt: timestamp("completed_at"),
+});
+
+export const approvalActions = pgTable("approval_actions", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  instanceId: varchar("instance_id", { length: 36 }).notNull(),
+  stepId: varchar("step_id", { length: 36 }).notNull(),
+  userId: varchar("user_id", { length: 36 }).notNull(),
+  action: varchar("action", { length: 20 }).notNull(), // approved, rejected, delegated
+  comment: text("comment"),
+  delegatedToId: varchar("delegated_to_id", { length: 36 }), // if delegated
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+// Relations
+export const approvalWorkflowsRelations = relations(approvalWorkflows, ({ one, many }) => ({
+  organization: one(organizations, {
+    fields: [approvalWorkflows.organizationId],
+    references: [organizations.id],
+  }),
+  steps: many(approvalWorkflowSteps),
+  rules: many(approvalWorkflowRules),
+  instances: many(approvalInstances),
+}));
+
+export const approvalWorkflowStepsRelations = relations(approvalWorkflowSteps, ({ one }) => ({
+  workflow: one(approvalWorkflows, {
+    fields: [approvalWorkflowSteps.workflowId],
+    references: [approvalWorkflows.id],
+  }),
+  approverUser: one(users, {
+    fields: [approvalWorkflowSteps.approverUserId],
+    references: [users.id],
+  }),
+}));
+
+export const approvalWorkflowRulesRelations = relations(approvalWorkflowRules, ({ one }) => ({
+  workflow: one(approvalWorkflows, {
+    fields: [approvalWorkflowRules.workflowId],
+    references: [approvalWorkflows.id],
+  }),
+}));
+
+export const approvalInstancesRelations = relations(approvalInstances, ({ one, many }) => ({
+  organization: one(organizations, {
+    fields: [approvalInstances.organizationId],
+    references: [organizations.id],
+  }),
+  workflow: one(approvalWorkflows, {
+    fields: [approvalInstances.workflowId],
+    references: [approvalWorkflows.id],
+  }),
+  request: one(requests, {
+    fields: [approvalInstances.requestId],
+    references: [requests.id],
+  }),
+  submittedBy: one(users, {
+    fields: [approvalInstances.submittedById],
+    references: [users.id],
+  }),
+  actions: many(approvalActions),
+}));
+
+export const approvalActionsRelations = relations(approvalActions, ({ one }) => ({
+  instance: one(approvalInstances, {
+    fields: [approvalActions.instanceId],
+    references: [approvalInstances.id],
+  }),
+  step: one(approvalWorkflowSteps, {
+    fields: [approvalActions.stepId],
+    references: [approvalWorkflowSteps.id],
+  }),
+  user: one(users, {
+    fields: [approvalActions.userId],
+    references: [users.id],
+  }),
+  delegatedTo: one(users, {
+    fields: [approvalActions.delegatedToId],
+    references: [users.id],
+  }),
+}));
+
+// Schemas and types
+export const insertApprovalWorkflowSchema = createInsertSchema(approvalWorkflows).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertApprovalWorkflow = z.infer<typeof insertApprovalWorkflowSchema>;
+export type ApprovalWorkflow = typeof approvalWorkflows.$inferSelect;
+
+export const insertApprovalWorkflowStepSchema = createInsertSchema(approvalWorkflowSteps).omit({ id: true });
+export type InsertApprovalWorkflowStep = z.infer<typeof insertApprovalWorkflowStepSchema>;
+export type ApprovalWorkflowStep = typeof approvalWorkflowSteps.$inferSelect;
+
+export const insertApprovalWorkflowRuleSchema = createInsertSchema(approvalWorkflowRules).omit({ id: true });
+export type InsertApprovalWorkflowRule = z.infer<typeof insertApprovalWorkflowRuleSchema>;
+export type ApprovalWorkflowRule = typeof approvalWorkflowRules.$inferSelect;
+
+export const insertApprovalInstanceSchema = createInsertSchema(approvalInstances).omit({ id: true, submittedAt: true, completedAt: true });
+export type InsertApprovalInstance = z.infer<typeof insertApprovalInstanceSchema>;
+export type ApprovalInstance = typeof approvalInstances.$inferSelect;
+
+export const insertApprovalActionSchema = createInsertSchema(approvalActions).omit({ id: true, createdAt: true });
+export type InsertApprovalAction = z.infer<typeof insertApprovalActionSchema>;
+export type ApprovalAction = typeof approvalActions.$inferSelect;

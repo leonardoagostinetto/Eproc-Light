@@ -15,6 +15,11 @@ import {
   supplierQuestionnaireAssignments,
   questionnaireResponses,
   supplierDocuments,
+  approvalWorkflows,
+  approvalWorkflowSteps,
+  approvalWorkflowRules,
+  approvalInstances,
+  approvalActions,
   type User, 
   type InsertUser,
   type Organization,
@@ -45,6 +50,16 @@ import {
   type InsertQuestionnaireResponse,
   type SupplierDocument,
   type InsertSupplierDocument,
+  type ApprovalWorkflow,
+  type InsertApprovalWorkflow,
+  type ApprovalWorkflowStep,
+  type InsertApprovalWorkflowStep,
+  type ApprovalWorkflowRule,
+  type InsertApprovalWorkflowRule,
+  type ApprovalInstance,
+  type InsertApprovalInstance,
+  type ApprovalAction,
+  type InsertApprovalAction,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql, asc } from "drizzle-orm";
@@ -152,6 +167,41 @@ export interface IStorage {
   listSupplierDocuments(organizationId: string, filters?: { companyId?: string; type?: string; status?: string }): Promise<SupplierDocument[]>;
   updateSupplierDocument(id: string, updates: Partial<InsertSupplierDocument>): Promise<SupplierDocument | undefined>;
   deleteSupplierDocument(id: string): Promise<boolean>;
+  
+  // ============ APPROVAL WORKFLOWS (RF-11) ============
+  getApprovalWorkflow(id: string): Promise<ApprovalWorkflow | undefined>;
+  createApprovalWorkflow(workflow: InsertApprovalWorkflow): Promise<ApprovalWorkflow>;
+  listApprovalWorkflows(organizationId: string, filters?: { isActive?: boolean }): Promise<ApprovalWorkflow[]>;
+  updateApprovalWorkflow(id: string, updates: Partial<InsertApprovalWorkflow>): Promise<ApprovalWorkflow | undefined>;
+  deleteApprovalWorkflow(id: string): Promise<boolean>;
+  getDefaultApprovalWorkflow(organizationId: string): Promise<ApprovalWorkflow | undefined>;
+  
+  // ============ APPROVAL WORKFLOW STEPS ============
+  getApprovalWorkflowStep(id: string): Promise<ApprovalWorkflowStep | undefined>;
+  createApprovalWorkflowStep(step: InsertApprovalWorkflowStep): Promise<ApprovalWorkflowStep>;
+  listApprovalWorkflowSteps(workflowId: string): Promise<ApprovalWorkflowStep[]>;
+  updateApprovalWorkflowStep(id: string, updates: Partial<InsertApprovalWorkflowStep>): Promise<ApprovalWorkflowStep | undefined>;
+  deleteApprovalWorkflowStep(id: string): Promise<boolean>;
+  
+  // ============ APPROVAL WORKFLOW RULES ============
+  getApprovalWorkflowRule(id: string): Promise<ApprovalWorkflowRule | undefined>;
+  createApprovalWorkflowRule(rule: InsertApprovalWorkflowRule): Promise<ApprovalWorkflowRule>;
+  listApprovalWorkflowRules(workflowId: string): Promise<ApprovalWorkflowRule[]>;
+  updateApprovalWorkflowRule(id: string, updates: Partial<InsertApprovalWorkflowRule>): Promise<ApprovalWorkflowRule | undefined>;
+  deleteApprovalWorkflowRule(id: string): Promise<boolean>;
+  
+  // ============ APPROVAL INSTANCES ============
+  getApprovalInstance(id: string): Promise<ApprovalInstance | undefined>;
+  getApprovalInstanceByRequest(requestId: string): Promise<ApprovalInstance | undefined>;
+  createApprovalInstance(instance: InsertApprovalInstance): Promise<ApprovalInstance>;
+  listApprovalInstances(organizationId: string, filters?: { status?: string; submittedById?: string }): Promise<ApprovalInstance[]>;
+  updateApprovalInstance(id: string, updates: Partial<InsertApprovalInstance>): Promise<ApprovalInstance | undefined>;
+  listPendingApprovals(organizationId: string, userId: string, userRole: string): Promise<ApprovalInstance[]>;
+  
+  // ============ APPROVAL ACTIONS ============
+  getApprovalAction(id: string): Promise<ApprovalAction | undefined>;
+  createApprovalAction(action: InsertApprovalAction): Promise<ApprovalAction>;
+  listApprovalActions(instanceId: string): Promise<ApprovalAction[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -635,6 +685,174 @@ export class DatabaseStorage implements IStorage {
   async deleteSupplierDocument(id: string): Promise<boolean> {
     const result = await db.delete(supplierDocuments).where(eq(supplierDocuments.id, id));
     return true;
+  }
+
+  // ============ APPROVAL WORKFLOWS (RF-11) ============
+  async getApprovalWorkflow(id: string): Promise<ApprovalWorkflow | undefined> {
+    const [workflow] = await db.select().from(approvalWorkflows).where(eq(approvalWorkflows.id, id));
+    return workflow || undefined;
+  }
+
+  async createApprovalWorkflow(workflow: InsertApprovalWorkflow): Promise<ApprovalWorkflow> {
+    const [created] = await db.insert(approvalWorkflows).values(workflow).returning();
+    return created;
+  }
+
+  async listApprovalWorkflows(organizationId: string, filters?: { isActive?: boolean }): Promise<ApprovalWorkflow[]> {
+    let conditions = [eq(approvalWorkflows.organizationId, organizationId)];
+    if (filters?.isActive !== undefined) {
+      conditions.push(eq(approvalWorkflows.isActive, filters.isActive));
+    }
+    return db.select().from(approvalWorkflows).where(and(...conditions)).orderBy(desc(approvalWorkflows.createdAt));
+  }
+
+  async updateApprovalWorkflow(id: string, updates: Partial<InsertApprovalWorkflow>): Promise<ApprovalWorkflow | undefined> {
+    const [workflow] = await db.update(approvalWorkflows)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(approvalWorkflows.id, id))
+      .returning();
+    return workflow || undefined;
+  }
+
+  async deleteApprovalWorkflow(id: string): Promise<boolean> {
+    await db.delete(approvalWorkflowRules).where(eq(approvalWorkflowRules.workflowId, id));
+    await db.delete(approvalWorkflowSteps).where(eq(approvalWorkflowSteps.workflowId, id));
+    await db.delete(approvalWorkflows).where(eq(approvalWorkflows.id, id));
+    return true;
+  }
+
+  async getDefaultApprovalWorkflow(organizationId: string): Promise<ApprovalWorkflow | undefined> {
+    const [workflow] = await db.select().from(approvalWorkflows)
+      .where(and(eq(approvalWorkflows.organizationId, organizationId), eq(approvalWorkflows.isDefault, true), eq(approvalWorkflows.isActive, true)));
+    return workflow || undefined;
+  }
+
+  // ============ APPROVAL WORKFLOW STEPS ============
+  async getApprovalWorkflowStep(id: string): Promise<ApprovalWorkflowStep | undefined> {
+    const [step] = await db.select().from(approvalWorkflowSteps).where(eq(approvalWorkflowSteps.id, id));
+    return step || undefined;
+  }
+
+  async createApprovalWorkflowStep(step: InsertApprovalWorkflowStep): Promise<ApprovalWorkflowStep> {
+    const [created] = await db.insert(approvalWorkflowSteps).values(step).returning();
+    return created;
+  }
+
+  async listApprovalWorkflowSteps(workflowId: string): Promise<ApprovalWorkflowStep[]> {
+    return db.select().from(approvalWorkflowSteps)
+      .where(eq(approvalWorkflowSteps.workflowId, workflowId))
+      .orderBy(asc(approvalWorkflowSteps.stepOrder));
+  }
+
+  async updateApprovalWorkflowStep(id: string, updates: Partial<InsertApprovalWorkflowStep>): Promise<ApprovalWorkflowStep | undefined> {
+    const [step] = await db.update(approvalWorkflowSteps).set(updates).where(eq(approvalWorkflowSteps.id, id)).returning();
+    return step || undefined;
+  }
+
+  async deleteApprovalWorkflowStep(id: string): Promise<boolean> {
+    await db.delete(approvalWorkflowSteps).where(eq(approvalWorkflowSteps.id, id));
+    return true;
+  }
+
+  // ============ APPROVAL WORKFLOW RULES ============
+  async getApprovalWorkflowRule(id: string): Promise<ApprovalWorkflowRule | undefined> {
+    const [rule] = await db.select().from(approvalWorkflowRules).where(eq(approvalWorkflowRules.id, id));
+    return rule || undefined;
+  }
+
+  async createApprovalWorkflowRule(rule: InsertApprovalWorkflowRule): Promise<ApprovalWorkflowRule> {
+    const [created] = await db.insert(approvalWorkflowRules).values(rule).returning();
+    return created;
+  }
+
+  async listApprovalWorkflowRules(workflowId: string): Promise<ApprovalWorkflowRule[]> {
+    return db.select().from(approvalWorkflowRules)
+      .where(eq(approvalWorkflowRules.workflowId, workflowId))
+      .orderBy(desc(approvalWorkflowRules.priority));
+  }
+
+  async updateApprovalWorkflowRule(id: string, updates: Partial<InsertApprovalWorkflowRule>): Promise<ApprovalWorkflowRule | undefined> {
+    const [rule] = await db.update(approvalWorkflowRules).set(updates).where(eq(approvalWorkflowRules.id, id)).returning();
+    return rule || undefined;
+  }
+
+  async deleteApprovalWorkflowRule(id: string): Promise<boolean> {
+    await db.delete(approvalWorkflowRules).where(eq(approvalWorkflowRules.id, id));
+    return true;
+  }
+
+  // ============ APPROVAL INSTANCES ============
+  async getApprovalInstance(id: string): Promise<ApprovalInstance | undefined> {
+    const [instance] = await db.select().from(approvalInstances).where(eq(approvalInstances.id, id));
+    return instance || undefined;
+  }
+
+  async getApprovalInstanceByRequest(requestId: string): Promise<ApprovalInstance | undefined> {
+    const [instance] = await db.select().from(approvalInstances).where(eq(approvalInstances.requestId, requestId));
+    return instance || undefined;
+  }
+
+  async createApprovalInstance(instance: InsertApprovalInstance): Promise<ApprovalInstance> {
+    const [created] = await db.insert(approvalInstances).values(instance).returning();
+    return created;
+  }
+
+  async listApprovalInstances(organizationId: string, filters?: { status?: string; submittedById?: string }): Promise<ApprovalInstance[]> {
+    let conditions = [eq(approvalInstances.organizationId, organizationId)];
+    if (filters?.status) {
+      conditions.push(eq(approvalInstances.status, filters.status));
+    }
+    if (filters?.submittedById) {
+      conditions.push(eq(approvalInstances.submittedById, filters.submittedById));
+    }
+    return db.select().from(approvalInstances).where(and(...conditions)).orderBy(desc(approvalInstances.submittedAt));
+  }
+
+  async updateApprovalInstance(id: string, updates: Partial<InsertApprovalInstance>): Promise<ApprovalInstance | undefined> {
+    const [instance] = await db.update(approvalInstances).set(updates).where(eq(approvalInstances.id, id)).returning();
+    return instance || undefined;
+  }
+
+  async listPendingApprovals(organizationId: string, userId: string, userRole: string): Promise<ApprovalInstance[]> {
+    const pendingInstances = await db.select().from(approvalInstances)
+      .where(and(eq(approvalInstances.organizationId, organizationId), eq(approvalInstances.status, "pending")))
+      .orderBy(desc(approvalInstances.submittedAt));
+    
+    const result: ApprovalInstance[] = [];
+    for (const instance of pendingInstances) {
+      const steps = await this.listApprovalWorkflowSteps(instance.workflowId);
+      const currentStep = steps.find(s => s.stepOrder === instance.currentStepOrder);
+      
+      if (!currentStep) continue;
+      
+      const canApprove = 
+        (currentStep.approverType === "user" && currentStep.approverUserId === userId) ||
+        (currentStep.approverType === "role" && currentStep.approverRole === userRole) ||
+        (currentStep.approverType === "role" && currentStep.approverRole === "aprovador" && userRole === "aprovador");
+      
+      if (canApprove) {
+        result.push(instance);
+      }
+    }
+    
+    return result;
+  }
+
+  // ============ APPROVAL ACTIONS ============
+  async getApprovalAction(id: string): Promise<ApprovalAction | undefined> {
+    const [action] = await db.select().from(approvalActions).where(eq(approvalActions.id, id));
+    return action || undefined;
+  }
+
+  async createApprovalAction(action: InsertApprovalAction): Promise<ApprovalAction> {
+    const [created] = await db.insert(approvalActions).values(action).returning();
+    return created;
+  }
+
+  async listApprovalActions(instanceId: string): Promise<ApprovalAction[]> {
+    return db.select().from(approvalActions)
+      .where(eq(approvalActions.instanceId, instanceId))
+      .orderBy(asc(approvalActions.createdAt));
   }
 }
 
