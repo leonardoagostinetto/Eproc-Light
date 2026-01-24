@@ -31,6 +31,7 @@ import SupplierOrdersPage from "@/pages/supplier/SupplierOrdersPage";
 import SupplierProfilePage from "@/pages/supplier/SupplierProfilePage";
 import SupplierQuestionnairesPage from "@/pages/supplier/SupplierQuestionnairesPage";
 import QuestionnaireResponsePage from "@/pages/supplier/QuestionnaireResponsePage";
+import SupplierDocumentsPage from "@/pages/supplier/SupplierDocumentsPage";
 import OrganizationPage from "@/pages/settings/OrganizationPage";
 import AdminDashboardPage from "@/pages/admin/AdminDashboardPage";
 import AdminUsersPage from "@/pages/admin/AdminUsersPage";
@@ -257,6 +258,12 @@ function Router() {
       <Route path="/supplier/questionnaires">
         <MainLayout>
           <SupplierQuestionnairesPage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/supplier/documents">
+        <MainLayout>
+          <SupplierDocumentsPage />
         </MainLayout>
       </Route>
 
