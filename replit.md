@@ -16,7 +16,8 @@ The platform is built with a multi-tenant design, ensuring organization-level is
 -   **Multi-Tenancy & RBAC**: Granular permissions across 5 roles, enforced via middleware on protected routes and a `usePermissions` hook on the frontend. Admin users have full CRUD capabilities for user and role management.
 -   **Authentication System**: Integrates with Replit Auth for OIDC-based authentication (Google, GitHub, Apple, email). It includes session management with auto-logout features and configurable session timeouts per organization (5-480 minutes).
 -   **AI-Assisted RFP Creation**: Leverages OpenAI (gpt-4o-mini) to generate structured RFPs from natural language input in Portuguese. It includes smart item extraction, interactive editing, and automatic suggestions for deadlines.
--   **Customizable Qualification Questionnaires**: Features a template builder for admins, supporting five question types (text, multiple_choice, yes_no, numeric, file). It includes a weighted scoring system, a supplier portal for responses, and tracks qualification statuses (Qualificado, Reprovado, Pendente, Em Avaliação).
+-   **Customizable Qualification Questionnaires**: Features a template builder for admins, supporting five question types (text, multiple_choice, yes_no, numeric, file). It includes a weighted scoring system, a supplier portal for responses, and tracks qualification statuses (Qualificado, Reprovado, Pendente, Em Avaliação). File-type questions integrate with the document upload system.
+-   **Document Upload System**: Suppliers can upload compliance documents, certifications, and licenses via a dedicated documents page (/supplier/documents). Uses Replit App Storage with presigned URLs for secure file uploads. Admins can view supplier documents via the suppliers page dropdown menu. Documents have types (certification, license, financial, technical, other), expiration tracking, and status management (active, expired, archived).
 -   **Real-time Notifications**: Implemented with WebSockets for instant updates, a notification bell UI component, and various notification types (e.g., proposal received, RFP published, deadline reminders). Notifications are stored in a database and include read/unread status.
 -   **Brazilian Fiscal Compliance**: Incorporates CNPJ validation, NCM product codes, CFOP operation codes, and handles interstate ICMS rates. The system includes tax fields (ICMS, IPI, PIS, COFINS) on proposal items and supports different fiscal regimes (Simples Nacional, Lucro Presumido, Lucro Real).
 -   **Proposal Evaluation Workflow**: Provides a detailed view of proposals, a side-by-side comparison tool, and a configurable weighted scoring system (e.g., price, quality, delivery, technical). It supports accepting or rejecting proposals with status updates.
@@ -33,5 +34,6 @@ The platform is built with a multi-tenant design, ensuring organization-level is
 -   **Database**: PostgreSQL with Neon
 -   **AI Integration**: OpenAI (via Replit AI Integrations) using the `gpt-4o-mini` model
 -   **Authentication**: Replit Auth (OIDC-based for Google, GitHub, Apple, email)
+-   **Object Storage**: Replit App Storage for secure file uploads with presigned URLs
 -   **Styling**: Tailwind CSS
 -   **UI Components**: shadcn/ui
