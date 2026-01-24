@@ -314,3 +314,131 @@ export const sessionApi = {
       body: JSON.stringify({ sessionTimeoutMinutes }),
     }).then((res) => handleResponse<{ success: boolean; sessionTimeoutMinutes: number }>(res)),
 };
+
+// ============ QUESTIONNAIRE TEMPLATES ============
+export interface QuestionOption {
+  value: string;
+  label: string;
+}
+
+export interface QuestionnaireQuestion {
+  id: string;
+  templateId: string;
+  text: string;
+  description?: string;
+  type: "text" | "multiple_choice" | "yes_no" | "numeric" | "file";
+  options?: QuestionOption[];
+  weight: number;
+  required: boolean;
+  orderIndex: number;
+  minValue?: number;
+  maxValue?: number;
+  createdAt: string;
+}
+
+export interface QuestionnaireTemplate {
+  id: string;
+  organizationId: string;
+  name: string;
+  description?: string;
+  category?: string;
+  status: string;
+  createdById: string;
+  createdAt: string;
+  updatedAt: string;
+  questions?: QuestionnaireQuestion[];
+}
+
+export interface QuestionnaireResponse {
+  id: string;
+  assignmentId: string;
+  questionId: string;
+  answerText?: string;
+  answerNumber?: string;
+  answerBoolean?: boolean;
+  answerOptionIds?: string[];
+  fileReference?: string;
+  score?: number;
+  reviewerComments?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SupplierQuestionnaireAssignment {
+  id: string;
+  organizationId: string;
+  templateId: string;
+  companyId: string;
+  assignedById: string;
+  dueDate?: string;
+  status: "assigned" | "in_progress" | "submitted" | "reviewed";
+  totalScore?: string;
+  maxPossibleScore?: number;
+  reviewedById?: string;
+  reviewNotes?: string;
+  createdAt: string;
+  submittedAt?: string;
+  reviewedAt?: string;
+  template?: QuestionnaireTemplate;
+  responses?: QuestionnaireResponse[];
+  company?: any;
+}
+
+export const questionnairesApi = {
+  // Templates
+  listTemplates: (filters?: { status?: string; category?: string }): Promise<QuestionnaireTemplate[]> => {
+    const params = new URLSearchParams();
+    if (filters?.status) params.append("status", filters.status);
+    if (filters?.category) params.append("category", filters.category);
+    const queryString = params.toString();
+    return apiFetch(`${API_BASE}/questionnaire-templates${queryString ? `?${queryString}` : ""}`).then((res) => handleResponse<QuestionnaireTemplate[]>(res));
+  },
+  getTemplate: (id: string): Promise<QuestionnaireTemplate> =>
+    apiFetch(`${API_BASE}/questionnaire-templates/${id}`).then((res) => handleResponse<QuestionnaireTemplate>(res)),
+  createTemplate: (data: { name: string; description?: string; category?: string; status?: string }): Promise<QuestionnaireTemplate> =>
+    apiJsonFetch(`${API_BASE}/questionnaire-templates`, "POST", data),
+  updateTemplate: (id: string, data: Partial<QuestionnaireTemplate>): Promise<QuestionnaireTemplate> =>
+    apiJsonFetch(`${API_BASE}/questionnaire-templates/${id}`, "PUT", data),
+  deleteTemplate: (id: string): Promise<{ success: boolean }> =>
+    apiFetch(`${API_BASE}/questionnaire-templates/${id}`, { method: "DELETE" }).then((res) => handleResponse<{ success: boolean }>(res)),
+
+  // Questions
+  addQuestion: (templateId: string, data: Partial<QuestionnaireQuestion>): Promise<QuestionnaireQuestion> =>
+    apiJsonFetch(`${API_BASE}/questionnaire-templates/${templateId}/questions`, "POST", data),
+  updateQuestion: (id: string, data: Partial<QuestionnaireQuestion>): Promise<QuestionnaireQuestion> =>
+    apiJsonFetch(`${API_BASE}/questionnaire-questions/${id}`, "PUT", data),
+  deleteQuestion: (id: string): Promise<{ success: boolean }> =>
+    apiFetch(`${API_BASE}/questionnaire-questions/${id}`, { method: "DELETE" }).then((res) => handleResponse<{ success: boolean }>(res)),
+
+  // Assignments
+  listAssignments: (filters?: { companyId?: string; templateId?: string; status?: string }): Promise<SupplierQuestionnaireAssignment[]> => {
+    const params = new URLSearchParams();
+    if (filters?.companyId) params.append("companyId", filters.companyId);
+    if (filters?.templateId) params.append("templateId", filters.templateId);
+    if (filters?.status) params.append("status", filters.status);
+    const queryString = params.toString();
+    return apiFetch(`${API_BASE}/questionnaire-assignments${queryString ? `?${queryString}` : ""}`).then((res) => handleResponse<SupplierQuestionnaireAssignment[]>(res));
+  },
+  getAssignment: (id: string): Promise<SupplierQuestionnaireAssignment> =>
+    apiFetch(`${API_BASE}/questionnaire-assignments/${id}`).then((res) => handleResponse<SupplierQuestionnaireAssignment>(res)),
+  createAssignment: (data: { templateId: string; companyId: string; dueDate?: string }): Promise<SupplierQuestionnaireAssignment> =>
+    apiJsonFetch(`${API_BASE}/questionnaire-assignments`, "POST", data),
+
+  // Responses
+  submitResponses: (assignmentId: string, responses: Array<{
+    questionId: string;
+    answerText?: string;
+    answerNumber?: string;
+    answerBoolean?: boolean;
+    answerOptionIds?: string[];
+    fileReference?: string;
+  }>): Promise<QuestionnaireResponse[]> =>
+    apiJsonFetch(`${API_BASE}/questionnaire-assignments/${assignmentId}/responses`, "POST", { responses }),
+  submitAssignment: (assignmentId: string): Promise<SupplierQuestionnaireAssignment> =>
+    apiFetch(`${API_BASE}/questionnaire-assignments/${assignmentId}/submit`, { method: "POST" }).then((res) => handleResponse<SupplierQuestionnaireAssignment>(res)),
+  reviewAssignment: (assignmentId: string, data: {
+    scores: Array<{ responseId: string; questionId: string; score: number; comments?: string }>;
+    reviewNotes?: string;
+  }): Promise<SupplierQuestionnaireAssignment> =>
+    apiJsonFetch(`${API_BASE}/questionnaire-assignments/${assignmentId}/review`, "POST", data),
+};

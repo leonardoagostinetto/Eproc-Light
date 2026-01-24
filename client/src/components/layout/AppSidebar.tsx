@@ -28,6 +28,7 @@ import {
   Globe,
   DollarSign,
   BrainCircuit,
+  ClipboardList,
   Megaphone,
   Briefcase as BriefcaseIcon,
   Package
@@ -60,6 +61,7 @@ export function AppSidebar() {
     { title: "AI Ops & Prompts", icon: BrainCircuit, url: "/admin/ai-ops" },
     { title: "CRM & Leads", icon: Megaphone, url: "/admin/crm" },
     { title: "Governança & Users", icon: Users, url: "/admin/users" },
+    { title: "Questionários", icon: ClipboardList, url: "/admin/questionnaires" },
     { title: "Config. Fiscais", icon: Settings, url: "/admin/fiscal" },
     { title: "Configurações", icon: Settings, url: "/admin/settings" },
   ];
