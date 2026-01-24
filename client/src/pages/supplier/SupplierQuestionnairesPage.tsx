@@ -10,10 +10,14 @@ import { format, differenceInDays, isPast } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
 const STATUS_CONFIG: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline"; icon: typeof CheckCircle }> = {
-  assigned: { label: "Pendente", variant: "secondary", icon: Clock },
+  pending: { label: "Pendente", variant: "secondary", icon: Clock },
+  assigned: { label: "Atribuído", variant: "secondary", icon: Clock },
   in_progress: { label: "Em Andamento", variant: "outline", icon: FileText },
   submitted: { label: "Enviado", variant: "default", icon: CheckCircle },
+  under_review: { label: "Em Revisão", variant: "default", icon: FileText },
   reviewed: { label: "Avaliado", variant: "default", icon: CheckCircle },
+  approved: { label: "Aprovado", variant: "default", icon: CheckCircle },
+  rejected: { label: "Reprovado", variant: "destructive", icon: AlertCircle },
 };
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -67,8 +71,13 @@ export default function SupplierQuestionnairesPage() {
     return { text: format(due, "dd/MM/yyyy", { locale: ptBR }), urgent: false, overdue: false };
   }
 
-  const pendingAssignments = assignments.filter(a => a.status === "assigned" || a.status === "in_progress");
-  const completedAssignments = assignments.filter(a => a.status === "submitted" || a.status === "reviewed");
+  const pendingAssignments = assignments.filter(a => 
+    a.status === "pending" || a.status === "assigned" || a.status === "in_progress"
+  );
+  const completedAssignments = assignments.filter(a => 
+    a.status === "submitted" || a.status === "under_review" || 
+    a.status === "reviewed" || a.status === "approved" || a.status === "rejected"
+  );
 
   return (
     <div className="p-6 space-y-6">

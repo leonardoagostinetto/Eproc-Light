@@ -5,7 +5,21 @@ Comprehensive B2B e-procurement platform similar to SAP Ariba/Coupa, featuring m
 
 ## Recent Changes (2026-01-24)
 
-### Configurable Session Timeouts - RF-06 ✅ (NEW)
+### Customizable Qualification Questionnaires - RF-07 ✅ (NEW)
+- **Database Schema**: 4 new tables - `questionnaire_templates`, `questionnaire_questions`, `supplier_questionnaire_assignments`, `questionnaire_responses`
+- **Template Builder**: Admin page `/admin/questionnaires` for creating/managing templates with questions
+- **Question Types**: 5 types supported - text, multiple_choice, yes_no, numeric, file (reference)
+- **Weighted Scoring**: Each question has weight (1-10), reviewers assign scores (0-10), total weighted score calculated
+- **Assignment Workflow**: Templates → Assign to suppliers → Suppliers respond → Review/Score → Qualify/Reject
+- **Supplier Portal**: `/supplier/questionnaires` page for viewing assigned questionnaires
+- **Response Form**: `/supplier/questionnaires/:id` for filling out questionnaire responses
+- **Qualification Status**: Badges on SuppliersPage showing Qualificado/Reprovado/Pendente/Em Avaliação
+- **Profile Tab**: SupplierProfilePage "Qualificação" tab showing assignments and overall progress
+- **Permissions**: 7 new permissions - questionnaires:create/read/update/delete/assign/respond/review
+- **Status Flow**: assigned → in_progress → submitted → reviewed → (approved/rejected)
+- **70% Threshold**: Suppliers scoring >= 70% are qualified, below are rejected
+
+### Configurable Session Timeouts - RF-06 ✅
 - **Organization-Level Settings**: `sessionTimeoutMinutes` field in organizations table (5-480 minutes, default 30)
 - **Session Expiry Middleware**: Checks `lastActivityAt` timestamp against org timeout settings
 - **Session Destruction**: Expired sessions are fully destroyed server-side with cookie cleared

@@ -20,7 +20,8 @@ import {
   CheckCircle2,
   ShieldAlert,
   FileText,
-  Info
+  Info,
+  ClipboardList
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -51,7 +52,8 @@ import {
 } from "@/components/ui/tooltip";
 import { CNPJInput } from "@/components/ui/cnpj-input";
 import { formatCNPJ, BRAZILIAN_STATES } from "@shared/fiscal";
-import { companiesApi } from "@/lib/api";
+import { companiesApi, questionnairesApi, type SupplierQuestionnaireAssignment } from "@/lib/api";
+import { Link } from "wouter";
 
 const DEMO_ORG_ID = "f99cef50-e6e8-477f-8b92-964a9de1d705";
 
@@ -73,8 +75,114 @@ const FISCAL_REGIME_COLORS: Record<string, string> = {
   lucro_real: "bg-purple-50 text-purple-700 border-purple-200",
 };
 
+type QualificationStatus = "nao_qualificado" | "pendente" | "em_avaliacao" | "qualificado" | "reprovado";
+
+interface QualificationInfo {
+  status: QualificationStatus;
+  label: string;
+  score?: number;
+  badgeClass: string;
+  assignmentId?: string;
+}
+
+function getQualificationInfo(assignments: SupplierQuestionnaireAssignment[]): QualificationInfo {
+  if (!assignments || assignments.length === 0) {
+    return { status: "nao_qualificado", label: "Não Qualificado", badgeClass: "bg-gray-100 text-gray-600 border-gray-200" };
+  }
+
+  // Check for final states first (approved/rejected)
+  const approved = assignments.filter(a => a.status === "approved");
+  const rejected = assignments.filter(a => a.status === "rejected");
+  
+  if (approved.length > 0) {
+    const latestApproved = approved.sort((a, b) => 
+      new Date(b.reviewedAt || 0).getTime() - new Date(a.reviewedAt || 0).getTime()
+    )[0];
+    const totalScore = parseFloat(latestApproved.totalScore || "0");
+    const maxScore = latestApproved.maxPossibleScore || 100;
+    const percentage = maxScore > 0 ? (totalScore / maxScore) * 100 : 0;
+    return { 
+      status: "qualificado", 
+      label: "Qualificado", 
+      score: Math.round(percentage),
+      badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+      assignmentId: latestApproved.id
+    };
+  }
+  
+  if (rejected.length > 0) {
+    const latestRejected = rejected.sort((a, b) => 
+      new Date(b.reviewedAt || 0).getTime() - new Date(a.reviewedAt || 0).getTime()
+    )[0];
+    const totalScore = parseFloat(latestRejected.totalScore || "0");
+    const maxScore = latestRejected.maxPossibleScore || 100;
+    const percentage = maxScore > 0 ? (totalScore / maxScore) * 100 : 0;
+    return { 
+      status: "reprovado", 
+      label: "Reprovado", 
+      score: Math.round(percentage),
+      badgeClass: "bg-red-50 text-red-700 border-red-200",
+      assignmentId: latestRejected.id
+    };
+  }
+
+  // Check for reviewed/under_review (scored but not finalized)
+  const reviewed = assignments.filter(a => a.status === "reviewed" || a.status === "under_review");
+  const submitted = assignments.filter(a => a.status === "submitted");
+  const inProgress = assignments.filter(a => a.status === "in_progress" || a.status === "assigned" || a.status === "pending");
+
+  if (reviewed.length > 0) {
+    const latestReviewed = reviewed.sort((a, b) => 
+      new Date(b.reviewedAt || 0).getTime() - new Date(a.reviewedAt || 0).getTime()
+    )[0];
+    
+    const totalScore = parseFloat(latestReviewed.totalScore || "0");
+    const maxScore = latestReviewed.maxPossibleScore || 100;
+    const percentage = maxScore > 0 ? (totalScore / maxScore) * 100 : 0;
+    
+    if (percentage >= 70) {
+      return { 
+        status: "qualificado", 
+        label: "Qualificado", 
+        score: Math.round(percentage),
+        badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+        assignmentId: latestReviewed.id
+      };
+    } else {
+      return { 
+        status: "reprovado", 
+        label: "Reprovado", 
+        score: Math.round(percentage),
+        badgeClass: "bg-red-50 text-red-700 border-red-200",
+        assignmentId: latestReviewed.id
+      };
+    }
+  }
+
+  if (submitted.length > 0) {
+    return { 
+      status: "em_avaliacao", 
+      label: "Em Avaliação", 
+      badgeClass: "bg-blue-50 text-blue-700 border-blue-200",
+      assignmentId: submitted[0].id
+    };
+  }
+
+  if (inProgress.length > 0) {
+    return { 
+      status: "pendente", 
+      label: "Pendente", 
+      badgeClass: "bg-amber-50 text-amber-700 border-amber-200",
+      assignmentId: inProgress[0].id
+    };
+  }
+
+  return { status: "nao_qualificado", label: "Não Qualificado", badgeClass: "bg-gray-100 text-gray-600 border-gray-200" };
+}
+
 export default function SuppliersPage() {
   const [suppliers, setSuppliers] = useState<any[]>([]);
+  const [assignments, setAssignments] = useState<SupplierQuestionnaireAssignment[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -93,19 +201,27 @@ export default function SuppliersPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    fetchSuppliers();
+    fetchSuppliersAndAssignments();
   }, []);
 
-  async function fetchSuppliers() {
+  async function fetchSuppliersAndAssignments() {
     try {
       setLoading(true);
-      const data = await companiesApi.list(DEMO_ORG_ID, { type: "supplier" });
-      setSuppliers(data as any[]);
+      const [suppliersData, assignmentsData] = await Promise.all([
+        companiesApi.list(DEMO_ORG_ID, { type: "supplier" }),
+        questionnairesApi.listAssignments().catch(() => [])
+      ]);
+      setSuppliers(suppliersData as any[]);
+      setAssignments(assignmentsData);
     } catch (error) {
       console.error("Error fetching suppliers:", error);
     } finally {
       setLoading(false);
     }
+  }
+
+  function getSupplierAssignments(supplierId: string): SupplierQuestionnaireAssignment[] {
+    return assignments.filter(a => a.companyId === supplierId);
   }
 
   const handleCreateSupplier = async () => {
@@ -139,7 +255,7 @@ export default function SuppliersPage() {
         phone: "",
         location: "",
       });
-      fetchSuppliers();
+      fetchSuppliersAndAssignments();
     } catch (error) {
       console.error("Error creating supplier:", error);
     } finally {
@@ -363,7 +479,7 @@ export default function SuppliersPage() {
                     </div>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-8 w-8">
+                        <Button variant="ghost" size="icon" className="h-8 w-8" data-testid={`dropdown-supplier-${supplier.id}`}>
                           <MoreVertical className="h-4 w-4" />
                         </Button>
                       </DropdownMenuTrigger>
@@ -371,6 +487,12 @@ export default function SuppliersPage() {
                         <DropdownMenuItem>Ver Detalhes</DropdownMenuItem>
                         <DropdownMenuItem>Editar</DropdownMenuItem>
                         <DropdownMenuItem>Solicitar Cotação</DropdownMenuItem>
+                        <Link href={`/admin/questionnaires?companyId=${supplier.id}`}>
+                          <DropdownMenuItem data-testid={`menu-qualification-${supplier.id}`}>
+                            <ClipboardList className="h-4 w-4 mr-2" />
+                            Qualificação
+                          </DropdownMenuItem>
+                        </Link>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
@@ -409,42 +531,68 @@ export default function SuppliersPage() {
                   </div>
                 </CardContent>
 
-                <CardFooter className="p-4 pt-0 flex items-center justify-between border-t">
-                  <div className="flex items-center gap-2">
-                    {Number(supplier.rating) > 0 && (
-                      <div className="flex items-center gap-1">
-                        <Star className="h-4 w-4 text-amber-400 fill-amber-400" />
-                        <span className="text-sm font-medium">{Number(supplier.rating).toFixed(1)}</span>
-                      </div>
-                    )}
+                <CardFooter className="p-4 pt-0 flex flex-col gap-3 border-t">
+                  <div className="w-full flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      {Number(supplier.rating) > 0 && (
+                        <div className="flex items-center gap-1">
+                          <Star className="h-4 w-4 text-amber-400 fill-amber-400" />
+                          <span className="text-sm font-medium">{Number(supplier.rating).toFixed(1)}</span>
+                        </div>
+                      )}
 
-                    {supplier.inscricaoEstadual && (
+                      {supplier.inscricaoEstadual && (
+                        <Tooltip>
+                          <TooltipTrigger>
+                            <Badge variant="outline" className="text-xs">
+                              IE: {supplier.inscricaoEstadual}
+                            </Badge>
+                          </TooltipTrigger>
+                          <TooltipContent>Inscrição Estadual</TooltipContent>
+                        </Tooltip>
+                      )}
+                    </div>
+
+                    {supplier.fiscalRegime && (
                       <Tooltip>
                         <TooltipTrigger>
-                          <Badge variant="outline" className="text-xs">
-                            IE: {supplier.inscricaoEstadual}
+                          <Badge 
+                            variant="outline" 
+                            className={FISCAL_REGIME_COLORS[supplier.fiscalRegime] || ""}
+                          >
+                            {FISCAL_REGIME_ABBREV[supplier.fiscalRegime] || supplier.fiscalRegime}
                           </Badge>
                         </TooltipTrigger>
-                        <TooltipContent>Inscrição Estadual</TooltipContent>
+                        <TooltipContent>
+                          {FISCAL_REGIME_LABELS[supplier.fiscalRegime] || supplier.fiscalRegime}
+                        </TooltipContent>
                       </Tooltip>
                     )}
                   </div>
-
-                  {supplier.fiscalRegime && (
-                    <Tooltip>
-                      <TooltipTrigger>
-                        <Badge 
-                          variant="outline" 
-                          className={FISCAL_REGIME_COLORS[supplier.fiscalRegime] || ""}
-                        >
-                          {FISCAL_REGIME_ABBREV[supplier.fiscalRegime] || supplier.fiscalRegime}
-                        </Badge>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        {FISCAL_REGIME_LABELS[supplier.fiscalRegime] || supplier.fiscalRegime}
-                      </TooltipContent>
-                    </Tooltip>
-                  )}
+                  
+                  {(() => {
+                    const qualInfo = getQualificationInfo(getSupplierAssignments(supplier.id));
+                    return (
+                      <div className="w-full flex items-center justify-between">
+                        <Tooltip>
+                          <TooltipTrigger>
+                            <Badge 
+                              variant="outline" 
+                              className={`${qualInfo.badgeClass} cursor-help`}
+                              data-testid={`badge-qualification-${supplier.id}`}
+                            >
+                              <ClipboardList className="h-3 w-3 mr-1" />
+                              {qualInfo.label}
+                              {qualInfo.score !== undefined && ` (${qualInfo.score}%)`}
+                            </Badge>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            Status de qualificação do fornecedor
+                          </TooltipContent>
+                        </Tooltip>
+                      </div>
+                    );
+                  })()}
                 </CardFooter>
               </Card>
             ))}
