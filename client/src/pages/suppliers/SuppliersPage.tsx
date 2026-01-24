@@ -21,7 +21,12 @@ import {
   ShieldAlert,
   FileText,
   Info,
-  ClipboardList
+  ClipboardList,
+  FileCheck,
+  Download,
+  Calendar,
+  AlertTriangle,
+  Loader2
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -186,6 +191,10 @@ export default function SuppliersPage() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [documentsDialogOpen, setDocumentsDialogOpen] = useState(false);
+  const [selectedSupplierForDocs, setSelectedSupplierForDocs] = useState<any>(null);
+  const [supplierDocuments, setSupplierDocuments] = useState<any[]>([]);
+  const [loadingDocs, setLoadingDocs] = useState(false);
   const [formData, setFormData] = useState({
     name: "",
     cnpj: "",
@@ -268,6 +277,71 @@ export default function SuppliersPage() {
     (s.category && s.category.toLowerCase().includes(searchTerm.toLowerCase())) ||
     (s.cnpj && s.cnpj.includes(searchTerm))
   );
+
+  async function openDocumentsDialog(supplier: any) {
+    setSelectedSupplierForDocs(supplier);
+    setDocumentsDialogOpen(true);
+    setLoadingDocs(true);
+    try {
+      const response = await fetch(`/api/supplier-documents?companyId=${supplier.id}`, { credentials: "include" });
+      if (response.ok) {
+        const docs = await response.json();
+        setSupplierDocuments(docs);
+      }
+    } catch (error) {
+      console.error("Error fetching documents:", error);
+    } finally {
+      setLoadingDocs(false);
+    }
+  }
+
+  async function handleDownloadDocument(doc: any) {
+    try {
+      const response = await fetch(`/api/supplier-documents/${doc.id}/download`, { credentials: "include" });
+      if (!response.ok) throw new Error("Download failed");
+      
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = doc.fileName;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+    } catch (error) {
+      console.error("Error downloading document:", error);
+    }
+  }
+
+  function formatDate(date: string | null): string {
+    if (!date) return "-";
+    return new Date(date).toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" });
+  }
+
+  function formatFileSize(bytes: number | null): string {
+    if (!bytes) return "-";
+    const kb = bytes / 1024;
+    if (kb < 1024) return `${kb.toFixed(1)} KB`;
+    return `${(kb / 1024).toFixed(2)} MB`;
+  }
+
+  function getDocTypeLabel(type: string): string {
+    const labels: Record<string, string> = {
+      certification: "Certificação",
+      license: "Licença",
+      financial: "Financeiro",
+      technical: "Técnico",
+      other: "Outro",
+    };
+    return labels[type] || type;
+  }
+
+  function isExpiringSoon(expiresAt: string | null): boolean {
+    if (!expiresAt) return false;
+    const daysLeft = Math.ceil((new Date(expiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+    return daysLeft > 0 && daysLeft <= 30;
+  }
 
   return (
     <TooltipProvider>
@@ -493,6 +567,13 @@ export default function SuppliersPage() {
                             Qualificação
                           </DropdownMenuItem>
                         </Link>
+                        <DropdownMenuItem 
+                          onClick={() => openDocumentsDialog(supplier)}
+                          data-testid={`menu-documents-${supplier.id}`}
+                        >
+                          <FileCheck className="h-4 w-4 mr-2" />
+                          Documentos
+                        </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
@@ -612,6 +693,93 @@ export default function SuppliersPage() {
             )}
           </div>
         )}
+
+        {/* Documents Dialog */}
+        <Dialog open={documentsDialogOpen} onOpenChange={setDocumentsDialogOpen}>
+          <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <FileCheck className="h-5 w-5 text-[#003467]" />
+                Documentos - {selectedSupplierForDocs?.name}
+              </DialogTitle>
+              <DialogDescription>
+                Documentos de conformidade e certificações do fornecedor
+              </DialogDescription>
+            </DialogHeader>
+            
+            {loadingDocs ? (
+              <div className="flex justify-center items-center py-8">
+                <Loader2 className="h-8 w-8 animate-spin text-[#003467]" />
+              </div>
+            ) : supplierDocuments.length === 0 ? (
+              <div className="text-center py-8">
+                <FileText className="h-12 w-12 mx-auto text-gray-300 mb-4" />
+                <p className="text-muted-foreground">Nenhum documento enviado</p>
+                <p className="text-sm text-gray-400">O fornecedor ainda não enviou documentos</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {supplierDocuments.map((doc) => (
+                  <div 
+                    key={doc.id} 
+                    className="flex items-center justify-between p-4 border rounded-lg hover:bg-gray-50"
+                    data-testid={`doc-item-${doc.id}`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 bg-[#003467]/10 rounded-lg flex items-center justify-center">
+                        <FileCheck className="h-5 w-5 text-[#003467]" />
+                      </div>
+                      <div>
+                        <div className="font-medium">{doc.name}</div>
+                        <div className="text-sm text-muted-foreground flex items-center gap-2">
+                          <span>{getDocTypeLabel(doc.type)}</span>
+                          <span className="text-gray-300">•</span>
+                          <span>{formatFileSize(doc.fileSize)}</span>
+                          {doc.expiresAt && (
+                            <>
+                              <span className="text-gray-300">•</span>
+                              <span className={`flex items-center gap-1 ${isExpiringSoon(doc.expiresAt) ? "text-amber-600" : ""}`}>
+                                <Calendar className="h-3 w-3" />
+                                {formatDate(doc.expiresAt)}
+                                {isExpiringSoon(doc.expiresAt) && (
+                                  <AlertTriangle className="h-3 w-3" />
+                                )}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge className={
+                        doc.status === "active" ? "bg-emerald-50 text-emerald-700 border-emerald-200" :
+                        doc.status === "expired" ? "bg-red-50 text-red-700 border-red-200" :
+                        "bg-gray-100 text-gray-700 border-gray-200"
+                      }>
+                        {doc.status === "active" ? "Ativo" : doc.status === "expired" ? "Expirado" : "Arquivado"}
+                      </Badge>
+                      <Button 
+                        variant="ghost" 
+                        size="icon"
+                        onClick={() => handleDownloadDocument(doc)}
+                        title="Baixar"
+                        data-testid={`btn-download-doc-${doc.id}`}
+                      >
+                        <Download className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setDocumentsDialogOpen(false)}>
+                Fechar
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </TooltipProvider>
   );
