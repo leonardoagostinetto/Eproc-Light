@@ -19,6 +19,11 @@ import {
   insertQuestionnaireQuestionSchema,
   insertSupplierQuestionnaireAssignmentSchema,
   insertSupplierDocumentSchema,
+  insertApprovalWorkflowSchema,
+  insertApprovalWorkflowStepSchema,
+  insertApprovalWorkflowRuleSchema,
+  insertApprovalInstanceSchema,
+  insertApprovalActionSchema,
 } from "@shared/schema";
 import { wsServer } from "./websocket";
 import { hasPermission, type Permission } from "@shared/permissions";
@@ -2027,6 +2032,565 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
     } catch (error) {
       console.error("Error deleting supplier document:", error);
       res.status(500).json({ error: "Falha ao excluir documento" });
+    }
+  });
+
+  // ============ APPROVAL WORKFLOWS (RF-11) ============
+  
+  // List approval workflows
+  app.get("/api/approval-workflows", protectedRoute, requirePermission("requests:update"), async (req: Request, res: Response) => {
+    try {
+      const { isActive } = req.query;
+      const filters: { isActive?: boolean } = {};
+      if (isActive !== undefined) {
+        filters.isActive = isActive === "true";
+      }
+      const workflows = await storage.listApprovalWorkflows(req.organizationId!, filters);
+      res.json(workflows);
+    } catch (error) {
+      console.error("Error listing approval workflows:", error);
+      res.status(500).json({ error: "Falha ao listar fluxos de aprovação" });
+    }
+  });
+
+  // Get single workflow with steps and rules
+  app.get("/api/approval-workflows/:id", protectedRoute, requirePermission("requests:update"), async (req: Request, res: Response) => {
+    try {
+      const workflowId = getParam(req.params.id);
+      const workflow = await storage.getApprovalWorkflow(workflowId);
+      
+      if (!workflow || workflow.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Fluxo não encontrado" });
+      }
+      
+      const steps = await storage.listApprovalWorkflowSteps(workflowId);
+      const rules = await storage.listApprovalWorkflowRules(workflowId);
+      
+      res.json({ ...workflow, steps, rules });
+    } catch (error) {
+      console.error("Error getting approval workflow:", error);
+      res.status(500).json({ error: "Falha ao obter fluxo de aprovação" });
+    }
+  });
+
+  // Create approval workflow
+  app.post("/api/approval-workflows", protectedRoute, requirePermission("requests:update"), async (req: Request, res: Response) => {
+    try {
+      const result = insertApprovalWorkflowSchema.safeParse({
+        ...req.body,
+        organizationId: req.organizationId,
+      });
+      
+      if (!result.success) {
+        return res.status(400).json({ error: "Dados inválidos", details: result.error.issues });
+      }
+      
+      // If this is set as default, remove default from others
+      if (result.data.isDefault) {
+        const existing = await storage.getDefaultApprovalWorkflow(req.organizationId!);
+        if (existing) {
+          await storage.updateApprovalWorkflow(existing.id, { isDefault: false });
+        }
+      }
+      
+      const workflow = await storage.createApprovalWorkflow(result.data);
+      res.status(201).json(workflow);
+    } catch (error) {
+      console.error("Error creating approval workflow:", error);
+      res.status(500).json({ error: "Falha ao criar fluxo de aprovação" });
+    }
+  });
+
+  // Update approval workflow
+  app.patch("/api/approval-workflows/:id", protectedRoute, requirePermission("requests:update"), async (req: Request, res: Response) => {
+    try {
+      const workflowId = getParam(req.params.id);
+      const workflow = await storage.getApprovalWorkflow(workflowId);
+      
+      if (!workflow || workflow.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Fluxo não encontrado" });
+      }
+      
+      // If setting as default, remove default from others
+      if (req.body.isDefault && !workflow.isDefault) {
+        const existing = await storage.getDefaultApprovalWorkflow(req.organizationId!);
+        if (existing && existing.id !== workflowId) {
+          await storage.updateApprovalWorkflow(existing.id, { isDefault: false });
+        }
+      }
+      
+      const updated = await storage.updateApprovalWorkflow(workflowId, req.body);
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating approval workflow:", error);
+      res.status(500).json({ error: "Falha ao atualizar fluxo de aprovação" });
+    }
+  });
+
+  // Delete approval workflow
+  app.delete("/api/approval-workflows/:id", protectedRoute, requirePermission("requests:update"), async (req: Request, res: Response) => {
+    try {
+      const workflowId = getParam(req.params.id);
+      const workflow = await storage.getApprovalWorkflow(workflowId);
+      
+      if (!workflow || workflow.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Fluxo não encontrado" });
+      }
+      
+      await storage.deleteApprovalWorkflow(workflowId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting approval workflow:", error);
+      res.status(500).json({ error: "Falha ao excluir fluxo de aprovação" });
+    }
+  });
+
+  // ============ APPROVAL WORKFLOW STEPS ============
+  
+  // Add step to workflow
+  app.post("/api/approval-workflows/:id/steps", protectedRoute, requirePermission("requests:update"), async (req: Request, res: Response) => {
+    try {
+      const workflowId = getParam(req.params.id);
+      const workflow = await storage.getApprovalWorkflow(workflowId);
+      
+      if (!workflow || workflow.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Fluxo não encontrado" });
+      }
+      
+      const result = insertApprovalWorkflowStepSchema.safeParse({
+        ...req.body,
+        workflowId,
+      });
+      
+      if (!result.success) {
+        return res.status(400).json({ error: "Dados inválidos", details: result.error.issues });
+      }
+      
+      const step = await storage.createApprovalWorkflowStep(result.data);
+      res.status(201).json(step);
+    } catch (error) {
+      console.error("Error adding workflow step:", error);
+      res.status(500).json({ error: "Falha ao adicionar etapa" });
+    }
+  });
+
+  // Update workflow step
+  app.patch("/api/approval-workflow-steps/:id", protectedRoute, requirePermission("requests:update"), async (req: Request, res: Response) => {
+    try {
+      const stepId = getParam(req.params.id);
+      const step = await storage.getApprovalWorkflowStep(stepId);
+      
+      if (!step) {
+        return res.status(404).json({ error: "Etapa não encontrada" });
+      }
+      
+      const workflow = await storage.getApprovalWorkflow(step.workflowId);
+      if (!workflow || workflow.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Acesso não autorizado" });
+      }
+      
+      const updated = await storage.updateApprovalWorkflowStep(stepId, req.body);
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating workflow step:", error);
+      res.status(500).json({ error: "Falha ao atualizar etapa" });
+    }
+  });
+
+  // Delete workflow step
+  app.delete("/api/approval-workflow-steps/:id", protectedRoute, requirePermission("requests:update"), async (req: Request, res: Response) => {
+    try {
+      const stepId = getParam(req.params.id);
+      const step = await storage.getApprovalWorkflowStep(stepId);
+      
+      if (!step) {
+        return res.status(404).json({ error: "Etapa não encontrada" });
+      }
+      
+      const workflow = await storage.getApprovalWorkflow(step.workflowId);
+      if (!workflow || workflow.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Acesso não autorizado" });
+      }
+      
+      await storage.deleteApprovalWorkflowStep(stepId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting workflow step:", error);
+      res.status(500).json({ error: "Falha ao excluir etapa" });
+    }
+  });
+
+  // ============ APPROVAL WORKFLOW RULES ============
+  
+  // Add rule to workflow
+  app.post("/api/approval-workflows/:id/rules", protectedRoute, requirePermission("requests:update"), async (req: Request, res: Response) => {
+    try {
+      const workflowId = getParam(req.params.id);
+      const workflow = await storage.getApprovalWorkflow(workflowId);
+      
+      if (!workflow || workflow.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Fluxo não encontrado" });
+      }
+      
+      const result = insertApprovalWorkflowRuleSchema.safeParse({
+        ...req.body,
+        workflowId,
+      });
+      
+      if (!result.success) {
+        return res.status(400).json({ error: "Dados inválidos", details: result.error.issues });
+      }
+      
+      const rule = await storage.createApprovalWorkflowRule(result.data);
+      res.status(201).json(rule);
+    } catch (error) {
+      console.error("Error adding workflow rule:", error);
+      res.status(500).json({ error: "Falha ao adicionar regra" });
+    }
+  });
+
+  // Delete workflow rule
+  app.delete("/api/approval-workflow-rules/:id", protectedRoute, requirePermission("requests:update"), async (req: Request, res: Response) => {
+    try {
+      const ruleId = getParam(req.params.id);
+      const rule = await storage.getApprovalWorkflowRule(ruleId);
+      
+      if (!rule) {
+        return res.status(404).json({ error: "Regra não encontrada" });
+      }
+      
+      const workflow = await storage.getApprovalWorkflow(rule.workflowId);
+      if (!workflow || workflow.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Acesso não autorizado" });
+      }
+      
+      await storage.deleteApprovalWorkflowRule(ruleId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting workflow rule:", error);
+      res.status(500).json({ error: "Falha ao excluir regra" });
+    }
+  });
+
+  // ============ APPROVAL INSTANCES ============
+  
+  // Submit request for approval
+  app.post("/api/approval-instances", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { requestId, workflowId } = req.body;
+      
+      if (!requestId) {
+        return res.status(400).json({ error: "requestId é obrigatório" });
+      }
+      
+      // Verify request exists and belongs to org
+      const request = await storage.getRequest(requestId);
+      if (!request || request.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Requisição não encontrada" });
+      }
+      
+      // Check if already has an approval instance
+      const existing = await storage.getApprovalInstanceByRequest(requestId);
+      if (existing) {
+        return res.status(400).json({ error: "Requisição já está em processo de aprovação" });
+      }
+      
+      // Get workflow (use provided or default)
+      let workflow;
+      if (workflowId) {
+        workflow = await storage.getApprovalWorkflow(workflowId);
+      } else {
+        workflow = await storage.getDefaultApprovalWorkflow(req.organizationId!);
+      }
+      
+      if (!workflow) {
+        return res.status(400).json({ error: "Nenhum fluxo de aprovação disponível. Configure um fluxo primeiro." });
+      }
+      
+      // Verify workflow has steps
+      const steps = await storage.listApprovalWorkflowSteps(workflow.id);
+      if (steps.length === 0) {
+        return res.status(400).json({ error: "Fluxo de aprovação não possui etapas configuradas" });
+      }
+      
+      const instance = await storage.createApprovalInstance({
+        organizationId: req.organizationId!,
+        workflowId: workflow.id,
+        requestId,
+        status: "pending",
+        currentStepOrder: 1,
+        submittedById: req.appUser!.id,
+      });
+      
+      // Update request status to pending_approval
+      await storage.updateRequest(requestId, { status: "pending_approval" });
+      
+      // Notify approvers for step 1
+      const firstStep = steps.find(s => s.stepOrder === 1);
+      if (firstStep) {
+        await notifyApprovers(req.organizationId!, firstStep, request, instance.id);
+      }
+      
+      res.status(201).json(instance);
+    } catch (error) {
+      console.error("Error submitting for approval:", error);
+      res.status(500).json({ error: "Falha ao enviar para aprovação" });
+    }
+  });
+
+  // Helper to notify approvers
+  async function notifyApprovers(organizationId: string, step: any, request: any, instanceId: string) {
+    const users = await storage.getUsersByOrganization(organizationId);
+    let approvers: any[] = [];
+    
+    if (step.approverType === "user" && step.approverUserId) {
+      const user = users.find(u => u.id === step.approverUserId);
+      if (user) approvers.push(user);
+    } else if (step.approverType === "role" && step.approverRole) {
+      approvers = users.filter(u => u.role === step.approverRole);
+    }
+    
+    for (const approver of approvers) {
+      const notification = await storage.createNotification({
+        organizationId,
+        userId: approver.id,
+        type: "approval_required",
+        title: "Aprovação Pendente",
+        message: `A requisição "${request.title}" aguarda sua aprovação`,
+        link: `/approvals/${instanceId}`,
+        metadata: { instanceId, requestId: request.id },
+        read: false,
+      });
+      wsServer.broadcast(notification);
+    }
+  }
+
+  // Get approval instance with details
+  app.get("/api/approval-instances/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const instanceId = getParam(req.params.id);
+      const instance = await storage.getApprovalInstance(instanceId);
+      
+      if (!instance || instance.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Instância não encontrada" });
+      }
+      
+      const workflow = await storage.getApprovalWorkflow(instance.workflowId);
+      const steps = await storage.listApprovalWorkflowSteps(instance.workflowId);
+      const actions = await storage.listApprovalActions(instanceId);
+      const request = await storage.getRequest(instance.requestId);
+      const submittedBy = await storage.getUser(instance.submittedById);
+      
+      // Enrich actions with user info
+      const enrichedActions = await Promise.all(actions.map(async (action) => {
+        const user = await storage.getUser(action.userId);
+        const step = steps.find(s => s.id === action.stepId);
+        return { ...action, user, step };
+      }));
+      
+      res.json({
+        ...instance,
+        workflow,
+        steps,
+        actions: enrichedActions,
+        request,
+        submittedBy,
+      });
+    } catch (error) {
+      console.error("Error getting approval instance:", error);
+      res.status(500).json({ error: "Falha ao obter instância de aprovação" });
+    }
+  });
+
+  // List pending approvals for current user
+  app.get("/api/approvals/pending", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const instances = await storage.listPendingApprovals(
+        req.organizationId!,
+        req.appUser!.id,
+        req.appUser!.role
+      );
+      
+      // Enrich with request details
+      const enriched = await Promise.all(instances.map(async (instance) => {
+        const request = await storage.getRequest(instance.requestId);
+        const workflow = await storage.getApprovalWorkflow(instance.workflowId);
+        const steps = await storage.listApprovalWorkflowSteps(instance.workflowId);
+        const currentStep = steps.find(s => s.stepOrder === instance.currentStepOrder);
+        const submittedBy = await storage.getUser(instance.submittedById);
+        return { ...instance, request, workflow, currentStep, steps, submittedBy };
+      }));
+      
+      res.json(enriched);
+    } catch (error) {
+      console.error("Error listing pending approvals:", error);
+      res.status(500).json({ error: "Falha ao listar aprovações pendentes" });
+    }
+  });
+
+  // Approve or reject
+  app.post("/api/approval-instances/:id/action", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const instanceId = getParam(req.params.id);
+      const { action, comment, delegatedToId } = req.body;
+      
+      if (!["approved", "rejected", "delegated"].includes(action)) {
+        return res.status(400).json({ error: "Ação inválida" });
+      }
+      
+      const instance = await storage.getApprovalInstance(instanceId);
+      if (!instance || instance.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Instância não encontrada" });
+      }
+      
+      if (instance.status !== "pending") {
+        return res.status(400).json({ error: "Esta aprovação já foi finalizada" });
+      }
+      
+      const steps = await storage.listApprovalWorkflowSteps(instance.workflowId);
+      const currentStep = steps.find(s => s.stepOrder === instance.currentStepOrder);
+      
+      if (!currentStep) {
+        return res.status(500).json({ error: "Etapa de aprovação não encontrada" });
+      }
+      
+      // Verify user can approve this step
+      const canApprove = 
+        (currentStep.approverType === "user" && currentStep.approverUserId === req.appUser!.id) ||
+        (currentStep.approverType === "role" && currentStep.approverRole === req.appUser!.role);
+      
+      if (!canApprove) {
+        return res.status(403).json({ error: "Você não tem permissão para aprovar esta etapa" });
+      }
+      
+      // Record the action
+      await storage.createApprovalAction({
+        instanceId,
+        stepId: currentStep.id,
+        userId: req.appUser!.id,
+        action,
+        comment: comment || null,
+        delegatedToId: delegatedToId || null,
+      });
+      
+      const request = await storage.getRequest(instance.requestId);
+      
+      if (action === "rejected") {
+        await storage.updateApprovalInstance(instanceId, {
+          status: "rejected",
+          completedAt: new Date(),
+        });
+        await storage.updateRequest(instance.requestId, { status: "rejected" });
+        
+        // Notify requester
+        if (request) {
+          const notification = await storage.createNotification({
+            organizationId: req.organizationId!,
+            userId: instance.submittedById,
+            type: "approval_rejected",
+            title: "Requisição Rejeitada",
+            message: `Sua requisição "${request.title}" foi rejeitada${comment ? `: ${comment}` : ""}`,
+            link: `/requests/${request.id}`,
+            metadata: { instanceId, requestId: request.id },
+            read: false,
+          });
+          wsServer.broadcast(notification);
+        }
+      } else if (action === "approved") {
+        const nextStep = steps.find(s => s.stepOrder === instance.currentStepOrder + 1);
+        
+        if (nextStep) {
+          // Move to next step
+          await storage.updateApprovalInstance(instanceId, {
+            currentStepOrder: nextStep.stepOrder,
+          });
+          
+          // Notify next approvers
+          if (request) {
+            await notifyApprovers(req.organizationId!, nextStep, request, instanceId);
+          }
+        } else {
+          // All steps completed - approved
+          await storage.updateApprovalInstance(instanceId, {
+            status: "approved",
+            completedAt: new Date(),
+          });
+          await storage.updateRequest(instance.requestId, { status: "approved" });
+          
+          // Notify requester
+          if (request) {
+            const notification = await storage.createNotification({
+              organizationId: req.organizationId!,
+              userId: instance.submittedById,
+              type: "approval_completed",
+              title: "Requisição Aprovada",
+              message: `Sua requisição "${request.title}" foi aprovada`,
+              link: `/requests/${request.id}`,
+              metadata: { instanceId, requestId: request.id },
+              read: false,
+            });
+            wsServer.broadcast(notification);
+          }
+        }
+      } else if (action === "delegated" && delegatedToId) {
+        // Handle delegation - notify the delegated user
+        const delegatedTo = await storage.getUser(delegatedToId);
+        if (delegatedTo && request) {
+          const notification = await storage.createNotification({
+            organizationId: req.organizationId!,
+            userId: delegatedToId,
+            type: "approval_delegated",
+            title: "Aprovação Delegada",
+            message: `${req.appUser!.name} delegou a aprovação da requisição "${request.title}" para você`,
+            link: `/approvals/${instanceId}`,
+            metadata: { instanceId, requestId: request.id },
+            read: false,
+          });
+          wsServer.broadcast(notification);
+        }
+      }
+      
+      res.json({ success: true, action });
+    } catch (error) {
+      console.error("Error processing approval action:", error);
+      res.status(500).json({ error: "Falha ao processar ação" });
+    }
+  });
+
+  // Get approval instance for a request
+  app.get("/api/requests/:id/approval", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const requestId = getParam(req.params.id);
+      const instance = await storage.getApprovalInstanceByRequest(requestId);
+      
+      if (!instance) {
+        return res.json(null);
+      }
+      
+      if (instance.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Acesso não autorizado" });
+      }
+      
+      const workflow = await storage.getApprovalWorkflow(instance.workflowId);
+      const steps = await storage.listApprovalWorkflowSteps(instance.workflowId);
+      const actions = await storage.listApprovalActions(instance.id);
+      
+      // Enrich actions with user info
+      const enrichedActions = await Promise.all(actions.map(async (action) => {
+        const user = await storage.getUser(action.userId);
+        const step = steps.find(s => s.id === action.stepId);
+        return { ...action, user, step };
+      }));
+      
+      res.json({
+        ...instance,
+        workflow,
+        steps,
+        actions: enrichedActions,
+      });
+    } catch (error) {
+      console.error("Error getting request approval:", error);
+      res.status(500).json({ error: "Falha ao obter aprovação da requisição" });
     }
   });
 

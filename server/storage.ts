@@ -195,7 +195,7 @@ export interface IStorage {
   getApprovalInstanceByRequest(requestId: string): Promise<ApprovalInstance | undefined>;
   createApprovalInstance(instance: InsertApprovalInstance): Promise<ApprovalInstance>;
   listApprovalInstances(organizationId: string, filters?: { status?: string; submittedById?: string }): Promise<ApprovalInstance[]>;
-  updateApprovalInstance(id: string, updates: Partial<InsertApprovalInstance>): Promise<ApprovalInstance | undefined>;
+  updateApprovalInstance(id: string, updates: Partial<InsertApprovalInstance> & { completedAt?: Date }): Promise<ApprovalInstance | undefined>;
   listPendingApprovals(organizationId: string, userId: string, userRole: string): Promise<ApprovalInstance[]>;
   
   // ============ APPROVAL ACTIONS ============
@@ -808,7 +808,7 @@ export class DatabaseStorage implements IStorage {
     return db.select().from(approvalInstances).where(and(...conditions)).orderBy(desc(approvalInstances.submittedAt));
   }
 
-  async updateApprovalInstance(id: string, updates: Partial<InsertApprovalInstance>): Promise<ApprovalInstance | undefined> {
+  async updateApprovalInstance(id: string, updates: Partial<InsertApprovalInstance> & { completedAt?: Date }): Promise<ApprovalInstance | undefined> {
     const [instance] = await db.update(approvalInstances).set(updates).where(eq(approvalInstances.id, id)).returning();
     return instance || undefined;
   }
