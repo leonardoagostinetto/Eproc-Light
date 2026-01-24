@@ -459,3 +459,39 @@ export const questionnaireResponsesRelations = relations(questionnaireResponses,
 export const insertQuestionnaireResponseSchema = createInsertSchema(questionnaireResponses).omit({ id: true, createdAt: true, updatedAt: true });
 export type InsertQuestionnaireResponse = z.infer<typeof insertQuestionnaireResponseSchema>;
 export type QuestionnaireResponse = typeof questionnaireResponses.$inferSelect;
+
+// ============ SUPPLIER DOCUMENTS (RF-10) ============
+export const supplierDocuments = pgTable("supplier_documents", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id", { length: 36 }).notNull(),
+  companyId: varchar("company_id", { length: 36 }).notNull(), // supplier company
+  type: varchar("type", { length: 50 }).notNull(), // certification, license, financial, technical, other
+  name: text("name").notNull(), // display name
+  fileName: text("file_name").notNull(), // original file name
+  objectPath: text("object_path").notNull(), // path in object storage
+  fileSize: integer("file_size"), // size in bytes
+  mimeType: varchar("mime_type", { length: 100 }),
+  expiresAt: timestamp("expires_at"), // optional expiry for certifications
+  status: varchar("status", { length: 20 }).notNull().default("active"), // active, expired, archived
+  uploadedById: varchar("uploaded_by_id", { length: 36 }).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const supplierDocumentsRelations = relations(supplierDocuments, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [supplierDocuments.organizationId],
+    references: [organizations.id],
+  }),
+  company: one(companies, {
+    fields: [supplierDocuments.companyId],
+    references: [companies.id],
+  }),
+  uploadedBy: one(users, {
+    fields: [supplierDocuments.uploadedById],
+    references: [users.id],
+  }),
+}));
+
+export const insertSupplierDocumentSchema = createInsertSchema(supplierDocuments).omit({ id: true, createdAt: true });
+export type InsertSupplierDocument = z.infer<typeof insertSupplierDocumentSchema>;
+export type SupplierDocument = typeof supplierDocuments.$inferSelect;

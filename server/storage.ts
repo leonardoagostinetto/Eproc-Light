@@ -14,6 +14,7 @@ import {
   questionnaireQuestions,
   supplierQuestionnaireAssignments,
   questionnaireResponses,
+  supplierDocuments,
   type User, 
   type InsertUser,
   type Organization,
@@ -42,6 +43,8 @@ import {
   type InsertSupplierQuestionnaireAssignment,
   type QuestionnaireResponse,
   type InsertQuestionnaireResponse,
+  type SupplierDocument,
+  type InsertSupplierDocument,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql, asc } from "drizzle-orm";
@@ -142,6 +145,13 @@ export interface IStorage {
   listQuestionnaireResponses(assignmentId: string): Promise<QuestionnaireResponse[]>;
   updateQuestionnaireResponse(id: string, updates: Partial<InsertQuestionnaireResponse>): Promise<QuestionnaireResponse | undefined>;
   upsertQuestionnaireResponse(response: InsertQuestionnaireResponse): Promise<QuestionnaireResponse>;
+  
+  // ============ SUPPLIER DOCUMENTS (RF-10) ============
+  getSupplierDocument(id: string): Promise<SupplierDocument | undefined>;
+  createSupplierDocument(document: InsertSupplierDocument): Promise<SupplierDocument>;
+  listSupplierDocuments(organizationId: string, filters?: { companyId?: string; type?: string; status?: string }): Promise<SupplierDocument[]>;
+  updateSupplierDocument(id: string, updates: Partial<InsertSupplierDocument>): Promise<SupplierDocument | undefined>;
+  deleteSupplierDocument(id: string): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -590,6 +600,41 @@ export class DatabaseStorage implements IStorage {
     }
     
     return this.createQuestionnaireResponse(response);
+  }
+
+  // ============ SUPPLIER DOCUMENTS (RF-10) ============
+  async getSupplierDocument(id: string): Promise<SupplierDocument | undefined> {
+    const [doc] = await db.select().from(supplierDocuments).where(eq(supplierDocuments.id, id));
+    return doc || undefined;
+  }
+
+  async createSupplierDocument(document: InsertSupplierDocument): Promise<SupplierDocument> {
+    const [doc] = await db.insert(supplierDocuments).values(document).returning();
+    return doc;
+  }
+
+  async listSupplierDocuments(organizationId: string, filters?: { companyId?: string; type?: string; status?: string }): Promise<SupplierDocument[]> {
+    let conditions = [eq(supplierDocuments.organizationId, organizationId)];
+    if (filters?.companyId) {
+      conditions.push(eq(supplierDocuments.companyId, filters.companyId));
+    }
+    if (filters?.type) {
+      conditions.push(eq(supplierDocuments.type, filters.type));
+    }
+    if (filters?.status) {
+      conditions.push(eq(supplierDocuments.status, filters.status));
+    }
+    return db.select().from(supplierDocuments).where(and(...conditions)).orderBy(desc(supplierDocuments.createdAt));
+  }
+
+  async updateSupplierDocument(id: string, updates: Partial<InsertSupplierDocument>): Promise<SupplierDocument | undefined> {
+    const [doc] = await db.update(supplierDocuments).set(updates).where(eq(supplierDocuments.id, id)).returning();
+    return doc || undefined;
+  }
+
+  async deleteSupplierDocument(id: string): Promise<boolean> {
+    const result = await db.delete(supplierDocuments).where(eq(supplierDocuments.id, id));
+    return true;
   }
 }
 
