@@ -50,6 +50,7 @@ import {
 } from "lucide-react";
 import { approvalsApi, usersApi, ApprovalInstance } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/use-auth";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Link } from "wouter";
@@ -67,13 +68,16 @@ export default function ApprovalsPage() {
   const [delegatedToId, setDelegatedToId] = useState("");
   const [users, setUsers] = useState<any[]>([]);
   const { toast } = useToast();
+  const { user } = useAuth();
 
-  const DEMO_ORG_ID = "f99cef50-e6e8-477f-8b92-964a9de1d705";
+  const organizationId = (user as any)?.organizationId || "";
 
   useEffect(() => {
     fetchPendingApprovals();
-    fetchUsers();
-  }, []);
+    if (organizationId) {
+      fetchUsers();
+    }
+  }, [organizationId]);
 
   async function fetchPendingApprovals() {
     try {
@@ -90,7 +94,8 @@ export default function ApprovalsPage() {
 
   async function fetchUsers() {
     try {
-      const data = await usersApi.list(DEMO_ORG_ID);
+      if (!organizationId) return;
+      const data = await usersApi.list(organizationId);
       setUsers(data as any[]);
     } catch (err) {
       console.error("Error fetching users:", err);
