@@ -448,3 +448,133 @@ export const questionnairesApi = {
       handleResponse<{ remindersSent: number; pendingCount: number }>(res)
     ),
 };
+
+// ============ APPROVAL WORKFLOWS (RF-11) ============
+export interface ApprovalWorkflow {
+  id: string;
+  organizationId: string;
+  name: string;
+  description: string | null;
+  isActive: boolean;
+  isDefault: boolean;
+  createdAt: string;
+  steps?: ApprovalWorkflowStep[];
+  rules?: ApprovalWorkflowRule[];
+}
+
+export interface ApprovalWorkflowStep {
+  id: string;
+  workflowId: string;
+  stepOrder: number;
+  name: string;
+  approverType: "user" | "role" | "cost_center_manager";
+  approverRole: string | null;
+  approverUserId: string | null;
+  timeoutHours: number | null;
+  allowDelegation: boolean;
+  requireComment: boolean;
+}
+
+export interface ApprovalWorkflowRule {
+  id: string;
+  workflowId: string;
+  field: string;
+  operator: string;
+  value: string;
+}
+
+export interface ApprovalInstance {
+  id: string;
+  organizationId: string;
+  workflowId: string;
+  requestId: string;
+  status: "pending" | "approved" | "rejected";
+  currentStepOrder: number;
+  submittedById: string;
+  submittedAt: string;
+  completedAt: string | null;
+  workflow?: ApprovalWorkflow;
+  steps?: ApprovalWorkflowStep[];
+  actions?: ApprovalAction[];
+  request?: any;
+  submittedBy?: any;
+  currentStep?: ApprovalWorkflowStep;
+}
+
+export interface ApprovalAction {
+  id: string;
+  instanceId: string;
+  stepId: string;
+  userId: string;
+  action: "approved" | "rejected" | "delegated";
+  comment: string | null;
+  delegatedToId: string | null;
+  createdAt: string;
+  user?: any;
+  step?: ApprovalWorkflowStep;
+}
+
+export const approvalWorkflowsApi = {
+  // Workflows
+  list: (filters?: { isActive?: boolean }): Promise<ApprovalWorkflow[]> => {
+    const params = new URLSearchParams();
+    if (filters?.isActive !== undefined) params.append("isActive", String(filters.isActive));
+    const queryString = params.toString();
+    return apiFetch(`${API_BASE}/approval-workflows${queryString ? `?${queryString}` : ""}`).then((res) => 
+      handleResponse<ApprovalWorkflow[]>(res)
+    );
+  },
+  get: (id: string): Promise<ApprovalWorkflow> =>
+    apiFetch(`${API_BASE}/approval-workflows/${id}`).then((res) => handleResponse<ApprovalWorkflow>(res)),
+  create: (data: { name: string; description?: string; isActive?: boolean; isDefault?: boolean }): Promise<ApprovalWorkflow> =>
+    apiJsonFetch(`${API_BASE}/approval-workflows`, "POST", data),
+  update: (id: string, data: Partial<{ name: string; description: string; isActive: boolean; isDefault: boolean }>): Promise<ApprovalWorkflow> =>
+    apiJsonFetch(`${API_BASE}/approval-workflows/${id}`, "PATCH", data),
+  delete: (id: string): Promise<{ success: boolean }> =>
+    apiFetch(`${API_BASE}/approval-workflows/${id}`, { method: "DELETE" }).then((res) => handleResponse<{ success: boolean }>(res)),
+
+  // Steps
+  addStep: (workflowId: string, data: {
+    stepOrder: number;
+    name: string;
+    approverType: "user" | "role" | "cost_center_manager";
+    approverRole?: string;
+    approverUserId?: string;
+    timeoutHours?: number;
+    allowDelegation?: boolean;
+    requireComment?: boolean;
+  }): Promise<ApprovalWorkflowStep> =>
+    apiJsonFetch(`${API_BASE}/approval-workflows/${workflowId}/steps`, "POST", data),
+  updateStep: (stepId: string, data: Partial<ApprovalWorkflowStep>): Promise<ApprovalWorkflowStep> =>
+    apiJsonFetch(`${API_BASE}/approval-workflow-steps/${stepId}`, "PATCH", data),
+  deleteStep: (stepId: string): Promise<{ success: boolean }> =>
+    apiFetch(`${API_BASE}/approval-workflow-steps/${stepId}`, { method: "DELETE" }).then((res) => handleResponse<{ success: boolean }>(res)),
+
+  // Rules
+  addRule: (workflowId: string, data: { field: string; operator: string; value: string }): Promise<ApprovalWorkflowRule> =>
+    apiJsonFetch(`${API_BASE}/approval-workflows/${workflowId}/rules`, "POST", data),
+  deleteRule: (ruleId: string): Promise<{ success: boolean }> =>
+    apiFetch(`${API_BASE}/approval-workflow-rules/${ruleId}`, { method: "DELETE" }).then((res) => handleResponse<{ success: boolean }>(res)),
+};
+
+export const approvalsApi = {
+  // Submit request for approval
+  submit: (data: { requestId: string; workflowId?: string }): Promise<ApprovalInstance> =>
+    apiJsonFetch(`${API_BASE}/approval-instances`, "POST", data),
+  
+  // Get approval instance details
+  get: (instanceId: string): Promise<ApprovalInstance> =>
+    apiFetch(`${API_BASE}/approval-instances/${instanceId}`).then((res) => handleResponse<ApprovalInstance>(res)),
+  
+  // List pending approvals for current user
+  listPending: (): Promise<ApprovalInstance[]> =>
+    apiFetch(`${API_BASE}/approvals/pending`).then((res) => handleResponse<ApprovalInstance[]>(res)),
+  
+  // Perform approval action
+  action: (instanceId: string, data: { action: "approved" | "rejected" | "delegated"; comment?: string; delegatedToId?: string }): Promise<{ success: boolean; action: string }> =>
+    apiJsonFetch(`${API_BASE}/approval-instances/${instanceId}/action`, "POST", data),
+  
+  // Get approval instance for a request
+  getForRequest: (requestId: string): Promise<ApprovalInstance | null> =>
+    apiFetch(`${API_BASE}/requests/${requestId}/approval`).then((res) => handleResponse<ApprovalInstance | null>(res)),
+};
