@@ -31,7 +31,8 @@ import {
   ClipboardList,
   Megaphone,
   Briefcase as BriefcaseIcon,
-  Package
+  Package,
+  CheckSquare
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -63,6 +64,7 @@ export function AppSidebar() {
     { title: "AI Ops & Prompts", icon: BrainCircuit, url: "/admin/ai-ops" },
     { title: "CRM & Leads", icon: Megaphone, url: "/admin/crm" },
     { title: "Governança & Users", icon: Users, url: "/admin/users" },
+    { title: "Fluxos de Aprovação", icon: CheckSquare, url: "/admin/workflows" },
     { title: "Questionários", icon: ClipboardList, url: "/admin/questionnaires" },
     { title: "Config. Fiscais", icon: Settings, url: "/admin/fiscal" },
     { title: "Configurações", icon: Settings, url: "/admin/settings" },
@@ -72,6 +74,7 @@ export function AppSidebar() {
     { title: "Dashboard", icon: LayoutDashboard, url: "/dashboard" },
     { title: "Catálogo", icon: ShoppingBag, url: "/catalog" },
     { title: "Requisições", icon: FileText, url: "/requests" },
+    { title: "Aprovações", icon: CheckSquare, url: "/approvals" },
     { title: "Propostas", icon: FileCheck, url: "/proposals" },
     { title: "Fornecedores", icon: Building2, url: "/suppliers" },
   ];

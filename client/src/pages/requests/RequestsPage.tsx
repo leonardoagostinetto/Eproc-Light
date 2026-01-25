@@ -34,7 +34,11 @@ import {
   GitCompare,
   Sparkles,
   FileText,
-  ChevronDown
+  ChevronDown,
+  Send,
+  Clock,
+  CheckCircle2,
+  XCircle
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -45,8 +49,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Link } from "wouter";
-import { requestsApi } from "@/lib/api";
+import { requestsApi, approvalsApi } from "@/lib/api";
 import { format } from "date-fns";
+import { useToast } from "@/hooks/use-toast";
 
 const DEMO_ORG_ID = "f99cef50-e6e8-477f-8b92-964a9de1d705";
 
@@ -56,6 +61,8 @@ export default function RequestsPage() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
   const [searchTerm, setSearchTerm] = useState("");
+  const [submittingId, setSubmittingId] = useState<string | null>(null);
+  const { toast } = useToast();
 
   useEffect(() => {
     async function fetchRequests() {
@@ -87,6 +94,28 @@ export default function RequestsPage() {
     }
     return true;
   });
+
+  async function handleSubmitForApproval(requestId: string) {
+    try {
+      setSubmittingId(requestId);
+      await approvalsApi.submit({ requestId });
+      toast({
+        title: "Enviado para aprovação",
+        description: "A requisição foi enviada para aprovação.",
+      });
+      // Refresh requests list
+      const data = await requestsApi.list(DEMO_ORG_ID, {});
+      setRequests(data as any[]);
+    } catch (err: any) {
+      toast({
+        title: "Erro",
+        description: err.message || "Falha ao enviar para aprovação",
+        variant: "destructive",
+      });
+    } finally {
+      setSubmittingId(null);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -155,6 +184,9 @@ export default function RequestsPage() {
                    <SelectItem value="all">Todos Status</SelectItem>
                    <SelectItem value="published">Publicado</SelectItem>
                    <SelectItem value="draft">Rascunho</SelectItem>
+                   <SelectItem value="pending_approval">Aguardando Aprovação</SelectItem>
+                   <SelectItem value="approved">Aprovado</SelectItem>
+                   <SelectItem value="rejected">Rejeitado</SelectItem>
                    <SelectItem value="closed">Fechado</SelectItem>
                    <SelectItem value="cancelled">Cancelado</SelectItem>
                  </SelectContent>
@@ -247,6 +279,17 @@ export default function RequestsPage() {
                             {req.status === "draft" && (
                               <DropdownMenuItem>Publicar</DropdownMenuItem>
                             )}
+                            {(req.status === "draft" || req.status === "published") && (
+                              <DropdownMenuItem
+                                onClick={() => handleSubmitForApproval(req.id)}
+                                disabled={submittingId === req.id}
+                                data-testid={`btn-submit-approval-${req.id}`}
+                              >
+                                <Send className="h-4 w-4 mr-2" />
+                                {submittingId === req.id ? "Enviando..." : "Enviar para Aprovação"}
+                              </DropdownMenuItem>
+                            )}
+                            <DropdownMenuSeparator />
                             <DropdownMenuItem className="text-destructive">Excluir</DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
@@ -278,6 +321,9 @@ function StatusBadge({ status }: { status: string }) {
     "draft": "bg-slate-100 text-slate-600 border-slate-200",
     "closed": "bg-gray-100 text-gray-500 border-gray-200",
     "cancelled": "bg-red-50 text-red-700 border-red-200",
+    "pending_approval": "bg-orange-50 text-orange-700 border-orange-200",
+    "approved": "bg-green-50 text-green-700 border-green-200",
+    "rejected": "bg-red-50 text-red-700 border-red-200",
   };
 
   const labels: Record<string, string> = {
@@ -285,13 +331,24 @@ function StatusBadge({ status }: { status: string }) {
     "draft": "Rascunho",
     "closed": "Fechado",
     "cancelled": "Cancelado",
+    "pending_approval": "Aguardando Aprovação",
+    "approved": "Aprovado",
+    "rejected": "Rejeitado",
+  };
+
+  const icons: Record<string, React.ReactNode> = {
+    "pending_approval": <Clock className="h-3 w-3 mr-1" />,
+    "approved": <CheckCircle2 className="h-3 w-3 mr-1" />,
+    "rejected": <XCircle className="h-3 w-3 mr-1" />,
   };
 
   const style = styles[status] || styles["draft"];
   const label = labels[status] || status;
+  const icon = icons[status] || null;
 
   return (
-    <Badge variant="outline" className={`${style} border px-2.5 py-0.5 font-medium`}>
+    <Badge variant="outline" className={`${style} border px-2.5 py-0.5 font-medium flex items-center`}>
+      {icon}
       {label}
     </Badge>
   );

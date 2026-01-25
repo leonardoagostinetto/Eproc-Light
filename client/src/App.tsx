@@ -45,6 +45,7 @@ import AdminCRMPage from "@/pages/admin/AdminCRMPage";
 import AdminCatalogPage from "@/pages/admin/AdminCatalogPage";
 import AdminSettingsPage from "@/pages/admin/AdminSettingsPage";
 import AdminQuestionnairesPage from "@/pages/admin/AdminQuestionnairesPage";
+import ApprovalsPage from "@/pages/approvals/ApprovalsPage";
 
 function Router() {
   return (
@@ -105,6 +106,12 @@ function Router() {
       <Route path="/proposals/:id">
         <MainLayout>
           <ProposalDetailPage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/approvals">
+        <MainLayout>
+          <ApprovalsPage />
         </MainLayout>
       </Route>
 
