@@ -21,6 +21,16 @@ The platform is built with a multi-tenant design, ensuring organization-level is
 -   **Real-time Notifications**: Implemented with WebSockets for instant updates, a notification bell UI component, and various notification types (e.g., proposal received, RFP published, deadline reminders). Notifications are stored in a database and include read/unread status.
 -   **Brazilian Fiscal Compliance**: Incorporates CNPJ validation, NCM product codes, CFOP operation codes, and handles interstate ICMS rates. The system includes tax fields (ICMS, IPI, PIS, COFINS) on proposal items and supports different fiscal regimes (Simples Nacional, Lucro Presumido, Lucro Real).
 -   **Proposal Evaluation Workflow**: Provides a detailed view of proposals, a side-by-side comparison tool, and a configurable weighted scoring system (e.g., price, quality, delivery, technical). It supports accepting or rejecting proposals with status updates.
+-   **Configurable Approval Workflows (RF-11)**: Full approval workflow system with configurable multi-step sequential flows. Features include:
+    - Admin workflow management (/admin/workflows) with visual step builder
+    - Flexible approver types: by role, specific user, or cost center manager
+    - Rule-based workflow selection (by amount, request type, cost center, department)
+    - Approval actions: approve, reject, or delegate to another user
+    - Approver inbox (/approvals) with pending approvals and visual progress indicators
+    - Request integration with status badges (pending_approval, approved, rejected)
+    - Real-time notifications to approvers when their step begins
+    - Timeout escalation support (timeoutHours field for future use)
+    - Database tables: approval_workflows, approval_steps, approval_rules, approval_instances, approval_actions
 -   **Product Catalog & Suppliers Separation**: Dedicated pages for a product catalog with NCM codes and pricing, and a supplier directory displaying CNPJ, state codes, and fiscal regimes.
 -   **UI/UX**: Features a professional landing page, a dashboard for buyers, a portal for suppliers, and an "Admin God View." The visual identity uses Navy Blue (#003467) as primary and Green (#3DDE59) as accent.
 

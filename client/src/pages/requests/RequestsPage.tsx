@@ -52,8 +52,7 @@ import { Link } from "wouter";
 import { requestsApi, approvalsApi } from "@/lib/api";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
-
-const DEMO_ORG_ID = "f99cef50-e6e8-477f-8b92-964a9de1d705";
+import { useAuth } from "@/hooks/use-auth";
 
 export default function RequestsPage() {
   const [requests, setRequests] = useState<any[]>([]);
@@ -63,15 +62,19 @@ export default function RequestsPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [submittingId, setSubmittingId] = useState<string | null>(null);
   const { toast } = useToast();
+  const { user } = useAuth();
+
+  const organizationId = (user as any)?.organizationId || "";
 
   useEffect(() => {
     async function fetchRequests() {
+      if (!organizationId) return;
       try {
         setLoading(true);
         const filters: any = {};
         if (statusFilter !== "all") filters.status = statusFilter;
         
-        const data = await requestsApi.list(DEMO_ORG_ID, filters);
+        const data = await requestsApi.list(organizationId, filters);
         setRequests(data as any[]);
       } catch (error) {
         console.error("Error fetching requests:", error);
@@ -81,7 +84,7 @@ export default function RequestsPage() {
     }
 
     fetchRequests();
-  }, [statusFilter]);
+  }, [statusFilter, organizationId]);
 
   const filteredRequests = requests.filter((req) => {
     if (typeFilter !== "all" && req.type !== typeFilter) return false;
@@ -104,8 +107,10 @@ export default function RequestsPage() {
         description: "A requisição foi enviada para aprovação.",
       });
       // Refresh requests list
-      const data = await requestsApi.list(DEMO_ORG_ID, {});
-      setRequests(data as any[]);
+      if (organizationId) {
+        const data = await requestsApi.list(organizationId, {});
+        setRequests(data as any[]);
+      }
     } catch (err: any) {
       toast({
         title: "Erro",
