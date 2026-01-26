@@ -632,3 +632,21 @@ export const evaluationTemplatesApi = {
   setRequestConfig: (requestId: string, data: { templateId?: string; customCriteria?: any }): Promise<any> =>
     apiJsonFetch(`${API_BASE}/requests/${requestId}/evaluation-config`, "POST", data),
 };
+
+// ============ PRICE HISTORY BENCHMARK (RF-34) ============
+export interface BenchmarkResponse {
+  avgHistoricalPrice: number | null;
+  minHistoricalPrice: number | null;
+  maxHistoricalPrice: number | null;
+  sampleCount: number;
+  hasData: boolean;
+}
+
+export const priceHistoryApi = {
+  getBenchmark: (params: { ncmCode?: string; itemName?: string }): Promise<BenchmarkResponse> => {
+    const queryParams = new URLSearchParams();
+    if (params.ncmCode) queryParams.append("ncmCode", params.ncmCode);
+    if (params.itemName) queryParams.append("itemName", params.itemName);
+    return apiFetch(`${API_BASE}/price-history/benchmark?${queryParams}`).then((res) => handleResponse<BenchmarkResponse>(res));
+  },
+};

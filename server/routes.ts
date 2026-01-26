@@ -816,6 +816,33 @@ export async function registerRoutes(
       }
       const proposal = await storage.submitProposal(req.params.id as string);
       
+      // Record price history for each proposal item (RF-34)
+      if (proposal) {
+        try {
+          const proposalItems = await storage.listProposalItems(proposal.id);
+          const requestItems = await storage.listRequestItems(proposal.requestId);
+          const requestItemsMap = new Map(requestItems.map(item => [item.id, item]));
+          
+          for (const proposalItem of proposalItems) {
+            const requestItem = requestItemsMap.get(proposalItem.requestItemId);
+            if (requestItem) {
+              await storage.createPriceHistory({
+                organizationId: request.organizationId,
+                ncmCode: proposalItem.ncmCode || requestItem.ncmCode || null,
+                itemName: requestItem.name,
+                unitPrice: proposalItem.unitPrice,
+                currency: proposal.currency || "BRL",
+                companyId: proposal.companyId,
+                proposalId: proposal.id,
+              });
+            }
+          }
+          console.log(`[RF-34] Recorded price history for ${proposalItems.length} items from proposal ${proposal.code}`);
+        } catch (priceHistoryError) {
+          console.error("[RF-34] Error recording price history:", priceHistoryError);
+        }
+      }
+      
       // Create notification for request creator
       if (proposal && request) {
         const company = await storage.getCompany(proposal.companyId);
@@ -2591,6 +2618,110 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
     } catch (error) {
       console.error("Error getting request approval:", error);
       res.status(500).json({ error: "Falha ao obter aprovação da requisição" });
+    }
+  });
+
+  // ============ PRICE HISTORY BENCHMARK (RF-34) ============
+  
+  const benchmarkQuerySchema = z.object({
+    ncmCode: z.string().optional(),
+    itemName: z.string().optional(),
+  });
+  
+  app.get("/api/price-history/benchmark", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const parseResult = benchmarkQuerySchema.safeParse(req.query);
+      if (!parseResult.success) {
+        return res.status(400).json({ 
+          error: "Invalid query parameters", 
+          details: parseResult.error.issues 
+        });
+      }
+      
+      const { ncmCode, itemName } = parseResult.data;
+      
+      const benchmark = await storage.getBenchmarkData(
+        req.organizationId!,
+        ncmCode,
+        itemName
+      );
+      
+      if (!benchmark) {
+        return res.json({
+          avgHistoricalPrice: null,
+          minHistoricalPrice: null,
+          maxHistoricalPrice: null,
+          sampleCount: 0,
+          hasData: false,
+        });
+      }
+      
+      res.json({
+        avgHistoricalPrice: benchmark.avgPrice,
+        minHistoricalPrice: benchmark.minPrice,
+        maxHistoricalPrice: benchmark.maxPrice,
+        sampleCount: benchmark.count,
+        hasData: true,
+      });
+    } catch (error: any) {
+      console.error("Error fetching benchmark data:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+  
+  app.post("/api/price-history/backfill", adminRoute, async (req: Request, res: Response) => {
+    try {
+      const organizationId = req.organizationId!;
+      const allRequests = await storage.listRequests(organizationId, {});
+      
+      let totalRecords = 0;
+      let processedProposals = 0;
+      const errors: string[] = [];
+      
+      for (const request of allRequests) {
+        const proposals = await storage.listProposals(request.id);
+        const submittedProposals = proposals.filter(p => p.status === 'submitted' || p.status === 'under_review' || p.status === 'accepted');
+        
+        for (const proposal of submittedProposals) {
+          try {
+            const proposalItems = await storage.listProposalItems(proposal.id);
+            const requestItems = await storage.listRequestItems(proposal.requestId);
+            const requestItemsMap = new Map(requestItems.map(item => [item.id, item]));
+            
+            for (const proposalItem of proposalItems) {
+              const requestItem = requestItemsMap.get(proposalItem.requestItemId);
+              if (requestItem) {
+                await storage.createPriceHistory({
+                  organizationId: organizationId,
+                  ncmCode: proposalItem.ncmCode || requestItem.ncmCode || null,
+                  itemName: requestItem.name,
+                  unitPrice: proposalItem.unitPrice,
+                  currency: proposal.currency || "BRL",
+                  companyId: proposal.companyId,
+                  proposalId: proposal.id,
+                });
+                totalRecords++;
+              }
+            }
+            processedProposals++;
+          } catch (proposalError: any) {
+            errors.push(`Proposal ${proposal.code}: ${proposalError.message}`);
+          }
+        }
+      }
+      
+      console.log(`[RF-34] Backfill complete: ${totalRecords} price history records from ${processedProposals} proposals`);
+      
+      res.json({
+        success: true,
+        message: `Backfill completo`,
+        totalRecords,
+        processedProposals,
+        errors: errors.length > 0 ? errors : undefined,
+      });
+    } catch (error: any) {
+      console.error("[RF-34] Error during price history backfill:", error);
+      res.status(500).json({ error: error.message });
     }
   });
 

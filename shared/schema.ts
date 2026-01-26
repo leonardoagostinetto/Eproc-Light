@@ -717,3 +717,35 @@ export type EvaluationCriterion = typeof evaluationCriteria.$inferSelect;
 export const insertRequestEvaluationConfigSchema = createInsertSchema(requestEvaluationConfig).omit({ id: true, createdAt: true });
 export type InsertRequestEvaluationConfig = z.infer<typeof insertRequestEvaluationConfigSchema>;
 export type RequestEvaluationConfig = typeof requestEvaluationConfig.$inferSelect;
+
+// ============ PRICE HISTORY (RF-34) ============
+export const priceHistory = pgTable("price_history", {
+  id: serial("id").primaryKey(),
+  organizationId: varchar("organization_id", { length: 36 }).notNull(),
+  ncmCode: varchar("ncm_code", { length: 10 }),
+  itemName: varchar("item_name", { length: 255 }).notNull(),
+  unitPrice: decimal("unit_price", { precision: 18, scale: 4 }).notNull(),
+  currency: varchar("currency", { length: 3 }).default("BRL"),
+  companyId: varchar("company_id", { length: 36 }),
+  proposalId: varchar("proposal_id", { length: 36 }),
+  recordedAt: timestamp("recorded_at").defaultNow(),
+});
+
+export const priceHistoryRelations = relations(priceHistory, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [priceHistory.organizationId],
+    references: [organizations.id],
+  }),
+  company: one(companies, {
+    fields: [priceHistory.companyId],
+    references: [companies.id],
+  }),
+  proposal: one(proposals, {
+    fields: [priceHistory.proposalId],
+    references: [proposals.id],
+  }),
+}));
+
+export const insertPriceHistorySchema = createInsertSchema(priceHistory).omit({ id: true, recordedAt: true });
+export type InsertPriceHistory = z.infer<typeof insertPriceHistorySchema>;
+export type PriceHistory = typeof priceHistory.$inferSelect;

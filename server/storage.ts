@@ -23,6 +23,7 @@ import {
   evaluationCriteriaTemplates,
   evaluationCriteria,
   requestEvaluationConfig,
+  priceHistory,
   type User, 
   type InsertUser,
   type Organization,
@@ -69,9 +70,11 @@ import {
   type InsertEvaluationCriterion,
   type RequestEvaluationConfig,
   type InsertRequestEvaluationConfig,
+  type PriceHistory,
+  type InsertPriceHistory,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc, sql, asc } from "drizzle-orm";
+import { eq, and, desc, sql, asc, ilike } from "drizzle-orm";
 
 export interface IStorage {
   // ============ USERS ============
@@ -231,6 +234,13 @@ export interface IStorage {
   getRequestEvaluationConfig(requestId: string): Promise<RequestEvaluationConfig | undefined>;
   createRequestEvaluationConfig(config: InsertRequestEvaluationConfig): Promise<RequestEvaluationConfig>;
   updateRequestEvaluationConfig(requestId: string, updates: Partial<InsertRequestEvaluationConfig>): Promise<RequestEvaluationConfig | undefined>;
+  
+  // ============ PRICE HISTORY (RF-34) ============
+  createPriceHistory(data: InsertPriceHistory): Promise<PriceHistory>;
+  getPriceHistoryByNcm(organizationId: string, ncmCode: string): Promise<PriceHistory[]>;
+  getPriceHistoryByName(organizationId: string, itemName: string): Promise<PriceHistory[]>;
+  getAveragePriceByNcm(organizationId: string, ncmCode: string): Promise<{ avgPrice: number; minPrice: number; maxPrice: number; count: number } | null>;
+  getBenchmarkData(organizationId: string, ncmCode?: string, itemName?: string): Promise<{ avgPrice: number; minPrice: number; maxPrice: number; count: number } | null>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -973,6 +983,85 @@ export class DatabaseStorage implements IStorage {
       .where(eq(requestEvaluationConfig.requestId, requestId))
       .returning();
     return updated || undefined;
+  }
+
+  // ============ PRICE HISTORY (RF-34) ============
+  async createPriceHistory(data: InsertPriceHistory): Promise<PriceHistory> {
+    const [created] = await db.insert(priceHistory).values(data).returning();
+    return created;
+  }
+
+  async getPriceHistoryByNcm(organizationId: string, ncmCode: string): Promise<PriceHistory[]> {
+    return db.select().from(priceHistory)
+      .where(and(
+        eq(priceHistory.organizationId, organizationId),
+        eq(priceHistory.ncmCode, ncmCode)
+      ))
+      .orderBy(desc(priceHistory.recordedAt));
+  }
+
+  async getPriceHistoryByName(organizationId: string, itemName: string): Promise<PriceHistory[]> {
+    return db.select().from(priceHistory)
+      .where(and(
+        eq(priceHistory.organizationId, organizationId),
+        ilike(priceHistory.itemName, `%${itemName}%`)
+      ))
+      .orderBy(desc(priceHistory.recordedAt));
+  }
+
+  async getAveragePriceByNcm(organizationId: string, ncmCode: string): Promise<{ avgPrice: number; minPrice: number; maxPrice: number; count: number } | null> {
+    const result = await db.select({
+      avgPrice: sql<string>`AVG(CAST(${priceHistory.unitPrice} AS DECIMAL))`,
+      minPrice: sql<string>`MIN(CAST(${priceHistory.unitPrice} AS DECIMAL))`,
+      maxPrice: sql<string>`MAX(CAST(${priceHistory.unitPrice} AS DECIMAL))`,
+      count: sql<number>`COUNT(*)`,
+    }).from(priceHistory)
+      .where(and(
+        eq(priceHistory.organizationId, organizationId),
+        eq(priceHistory.ncmCode, ncmCode)
+      ));
+    
+    if (!result[0] || result[0].count === 0) {
+      return null;
+    }
+    
+    return {
+      avgPrice: parseFloat(result[0].avgPrice) || 0,
+      minPrice: parseFloat(result[0].minPrice) || 0,
+      maxPrice: parseFloat(result[0].maxPrice) || 0,
+      count: Number(result[0].count) || 0,
+    };
+  }
+
+  async getBenchmarkData(organizationId: string, ncmCode?: string, itemName?: string): Promise<{ avgPrice: number; minPrice: number; maxPrice: number; count: number } | null> {
+    const conditions = [eq(priceHistory.organizationId, organizationId)];
+    
+    if (ncmCode) {
+      conditions.push(eq(priceHistory.ncmCode, ncmCode));
+    } else if (itemName) {
+      conditions.push(ilike(priceHistory.itemName, `%${itemName}%`));
+    } else {
+      return null;
+    }
+    
+    const result = await db.select({
+      avgPrice: sql<string>`AVG(CAST(${priceHistory.unitPrice} AS DECIMAL))`,
+      minPrice: sql<string>`MIN(CAST(${priceHistory.unitPrice} AS DECIMAL))`,
+      maxPrice: sql<string>`MAX(CAST(${priceHistory.unitPrice} AS DECIMAL))`,
+      count: sql<number>`COUNT(*)`,
+    }).from(priceHistory)
+      .where(and(...conditions));
+    
+    if (!result[0] || result[0].count === 0) {
+      return null;
+    }
+    
+    return {
+      avgPrice: parseFloat(result[0].avgPrice) || 0,
+      minPrice: parseFloat(result[0].minPrice) || 0,
+      maxPrice: parseFloat(result[0].maxPrice) || 0,
+      count: Number(result[0].count) || 0,
+    };
   }
 }
 

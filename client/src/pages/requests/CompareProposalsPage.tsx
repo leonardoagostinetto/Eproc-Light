@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Slider } from "@/components/ui/slider";
+import { Progress } from "@/components/ui/progress";
 import {
   Select,
   SelectContent,
@@ -33,13 +34,20 @@ import {
   FileText,
   Star,
   Download,
+  TrendingDown,
+  Package,
+  Clock,
+  Shield,
+  Award,
+  BarChart3,
 } from "lucide-react";
 import { Link, useRoute, useLocation } from "wouter";
-import { requestsApi, proposalsApi, companiesApi, evaluationsApi } from "@/lib/api";
+import { requestsApi, proposalsApi, companiesApi, evaluationsApi, priceHistoryApi, type BenchmarkResponse } from "@/lib/api";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { formatCNPJ, BRAZILIAN_STATES } from "@shared/fiscal";
+import { analyzeProposals, ComparisonResult, calculateBenchmarkComparison, type BenchmarkData } from "@/lib/comparisonEngine";
 
 type ProposalStatus = "submitted" | "under_review" | "accepted" | "rejected";
 
@@ -168,6 +176,8 @@ export default function CompareProposalsPage() {
   const [loading, setLoading] = useState(true);
   const [submittingEvaluation, setSubmittingEvaluation] = useState<string | null>(null);
   const [updatingStatus, setUpdatingStatus] = useState<string | null>(null);
+  const [comparisonResult, setComparisonResult] = useState<ComparisonResult | null>(null);
+  const [benchmarkData, setBenchmarkData] = useState<Record<number, BenchmarkData>>({});
 
   useEffect(() => {
     async function fetchData() {
@@ -234,6 +244,37 @@ export default function CompareProposalsPage() {
         });
         setEvaluations(evalsMap);
         setEvaluationForms(formsMap);
+
+        const analysisResult = analyzeProposals(
+          proposalsData,
+          itemsMap,
+          requestItemsData,
+          companiesMap
+        );
+        setComparisonResult(analysisResult);
+        
+        // Fetch benchmark data for each request item (RF-34)
+        const benchmarkMap: Record<number, BenchmarkData> = {};
+        await Promise.all(
+          requestItemsData.map(async (item) => {
+            try {
+              const benchmark = await priceHistoryApi.getBenchmark({
+                ncmCode: item.ncmCode || undefined,
+                itemName: item.name,
+              });
+              benchmarkMap[item.id] = benchmark;
+            } catch {
+              benchmarkMap[item.id] = {
+                avgHistoricalPrice: null,
+                minHistoricalPrice: null,
+                maxHistoricalPrice: null,
+                sampleCount: 0,
+                hasData: false,
+              };
+            }
+          })
+        );
+        setBenchmarkData(benchmarkMap);
       } catch (error) {
         console.error("Error fetching comparison data:", error);
         toast({
@@ -422,6 +463,383 @@ export default function CompareProposalsPage() {
         </Card>
       ) : (
         <>
+          {comparisonResult && (
+            <Card className="shadow-sm border-2 border-[#003467]/20" data-testid="card-analysis-summary">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <BarChart3 className="h-5 w-5 text-[#003467]" />
+                  Resumo da Análise
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="bg-blue-50 rounded-lg p-4 text-center" data-testid="stat-total-proposals">
+                    <div className="text-3xl font-bold text-[#003467]">
+                      {comparisonResult.totalProposals}
+                    </div>
+                    <div className="text-sm text-muted-foreground">Propostas Recebidas</div>
+                  </div>
+                  <div className="bg-green-50 rounded-lg p-4 text-center" data-testid="stat-potential-savings">
+                    <div className="text-3xl font-bold text-green-600">
+                      {formatCurrency(comparisonResult.summary.potentialSavings)}
+                    </div>
+                    <div className="text-sm text-muted-foreground flex items-center justify-center gap-1">
+                      <TrendingDown className="h-3 w-3" />
+                      Economia Potencial
+                    </div>
+                  </div>
+                  <div className="bg-amber-50 rounded-lg p-4 text-center" data-testid="stat-price-variance">
+                    <div className="text-3xl font-bold text-amber-600">
+                      {comparisonResult.summary.averagePriceVariance.toFixed(1)}%
+                    </div>
+                    <div className="text-sm text-muted-foreground">Variação Média de Preços</div>
+                  </div>
+                  <div className="bg-emerald-50 rounded-lg p-4 text-center border-2 border-emerald-200" data-testid="stat-best-proposal">
+                    <div className="text-lg font-bold text-emerald-600 truncate">
+                      {comparisonResult.proposalAnalysis.find(p => p.overallRank === 1)?.companyName || "—"}
+                    </div>
+                    <div className="text-sm text-muted-foreground flex items-center justify-center gap-1">
+                      <Award className="h-3 w-3" />
+                      Melhor Proposta Geral
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {comparisonResult && comparisonResult.proposalAnalysis.length > 0 && (
+            <Card className="shadow-sm" data-testid="card-automatic-ranking">
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <Award className="h-5 w-5 text-amber-500" />
+                  Classificação Automática
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ScrollArea className="w-full">
+                  <div className="flex gap-4 pb-4">
+                    {[...comparisonResult.proposalAnalysis]
+                      .sort((a, b) => a.overallRank - b.overallRank)
+                      .map((analysis) => {
+                        const proposal = proposals.find(p => p.id === analysis.proposalId);
+                        const company = proposal ? companies[proposal.companyId] : null;
+                        const rankBadge = analysis.overallRank === 1 ? "🥇" : analysis.overallRank === 2 ? "🥈" : analysis.overallRank === 3 ? "🥉" : `#${analysis.overallRank}`;
+                        const isBest = analysis.overallRank === 1;
+
+                        return (
+                          <Card
+                            key={analysis.proposalId}
+                            className={`min-w-[280px] max-w-[280px] flex-shrink-0 border-2 transition-shadow ${
+                              isBest ? "border-green-500 bg-green-50/50" : "hover:shadow-md"
+                            }`}
+                            data-testid={`card-ranking-${analysis.proposalId}`}
+                          >
+                            <CardHeader className="pb-2">
+                              <div className="flex items-center justify-between">
+                                <span className="text-2xl" data-testid={`badge-rank-${analysis.proposalId}`}>{rankBadge}</span>
+                                <Badge variant={isBest ? "default" : "outline"} className={isBest ? "bg-green-600" : ""}>
+                                  Score: {analysis.overallScore.toFixed(1)}
+                                </Badge>
+                              </div>
+                              <CardTitle className="text-base font-semibold" data-testid={`text-ranking-company-${analysis.proposalId}`}>
+                                {analysis.companyName}
+                              </CardTitle>
+                            </CardHeader>
+                            <CardContent className="space-y-3">
+                              <div className="space-y-2">
+                                <div className="flex justify-between items-center text-sm">
+                                  <span className="text-muted-foreground flex items-center gap-1">
+                                    <DollarSign className="h-3 w-3" /> Preço
+                                  </span>
+                                  <div className="flex items-center gap-2">
+                                    <Badge variant="outline" className="text-xs">
+                                      #{analysis.priceRank}
+                                    </Badge>
+                                    <span className="font-semibold">{formatCurrency(analysis.totalAmount)}</span>
+                                  </div>
+                                </div>
+                                <Progress 
+                                  value={analysis.priceScore} 
+                                  className="h-2"
+                                  data-testid={`progress-price-${analysis.proposalId}`}
+                                />
+                              </div>
+
+                              <div className="space-y-2">
+                                <div className="flex justify-between items-center text-sm">
+                                  <span className="text-muted-foreground flex items-center gap-1">
+                                    <Package className="h-3 w-3" /> Cobertura
+                                  </span>
+                                  <span className={`font-semibold ${analysis.itemCoverage === 100 ? "text-green-600" : analysis.itemCoverage < 50 ? "text-red-600" : ""}`}>
+                                    {analysis.itemCoverage.toFixed(0)}%
+                                  </span>
+                                </div>
+                                <Progress 
+                                  value={analysis.coverageScore} 
+                                  className="h-2"
+                                  data-testid={`progress-coverage-${analysis.proposalId}`}
+                                />
+                              </div>
+
+                              {analysis.savingsPercent > 0 && (
+                                <div className="bg-green-100 rounded-md p-2 text-center" data-testid={`text-savings-${analysis.proposalId}`}>
+                                  <span className="text-sm font-medium text-green-700">
+                                    Economia de {analysis.savingsPercent.toFixed(1)}%
+                                  </span>
+                                </div>
+                              )}
+                            </CardContent>
+                          </Card>
+                        );
+                      })}
+                  </div>
+                  <ScrollBar orientation="horizontal" />
+                </ScrollArea>
+              </CardContent>
+            </Card>
+          )}
+
+          <Card className="shadow-sm" data-testid="card-non-financial-factors">
+            <CardHeader>
+              <CardTitle className="text-lg flex items-center gap-2">
+                <Clock className="h-5 w-5 text-[#003467]" />
+                Fatores Não-Financeiros
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ScrollArea className="w-full">
+                <Table data-testid="table-non-financial">
+                  <TableHeader>
+                    <TableRow className="bg-muted/50">
+                      <TableHead className="sticky left-0 bg-muted/50 z-10 min-w-[180px]">Fator</TableHead>
+                      {proposals.map((proposal) => (
+                        <TableHead key={proposal.id} className="text-center min-w-[160px]">
+                          {companies[proposal.companyId]?.name || "Fornecedor"}
+                        </TableHead>
+                      ))}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    <TableRow data-testid="row-lead-time">
+                      <TableCell className="sticky left-0 bg-background z-10 font-medium">
+                        <div className="flex items-center gap-2">
+                          <Clock className="h-4 w-4 text-muted-foreground" />
+                          Prazo de Entrega
+                        </div>
+                      </TableCell>
+                      {proposals.map((proposal) => {
+                        const analysis = comparisonResult?.proposalAnalysis.find(p => p.proposalId === proposal.id);
+                        const isBest = analysis?.leadTimeRank === 1 && (analysis?.averageLeadTime || 0) > 0;
+                        return (
+                          <TableCell 
+                            key={proposal.id} 
+                            className={`text-center ${isBest ? "bg-green-50 text-green-700 font-semibold" : ""}`}
+                            data-testid={`cell-leadtime-${proposal.id}`}
+                          >
+                            {analysis?.averageLeadTime ? `${analysis.averageLeadTime.toFixed(0)} dias` : "—"}
+                            {isBest && <span className="ml-1">✓</span>}
+                          </TableCell>
+                        );
+                      })}
+                    </TableRow>
+                    <TableRow data-testid="row-coverage">
+                      <TableCell className="sticky left-0 bg-background z-10 font-medium">
+                        <div className="flex items-center gap-2">
+                          <Package className="h-4 w-4 text-muted-foreground" />
+                          Cobertura de Itens
+                        </div>
+                      </TableCell>
+                      {proposals.map((proposal) => {
+                        const analysis = comparisonResult?.proposalAnalysis.find(p => p.proposalId === proposal.id);
+                        const coverage = analysis?.itemCoverage || 0;
+                        const isFull = coverage === 100;
+                        const isLow = coverage < 50;
+                        return (
+                          <TableCell 
+                            key={proposal.id} 
+                            className={`text-center ${isFull ? "bg-green-50 text-green-700 font-semibold" : isLow ? "bg-red-50 text-red-600" : ""}`}
+                            data-testid={`cell-coverage-${proposal.id}`}
+                          >
+                            {coverage.toFixed(0)}%
+                          </TableCell>
+                        );
+                      })}
+                    </TableRow>
+                    <TableRow data-testid="row-payment">
+                      <TableCell className="sticky left-0 bg-background z-10 font-medium">
+                        <div className="flex items-center gap-2">
+                          <DollarSign className="h-4 w-4 text-muted-foreground" />
+                          Condições de Pagamento
+                        </div>
+                      </TableCell>
+                      {proposals.map((proposal) => (
+                        <TableCell key={proposal.id} className="text-center" data-testid={`cell-payment-${proposal.id}`}>
+                          {proposal.paymentTerms || "—"}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                    <TableRow data-testid="row-freight">
+                      <TableCell className="sticky left-0 bg-background z-10 font-medium">
+                        <div className="flex items-center gap-2">
+                          <Truck className="h-4 w-4 text-muted-foreground" />
+                          Frete
+                        </div>
+                      </TableCell>
+                      {proposals.map((proposal) => {
+                        const freightCost = proposal.freightCost ? parseFloat(proposal.freightCost) : 0;
+                        const isFree = proposal.freightType?.toLowerCase() === "cif" || freightCost === 0;
+                        return (
+                          <TableCell 
+                            key={proposal.id} 
+                            className={`text-center ${isFree ? "bg-green-50 text-green-700" : ""}`}
+                            data-testid={`cell-freight-${proposal.id}`}
+                          >
+                            <div>
+                              <span className="font-medium">{proposal.freightType?.toUpperCase() || "—"}</span>
+                              {freightCost > 0 && <div className="text-xs text-muted-foreground">{formatCurrency(freightCost)}</div>}
+                            </div>
+                          </TableCell>
+                        );
+                      })}
+                    </TableRow>
+                    <TableRow data-testid="row-company-status">
+                      <TableCell className="sticky left-0 bg-background z-10 font-medium">
+                        <div className="flex items-center gap-2">
+                          <Shield className="h-4 w-4 text-muted-foreground" />
+                          Status / Avaliação
+                        </div>
+                      </TableCell>
+                      {proposals.map((proposal) => {
+                        const company = companies[proposal.companyId];
+                        return (
+                          <TableCell key={proposal.id} className="text-center" data-testid={`cell-status-${proposal.id}`}>
+                            <div className="flex flex-col items-center gap-1">
+                              {company?.verified && (
+                                <Badge className="bg-blue-600 text-xs">
+                                  <Shield className="h-3 w-3 mr-1" />
+                                  Verificado
+                                </Badge>
+                              )}
+                              {company?.rating && (
+                                <div className="flex items-center gap-1 text-sm">
+                                  <Star className="h-3 w-3 text-amber-500 fill-amber-500" />
+                                  {parseFloat(company.rating).toFixed(1)}
+                                </div>
+                              )}
+                              {!company?.verified && !company?.rating && "—"}
+                            </div>
+                          </TableCell>
+                        );
+                      })}
+                    </TableRow>
+                  </TableBody>
+                </Table>
+                <ScrollBar orientation="horizontal" />
+              </ScrollArea>
+            </CardContent>
+          </Card>
+
+          {comparisonResult && comparisonResult.itemAnalysis.length > 0 && (
+            <Card className="shadow-sm" data-testid="card-item-analysis">
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <BarChart3 className="h-5 w-5 text-[#003467]" />
+                  Análise por Item
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ScrollArea className="w-full">
+                  <Table data-testid="table-item-analysis">
+                    <TableHeader>
+                      <TableRow className="bg-muted/50">
+                        <TableHead className="sticky left-0 bg-muted/50 z-10 min-w-[200px]">Item</TableHead>
+                        <TableHead className="text-center min-w-[120px]">Menor Preço</TableHead>
+                        <TableHead className="text-center min-w-[120px]">Maior Preço</TableHead>
+                        <TableHead className="text-center min-w-[120px]">Média</TableHead>
+                        <TableHead className="text-center min-w-[100px]">Variação</TableHead>
+                        <TableHead className="text-center min-w-[160px]">Benchmark Histórico</TableHead>
+                        <TableHead className="text-center min-w-[160px]">Melhor Fornecedor</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {comparisonResult.itemAnalysis.map((item) => {
+                        const bestCompany = item.proposalPrices.find(p => p.isLowest)?.companyName;
+                        const itemBenchmark = benchmarkData[item.requestItemId];
+                        const benchmarkComparison = item.lowestPrice > 0 && itemBenchmark
+                          ? calculateBenchmarkComparison(item.lowestPrice, itemBenchmark)
+                          : { vsHistoricalAvg: null, trend: "no_data" as const };
+                        return (
+                          <TableRow key={item.requestItemId} data-testid={`row-item-analysis-${item.requestItemId}`}>
+                            <TableCell className="sticky left-0 bg-background z-10 font-medium">
+                              {item.itemName}
+                            </TableCell>
+                            <TableCell className="text-center bg-green-50">
+                              <span className="font-semibold text-green-700" data-testid={`text-lowest-${item.requestItemId}`}>
+                                {item.lowestPrice > 0 ? formatCurrency(item.lowestPrice) : "—"}
+                              </span>
+                            </TableCell>
+                            <TableCell className="text-center bg-red-50">
+                              <span className="font-semibold text-red-600" data-testid={`text-highest-${item.requestItemId}`}>
+                                {item.highestPrice > 0 ? formatCurrency(item.highestPrice) : "—"}
+                              </span>
+                            </TableCell>
+                            <TableCell className="text-center" data-testid={`text-average-${item.requestItemId}`}>
+                              {item.averagePrice > 0 ? formatCurrency(item.averagePrice) : "—"}
+                            </TableCell>
+                            <TableCell className="text-center">
+                              <Badge 
+                                variant={item.priceVariance > 20 ? "destructive" : item.priceVariance > 10 ? "outline" : "secondary"}
+                                data-testid={`badge-variance-${item.requestItemId}`}
+                              >
+                                {item.priceVariance.toFixed(1)}%
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-center" data-testid={`cell-benchmark-${item.requestItemId}`}>
+                              {itemBenchmark?.hasData ? (
+                                <div className="flex flex-col items-center gap-1">
+                                  <span className="text-xs text-muted-foreground">
+                                    Média: {formatCurrency(itemBenchmark.avgHistoricalPrice || 0)}
+                                  </span>
+                                  {benchmarkComparison.vsHistoricalAvg !== null && (
+                                    <Badge 
+                                      className={
+                                        benchmarkComparison.trend === "below" 
+                                          ? "bg-green-600" 
+                                          : benchmarkComparison.trend === "above" 
+                                            ? "bg-red-600" 
+                                            : "bg-gray-500"
+                                      }
+                                      data-testid={`badge-benchmark-${item.requestItemId}`}
+                                    >
+                                      {benchmarkComparison.vsHistoricalAvg > 0 ? "+" : ""}
+                                      {benchmarkComparison.vsHistoricalAvg.toFixed(1)}%
+                                    </Badge>
+                                  )}
+                                  <span className="text-xs text-muted-foreground">
+                                    ({itemBenchmark.sampleCount} registro{itemBenchmark.sampleCount !== 1 ? "s" : ""})
+                                  </span>
+                                </div>
+                              ) : (
+                                <span className="text-xs text-muted-foreground">Sem histórico</span>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-center">
+                              <Badge className="bg-green-600" data-testid={`badge-best-supplier-${item.requestItemId}`}>
+                                {bestCompany || "—"}
+                              </Badge>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                  <ScrollBar orientation="horizontal" />
+                </ScrollArea>
+              </CardContent>
+            </Card>
+          )}
+
           <Card className="shadow-sm">
             <CardHeader>
               <CardTitle className="text-lg">Propostas Recebidas</CardTitle>
