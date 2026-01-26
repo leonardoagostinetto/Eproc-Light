@@ -1,5 +1,7 @@
 # Ahlex E-proc - B2B E-Procurement SaaS Platform
 
+> **REGRA OBRIGATÓRIA:** Todos os prompts devem ser registrados em `PROMPTS.md` ao final de cada tarefa. Ver seção "Formato para Novos Registros" no final do arquivo PROMPTS.md.
+
 ## Overview
 Ahlex E-proc is a comprehensive B2B e-procurement SaaS platform, designed to streamline procurement processes for businesses. It offers a dual-sided marketplace connecting buyers and suppliers, supports multi-tenant architecture, and incorporates AI for enhanced efficiency in tasks like RFP creation. The platform is built to comply with Brazilian fiscal regulations and provides sophisticated administrative controls. Its core purpose is to modernize and optimize B2B purchasing, mirroring the capabilities of leading e-procurement solutions like SAP Ariba and Coupa.
 

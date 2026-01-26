@@ -365,14 +365,83 @@ auth_users, sessions
 
 ---
 
+## Fase 8: Fluxos de Aprovação e Avaliação
+
+### 8.1 Fluxos de Aprovação Configuráveis (RF-11)
+**Data:** 2026-01-25  
+**Prompt:** "Implementar RF-11 - Configurable Approval Workflows com fluxos de aprovação multi-etapas"
+
+**Decisões tomadas:**
+- Fluxos sequenciais com múltiplas etapas
+- Tipos de aprovador: por papel, usuário específico, ou gestor do centro de custo
+- Regras automáticas por valor, tipo de requisição, centro de custo ou departamento
+- Ações: aprovar, rejeitar ou delegar
+- Notificações em tempo real para aprovadores
+
+**Arquivos criados:**
+- `client/src/pages/admin/AdminWorkflowsPage.tsx` - UI de gestão
+- `client/src/pages/approvals/ApprovalsPage.tsx` - Caixa de entrada do aprovador
+
+**Arquivos alterados:**
+- `shared/schema.ts` - 5 tabelas: approval_workflows, approval_steps, approval_rules, approval_instances, approval_actions
+- `server/storage.ts` - CRUD para workflows e aprovações
+- `server/routes.ts` - Endpoints de aprovação
+
+---
+
+### 8.2 Critérios de Avaliação Configuráveis (RF-21)
+**Data:** 2026-01-26  
+**Prompt:** "Implementar RF-21 - Configurable Evaluation Criteria para avaliação de propostas com templates customizáveis"
+
+**Decisões tomadas:**
+- Templates de avaliação com critérios ponderados
+- Categorias: preço, qualidade, entrega, técnico, customizado
+- Métodos de avaliação: menor_preco, melhor_valor, tecnica_apenas
+- Template padrão com auto-seleção na criação de requisições
+- Integração: template vinculado à requisição via request_evaluation_config
+
+**Arquivos criados:**
+- `client/src/pages/admin/AdminEvaluationCriteriaPage.tsx` - UI de gestão de templates
+
+**Arquivos alterados:**
+- `shared/schema.ts` - 3 tabelas: evaluation_criteria_templates, evaluation_criteria, request_evaluation_config
+- `server/storage.ts` - CRUD para templates e critérios
+- `server/routes.ts` - Endpoints de templates e config
+- `client/src/lib/api.ts` - evaluationTemplatesApi
+- `client/src/pages/requests/CreateRequestPage.tsx` - Seleção de template no passo 4
+
+**Funcionalidades:**
+- Admin cria templates com múltiplos critérios
+- Cada critério tem peso, pontuação min/max, categoria
+- Templates podem ser marcados como padrão
+- Requisições são vinculadas a templates automaticamente
+
+---
+
+### 8.3 Correção de Segurança - organizationId
+**Data:** 2026-01-26  
+**Prompt:** "Correção de segurança para usar organizationId da sessão autenticada"
+
+**Decisões tomadas:**
+- Substituir DEMO_ORG_ID hardcoded pelo useAuth hook
+- Backend usa req.organizationId da sessão, não parâmetros do cliente
+- Isolamento multi-tenant reforçado
+
+**Arquivos alterados:**
+- `client/src/pages/requests/RequestsPage.tsx`
+- `client/src/pages/approvals/ApprovalsPage.tsx`
+
+---
+
 ## Próximos Passos Planejados
 
 1. ~~Add real-time notifications with WebSocket~~ ✅
-2. Implement file upload for documents
-3. Add supplier portal for external suppliers to submit proposals
-4. Add database-backed products table for catalog management
+2. ~~Implement file upload for documents~~ ✅
+3. ~~Configurable Approval Workflows (RF-11)~~ ✅
+4. ~~Configurable Evaluation Criteria (RF-21)~~ ✅
 5. Implement AI-assisted negotiation features
 6. Add deadline reminder notifications (cron job)
+7. Full dynamic scoring on CompareProposalsPage based on configured criteria
 
 ---
 
