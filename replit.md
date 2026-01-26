@@ -31,6 +31,14 @@ The platform is built with a multi-tenant design, ensuring organization-level is
     - Real-time notifications to approvers when their step begins
     - Timeout escalation support (timeoutHours field for future use)
     - Database tables: approval_workflows, approval_steps, approval_rules, approval_instances, approval_actions
+-   **Configurable Evaluation Criteria (RF-21)**: Flexible proposal evaluation templates system. Features include:
+    - Admin template management (/admin/evaluation-criteria) with visual criteria builder
+    - Configurable criteria with categories (price, quality, delivery, technical, custom)
+    - Weighted scoring system with min/max score ranges per criterion
+    - Evaluation methods: lowest_price, best_value, technical_only
+    - Default template support (auto-selection when creating requests)
+    - Request integration: templates linked to requests during creation via request_evaluation_config
+    - Database tables: evaluation_criteria_templates, evaluation_criteria, request_evaluation_config
 -   **Product Catalog & Suppliers Separation**: Dedicated pages for a product catalog with NCM codes and pricing, and a supplier directory displaying CNPJ, state codes, and fiscal regimes.
 -   **UI/UX**: Features a professional landing page, a dashboard for buyers, a portal for suppliers, and an "Admin God View." The visual identity uses Navy Blue (#003467) as primary and Green (#3DDE59) as accent.
 
