@@ -578,3 +578,57 @@ export const approvalsApi = {
   getForRequest: (requestId: string): Promise<ApprovalInstance | null> =>
     apiFetch(`${API_BASE}/requests/${requestId}/approval`).then((res) => handleResponse<ApprovalInstance | null>(res)),
 };
+
+// ============ EVALUATION CRITERIA TEMPLATES (RF-21) ============
+export interface EvaluationCriterion {
+  id?: string;
+  templateId?: string;
+  name: string;
+  description?: string;
+  category: "price" | "quality" | "delivery" | "technical" | "custom";
+  weight: number;
+  minScore: number;
+  maxScore: number;
+  isRequired: boolean;
+  sortOrder?: number;
+}
+
+export interface EvaluationCriteriaTemplate {
+  id: string;
+  organizationId: string;
+  name: string;
+  description?: string;
+  evaluationMethod: "lowest_price" | "best_value" | "technical_only";
+  isDefault: boolean;
+  isActive: boolean;
+  criteria?: EvaluationCriterion[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const evaluationTemplatesApi = {
+  list: (): Promise<EvaluationCriteriaTemplate[]> =>
+    apiFetch(`${API_BASE}/evaluation-templates`).then((res) => handleResponse<EvaluationCriteriaTemplate[]>(res)),
+  
+  get: (id: string): Promise<EvaluationCriteriaTemplate> =>
+    apiFetch(`${API_BASE}/evaluation-templates/${id}`).then((res) => handleResponse<EvaluationCriteriaTemplate>(res)),
+  
+  getDefault: (): Promise<EvaluationCriteriaTemplate | null> =>
+    apiFetch(`${API_BASE}/evaluation-templates/default`).then((res) => handleResponse<EvaluationCriteriaTemplate | null>(res)),
+  
+  create: (data: Partial<EvaluationCriteriaTemplate>): Promise<EvaluationCriteriaTemplate> =>
+    apiJsonFetch(`${API_BASE}/evaluation-templates`, "POST", data),
+  
+  update: (id: string, data: Partial<EvaluationCriteriaTemplate>): Promise<EvaluationCriteriaTemplate> =>
+    apiJsonFetch(`${API_BASE}/evaluation-templates/${id}`, "PATCH", data),
+  
+  delete: (id: string): Promise<void> =>
+    apiFetch(`${API_BASE}/evaluation-templates/${id}`, { method: "DELETE" }).then(() => {}),
+  
+  // Request evaluation config
+  getRequestConfig: (requestId: string): Promise<any> =>
+    apiFetch(`${API_BASE}/requests/${requestId}/evaluation-config`).then((res) => handleResponse<any>(res)),
+  
+  setRequestConfig: (requestId: string, data: { templateId?: string; customCriteria?: any }): Promise<any> =>
+    apiJsonFetch(`${API_BASE}/requests/${requestId}/evaluation-config`, "POST", data),
+};

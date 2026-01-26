@@ -642,3 +642,78 @@ export type ApprovalInstance = typeof approvalInstances.$inferSelect;
 export const insertApprovalActionSchema = createInsertSchema(approvalActions).omit({ id: true, createdAt: true });
 export type InsertApprovalAction = z.infer<typeof insertApprovalActionSchema>;
 export type ApprovalAction = typeof approvalActions.$inferSelect;
+
+// ============ EVALUATION CRITERIA TEMPLATES (RF-21) ============
+export const evaluationCriteriaTemplates = pgTable("evaluation_criteria_templates", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id", { length: 36 }).notNull(),
+  name: varchar("name", { length: 100 }).notNull(),
+  description: text("description"),
+  evaluationMethod: varchar("evaluation_method", { length: 30 }).notNull().default("best_value"), // lowest_price, best_value, technical_only
+  isDefault: boolean("is_default").default(false),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const evaluationCriteria = pgTable("evaluation_criteria", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  templateId: varchar("template_id", { length: 36 }).notNull(),
+  name: varchar("name", { length: 100 }).notNull(),
+  description: text("description"),
+  category: varchar("category", { length: 30 }).notNull().default("custom"), // price, quality, delivery, technical, custom
+  weight: integer("weight").notNull().default(10), // percentage weight (0-100)
+  minScore: integer("min_score").notNull().default(0),
+  maxScore: integer("max_score").notNull().default(10),
+  isRequired: boolean("is_required").default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+});
+
+// Link requests to evaluation templates
+export const requestEvaluationConfig = pgTable("request_evaluation_config", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  requestId: varchar("request_id", { length: 36 }).notNull().unique(),
+  templateId: varchar("template_id", { length: 36 }), // null = use default or custom criteria
+  customCriteria: json("custom_criteria"), // override template criteria if needed
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+// Relations
+export const evaluationCriteriaTemplatesRelations = relations(evaluationCriteriaTemplates, ({ one, many }) => ({
+  organization: one(organizations, {
+    fields: [evaluationCriteriaTemplates.organizationId],
+    references: [organizations.id],
+  }),
+  criteria: many(evaluationCriteria),
+}));
+
+export const evaluationCriteriaRelations = relations(evaluationCriteria, ({ one }) => ({
+  template: one(evaluationCriteriaTemplates, {
+    fields: [evaluationCriteria.templateId],
+    references: [evaluationCriteriaTemplates.id],
+  }),
+}));
+
+export const requestEvaluationConfigRelations = relations(requestEvaluationConfig, ({ one }) => ({
+  request: one(requests, {
+    fields: [requestEvaluationConfig.requestId],
+    references: [requests.id],
+  }),
+  template: one(evaluationCriteriaTemplates, {
+    fields: [requestEvaluationConfig.templateId],
+    references: [evaluationCriteriaTemplates.id],
+  }),
+}));
+
+// Schemas and types
+export const insertEvaluationCriteriaTemplateSchema = createInsertSchema(evaluationCriteriaTemplates).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertEvaluationCriteriaTemplate = z.infer<typeof insertEvaluationCriteriaTemplateSchema>;
+export type EvaluationCriteriaTemplate = typeof evaluationCriteriaTemplates.$inferSelect;
+
+export const insertEvaluationCriterionSchema = createInsertSchema(evaluationCriteria).omit({ id: true });
+export type InsertEvaluationCriterion = z.infer<typeof insertEvaluationCriterionSchema>;
+export type EvaluationCriterion = typeof evaluationCriteria.$inferSelect;
+
+export const insertRequestEvaluationConfigSchema = createInsertSchema(requestEvaluationConfig).omit({ id: true, createdAt: true });
+export type InsertRequestEvaluationConfig = z.infer<typeof insertRequestEvaluationConfigSchema>;
+export type RequestEvaluationConfig = typeof requestEvaluationConfig.$inferSelect;

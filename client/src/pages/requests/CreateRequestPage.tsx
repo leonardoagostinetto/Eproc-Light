@@ -44,13 +44,14 @@ import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Badge } from "@/components/ui/badge";
-import { requestsApi, requestItemsApi } from "@/lib/api";
+import { requestsApi, requestItemsApi, evaluationTemplatesApi, EvaluationCriteriaTemplate } from "@/lib/api";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useAuth } from "@/hooks/use-auth";
 
 const DEMO_ORG_ID = "f99cef50-e6e8-477f-8b92-964a9de1d705";
 const DEMO_USER_ID = "285b4b65-9f46-40c1-a86e-ae2579b52aaf";
@@ -60,6 +61,10 @@ export default function CreateRequestPage() {
   const [method, setMethod] = useState<'manual' | 'ai' | null>(null);
   const [, setLocation] = useLocation();
   const [deliveryLocation, setDeliveryLocation] = useState("Matriz - Av. Paulista, 1000 - SP");
+  const { user, isAuthenticated } = useAuth();
+
+  const [evaluationTemplates, setEvaluationTemplates] = useState<EvaluationCriteriaTemplate[]>([]);
+  const [loadingTemplates, setLoadingTemplates] = useState(false);
 
   // State for mandatory fields validation
   const [formData, setFormData] = useState({
@@ -68,8 +73,30 @@ export default function CreateRequestPage() {
     itemName: "",
     deadline: "",
     desiredDeliveryDate: "",
-    deliveryFlexible: false
+    deliveryFlexible: false,
+    evaluationTemplateId: ""
   });
+
+  // Effect to fetch evaluation templates when authenticated
+  useEffect(() => {
+    if (isAuthenticated) {
+      setLoadingTemplates(true);
+      evaluationTemplatesApi.list()
+        .then((templates) => {
+          setEvaluationTemplates(templates);
+          const defaultTemplate = templates.find(t => t.isDefault);
+          if (defaultTemplate) {
+            setFormData(prev => ({ ...prev, evaluationTemplateId: defaultTemplate.id }));
+          }
+        })
+        .catch((error) => {
+          console.error("Failed to fetch evaluation templates:", error);
+        })
+        .finally(() => {
+          setLoadingTemplates(false);
+        });
+    }
+  }, [isAuthenticated]);
 
   // Effect to pre-fill data when AI method is selected
   useEffect(() => {
@@ -166,6 +193,12 @@ export default function CreateRequestPage() {
             category: "Geral",
             quantity: 1,
             unit: "Unidade",
+          });
+        }
+
+        if (formData.evaluationTemplateId) {
+          await evaluationTemplatesApi.setRequestConfig(createdRequest.id, {
+            templateId: formData.evaluationTemplateId
           });
         }
 
@@ -595,6 +628,37 @@ export default function CreateRequestPage() {
                             <Button variant="link" className="text-[#003467] font-bold h-auto p-0">
                                Carregar Template Padrão de TI &rarr;
                             </Button>
+                         </div>
+                      </div>
+
+                      <div className="space-y-2 mt-4 pt-4 border-t">
+                         <div className="flex justify-between items-center mb-2">
+                            <Label className="font-bold text-base">Critérios de Avaliação</Label>
+                         </div>
+                         <div className="space-y-2">
+                            <Label>Template de Avaliação</Label>
+                            <Select 
+                               value={formData.evaluationTemplateId} 
+                               onValueChange={(value) => updateField('evaluationTemplateId', value)}
+                               disabled={loadingTemplates}
+                            >
+                               <SelectTrigger data-testid="select-evaluation-template">
+                                  <SelectValue placeholder={loadingTemplates ? "Carregando templates..." : "Selecione o template de avaliação..."} />
+                               </SelectTrigger>
+                               <SelectContent>
+                                  {evaluationTemplates.length === 0 && !loadingTemplates && (
+                                     <SelectItem value="" disabled>Nenhum template disponível</SelectItem>
+                                  )}
+                                  {evaluationTemplates.map((template) => (
+                                     <SelectItem key={template.id} value={template.id}>
+                                        {template.name}{template.isDefault ? " (Padrão)" : ""}
+                                     </SelectItem>
+                                  ))}
+                               </SelectContent>
+                            </Select>
+                            <p className="text-xs text-muted-foreground">
+                               Os critérios de avaliação definem como as propostas serão pontuadas e comparadas.
+                            </p>
                          </div>
                       </div>
                    </div>

@@ -20,6 +20,9 @@ import {
   approvalWorkflowRules,
   approvalInstances,
   approvalActions,
+  evaluationCriteriaTemplates,
+  evaluationCriteria,
+  requestEvaluationConfig,
   type User, 
   type InsertUser,
   type Organization,
@@ -60,6 +63,12 @@ import {
   type InsertApprovalInstance,
   type ApprovalAction,
   type InsertApprovalAction,
+  type EvaluationCriteriaTemplate,
+  type InsertEvaluationCriteriaTemplate,
+  type EvaluationCriterion,
+  type InsertEvaluationCriterion,
+  type RequestEvaluationConfig,
+  type InsertRequestEvaluationConfig,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql, asc } from "drizzle-orm";
@@ -202,6 +211,26 @@ export interface IStorage {
   getApprovalAction(id: string): Promise<ApprovalAction | undefined>;
   createApprovalAction(action: InsertApprovalAction): Promise<ApprovalAction>;
   listApprovalActions(instanceId: string): Promise<ApprovalAction[]>;
+  
+  // ============ EVALUATION CRITERIA TEMPLATES (RF-21) ============
+  getEvaluationCriteriaTemplate(id: string): Promise<EvaluationCriteriaTemplate | undefined>;
+  createEvaluationCriteriaTemplate(template: InsertEvaluationCriteriaTemplate): Promise<EvaluationCriteriaTemplate>;
+  updateEvaluationCriteriaTemplate(id: string, updates: Partial<InsertEvaluationCriteriaTemplate>): Promise<EvaluationCriteriaTemplate | undefined>;
+  deleteEvaluationCriteriaTemplate(id: string): Promise<boolean>;
+  listEvaluationCriteriaTemplates(organizationId: string): Promise<EvaluationCriteriaTemplate[]>;
+  getDefaultEvaluationTemplate(organizationId: string): Promise<EvaluationCriteriaTemplate | undefined>;
+  
+  // ============ EVALUATION CRITERIA ============
+  getEvaluationCriterion(id: string): Promise<EvaluationCriterion | undefined>;
+  createEvaluationCriterion(criterion: InsertEvaluationCriterion): Promise<EvaluationCriterion>;
+  updateEvaluationCriterion(id: string, updates: Partial<InsertEvaluationCriterion>): Promise<EvaluationCriterion | undefined>;
+  deleteEvaluationCriterion(id: string): Promise<boolean>;
+  listEvaluationCriteria(templateId: string): Promise<EvaluationCriterion[]>;
+  
+  // ============ REQUEST EVALUATION CONFIG ============
+  getRequestEvaluationConfig(requestId: string): Promise<RequestEvaluationConfig | undefined>;
+  createRequestEvaluationConfig(config: InsertRequestEvaluationConfig): Promise<RequestEvaluationConfig>;
+  updateRequestEvaluationConfig(requestId: string, updates: Partial<InsertRequestEvaluationConfig>): Promise<RequestEvaluationConfig | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -853,6 +882,97 @@ export class DatabaseStorage implements IStorage {
     return db.select().from(approvalActions)
       .where(eq(approvalActions.instanceId, instanceId))
       .orderBy(asc(approvalActions.createdAt));
+  }
+
+  // ============ EVALUATION CRITERIA TEMPLATES (RF-21) ============
+  async getEvaluationCriteriaTemplate(id: string): Promise<EvaluationCriteriaTemplate | undefined> {
+    const [template] = await db.select().from(evaluationCriteriaTemplates).where(eq(evaluationCriteriaTemplates.id, id));
+    return template || undefined;
+  }
+
+  async createEvaluationCriteriaTemplate(template: InsertEvaluationCriteriaTemplate): Promise<EvaluationCriteriaTemplate> {
+    const [created] = await db.insert(evaluationCriteriaTemplates).values(template).returning();
+    return created;
+  }
+
+  async updateEvaluationCriteriaTemplate(id: string, updates: Partial<InsertEvaluationCriteriaTemplate>): Promise<EvaluationCriteriaTemplate | undefined> {
+    const [updated] = await db.update(evaluationCriteriaTemplates)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(evaluationCriteriaTemplates.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async deleteEvaluationCriteriaTemplate(id: string): Promise<boolean> {
+    // First delete all criteria associated with this template
+    await db.delete(evaluationCriteria).where(eq(evaluationCriteria.templateId, id));
+    const result = await db.delete(evaluationCriteriaTemplates).where(eq(evaluationCriteriaTemplates.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  async listEvaluationCriteriaTemplates(organizationId: string): Promise<EvaluationCriteriaTemplate[]> {
+    return db.select().from(evaluationCriteriaTemplates)
+      .where(eq(evaluationCriteriaTemplates.organizationId, organizationId))
+      .orderBy(desc(evaluationCriteriaTemplates.createdAt));
+  }
+
+  async getDefaultEvaluationTemplate(organizationId: string): Promise<EvaluationCriteriaTemplate | undefined> {
+    const [template] = await db.select().from(evaluationCriteriaTemplates)
+      .where(and(
+        eq(evaluationCriteriaTemplates.organizationId, organizationId),
+        eq(evaluationCriteriaTemplates.isDefault, true),
+        eq(evaluationCriteriaTemplates.isActive, true)
+      ));
+    return template || undefined;
+  }
+
+  // ============ EVALUATION CRITERIA ============
+  async getEvaluationCriterion(id: string): Promise<EvaluationCriterion | undefined> {
+    const [criterion] = await db.select().from(evaluationCriteria).where(eq(evaluationCriteria.id, id));
+    return criterion || undefined;
+  }
+
+  async createEvaluationCriterion(criterion: InsertEvaluationCriterion): Promise<EvaluationCriterion> {
+    const [created] = await db.insert(evaluationCriteria).values(criterion).returning();
+    return created;
+  }
+
+  async updateEvaluationCriterion(id: string, updates: Partial<InsertEvaluationCriterion>): Promise<EvaluationCriterion | undefined> {
+    const [updated] = await db.update(evaluationCriteria)
+      .set(updates)
+      .where(eq(evaluationCriteria.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async deleteEvaluationCriterion(id: string): Promise<boolean> {
+    const result = await db.delete(evaluationCriteria).where(eq(evaluationCriteria.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  async listEvaluationCriteria(templateId: string): Promise<EvaluationCriterion[]> {
+    return db.select().from(evaluationCriteria)
+      .where(eq(evaluationCriteria.templateId, templateId))
+      .orderBy(asc(evaluationCriteria.sortOrder));
+  }
+
+  // ============ REQUEST EVALUATION CONFIG ============
+  async getRequestEvaluationConfig(requestId: string): Promise<RequestEvaluationConfig | undefined> {
+    const [config] = await db.select().from(requestEvaluationConfig).where(eq(requestEvaluationConfig.requestId, requestId));
+    return config || undefined;
+  }
+
+  async createRequestEvaluationConfig(config: InsertRequestEvaluationConfig): Promise<RequestEvaluationConfig> {
+    const [created] = await db.insert(requestEvaluationConfig).values(config).returning();
+    return created;
+  }
+
+  async updateRequestEvaluationConfig(requestId: string, updates: Partial<InsertRequestEvaluationConfig>): Promise<RequestEvaluationConfig | undefined> {
+    const [updated] = await db.update(requestEvaluationConfig)
+      .set(updates)
+      .where(eq(requestEvaluationConfig.requestId, requestId))
+      .returning();
+    return updated || undefined;
   }
 }
 

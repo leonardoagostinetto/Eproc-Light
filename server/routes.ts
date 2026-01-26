@@ -2594,5 +2594,247 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
     }
   });
 
+  // ============ EVALUATION CRITERIA TEMPLATES (RF-21) ============
+  
+  // List all templates for organization
+  app.get("/api/evaluation-templates", protectedRoute, requirePermission("requests:update"), async (req: Request, res: Response) => {
+    try {
+      const templates = await storage.listEvaluationCriteriaTemplates(req.organizationId!);
+      
+      // Enrich templates with criteria
+      const enrichedTemplates = await Promise.all(templates.map(async (template) => {
+        const criteria = await storage.listEvaluationCriteria(template.id);
+        return { ...template, criteria };
+      }));
+      
+      res.json(enrichedTemplates);
+    } catch (error) {
+      console.error("Error listing evaluation templates:", error);
+      res.status(500).json({ error: "Falha ao listar templates de avaliação" });
+    }
+  });
+  
+  // Get a specific template with criteria
+  app.get("/api/evaluation-templates/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const templateId = getParam(req.params.id);
+      const template = await storage.getEvaluationCriteriaTemplate(templateId);
+      if (!template) {
+        return res.status(404).json({ error: "Template não encontrado" });
+      }
+      if (template.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Acesso não autorizado" });
+      }
+      
+      const criteria = await storage.listEvaluationCriteria(template.id);
+      res.json({ ...template, criteria });
+    } catch (error) {
+      console.error("Error getting evaluation template:", error);
+      res.status(500).json({ error: "Falha ao obter template de avaliação" });
+    }
+  });
+  
+  // Create new template
+  app.post("/api/evaluation-templates", protectedRoute, requirePermission("requests:update"), async (req: Request, res: Response) => {
+    try {
+      const { criteria, ...templateData } = req.body;
+      
+      // If setting as default, unset other defaults
+      if (templateData.isDefault) {
+        const existingDefault = await storage.getDefaultEvaluationTemplate(req.organizationId!);
+        if (existingDefault) {
+          await storage.updateEvaluationCriteriaTemplate(existingDefault.id, { isDefault: false });
+        }
+      }
+      
+      const template = await storage.createEvaluationCriteriaTemplate({
+        ...templateData,
+        organizationId: req.organizationId!,
+      });
+      
+      // Create criteria if provided
+      if (criteria && Array.isArray(criteria)) {
+        for (let i = 0; i < criteria.length; i++) {
+          await storage.createEvaluationCriterion({
+            ...criteria[i],
+            templateId: template.id,
+            sortOrder: i,
+          });
+        }
+      }
+      
+      const allCriteria = await storage.listEvaluationCriteria(template.id);
+      res.status(201).json({ ...template, criteria: allCriteria });
+    } catch (error) {
+      console.error("Error creating evaluation template:", error);
+      res.status(500).json({ error: "Falha ao criar template de avaliação" });
+    }
+  });
+  
+  // Update template
+  app.patch("/api/evaluation-templates/:id", protectedRoute, requirePermission("requests:update"), async (req: Request, res: Response) => {
+    try {
+      const templateId = getParam(req.params.id);
+      const template = await storage.getEvaluationCriteriaTemplate(templateId);
+      if (!template) {
+        return res.status(404).json({ error: "Template não encontrado" });
+      }
+      if (template.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Acesso não autorizado" });
+      }
+      
+      const { criteria, ...templateData } = req.body;
+      
+      // If setting as default, unset other defaults
+      if (templateData.isDefault && !template.isDefault) {
+        const existingDefault = await storage.getDefaultEvaluationTemplate(req.organizationId!);
+        if (existingDefault && existingDefault.id !== template.id) {
+          await storage.updateEvaluationCriteriaTemplate(existingDefault.id, { isDefault: false });
+        }
+      }
+      
+      const updated = await storage.updateEvaluationCriteriaTemplate(templateId, templateData);
+      
+      // Update criteria if provided
+      if (criteria && Array.isArray(criteria)) {
+        // Delete existing criteria not in the new list
+        const existingCriteria = await storage.listEvaluationCriteria(template.id);
+        const newCriteriaIds = criteria.filter((c: any) => c.id).map((c: any) => c.id);
+        
+        for (const existing of existingCriteria) {
+          if (!newCriteriaIds.includes(existing.id)) {
+            await storage.deleteEvaluationCriterion(existing.id);
+          }
+        }
+        
+        // Update or create criteria
+        for (let i = 0; i < criteria.length; i++) {
+          const crit = criteria[i];
+          if (crit.id) {
+            await storage.updateEvaluationCriterion(crit.id, { ...crit, sortOrder: i });
+          } else {
+            await storage.createEvaluationCriterion({
+              ...crit,
+              templateId: template.id,
+              sortOrder: i,
+            });
+          }
+        }
+      }
+      
+      const allCriteria = await storage.listEvaluationCriteria(template.id);
+      res.json({ ...updated, criteria: allCriteria });
+    } catch (error) {
+      console.error("Error updating evaluation template:", error);
+      res.status(500).json({ error: "Falha ao atualizar template de avaliação" });
+    }
+  });
+  
+  // Delete template
+  app.delete("/api/evaluation-templates/:id", protectedRoute, requirePermission("requests:update"), async (req: Request, res: Response) => {
+    try {
+      const templateId = getParam(req.params.id);
+      const template = await storage.getEvaluationCriteriaTemplate(templateId);
+      if (!template) {
+        return res.status(404).json({ error: "Template não encontrado" });
+      }
+      if (template.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Acesso não autorizado" });
+      }
+      
+      await storage.deleteEvaluationCriteriaTemplate(templateId);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting evaluation template:", error);
+      res.status(500).json({ error: "Falha ao excluir template de avaliação" });
+    }
+  });
+  
+  // Get default template
+  app.get("/api/evaluation-templates/default", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const template = await storage.getDefaultEvaluationTemplate(req.organizationId!);
+      if (!template) {
+        return res.json(null);
+      }
+      
+      const criteria = await storage.listEvaluationCriteria(template.id);
+      res.json({ ...template, criteria });
+    } catch (error) {
+      console.error("Error getting default evaluation template:", error);
+      res.status(500).json({ error: "Falha ao obter template padrão" });
+    }
+  });
+  
+  // Get request evaluation config
+  app.get("/api/requests/:id/evaluation-config", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const requestId = getParam(req.params.id);
+      const request = await storage.getRequest(requestId);
+      if (!request) {
+        return res.status(404).json({ error: "Requisição não encontrada" });
+      }
+      if (request.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Acesso não autorizado" });
+      }
+      
+      const config = await storage.getRequestEvaluationConfig(requestId);
+      if (!config) {
+        // Return default template if no specific config
+        const defaultTemplate = await storage.getDefaultEvaluationTemplate(req.organizationId!);
+        if (defaultTemplate) {
+          const criteria = await storage.listEvaluationCriteria(defaultTemplate.id);
+          return res.json({ template: { ...defaultTemplate, criteria }, customCriteria: null });
+        }
+        return res.json(null);
+      }
+      
+      let template = null;
+      if (config.templateId) {
+        template = await storage.getEvaluationCriteriaTemplate(config.templateId);
+        if (template) {
+          const criteria = await storage.listEvaluationCriteria(template.id);
+          template = { ...template, criteria };
+        }
+      }
+      
+      res.json({ ...config, template });
+    } catch (error) {
+      console.error("Error getting request evaluation config:", error);
+      res.status(500).json({ error: "Falha ao obter configuração de avaliação" });
+    }
+  });
+  
+  // Set request evaluation config
+  app.post("/api/requests/:id/evaluation-config", protectedRoute, requirePermission("requests:update"), async (req: Request, res: Response) => {
+    try {
+      const requestId = getParam(req.params.id);
+      const request = await storage.getRequest(requestId);
+      if (!request) {
+        return res.status(404).json({ error: "Requisição não encontrada" });
+      }
+      if (request.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Acesso não autorizado" });
+      }
+      
+      const existing = await storage.getRequestEvaluationConfig(requestId);
+      let config;
+      
+      if (existing) {
+        config = await storage.updateRequestEvaluationConfig(requestId, req.body);
+      } else {
+        config = await storage.createRequestEvaluationConfig({
+          requestId: requestId,
+          ...req.body,
+        });
+      }
+      
+      res.json(config);
+    } catch (error) {
+      console.error("Error setting request evaluation config:", error);
+      res.status(500).json({ error: "Falha ao configurar avaliação da requisição" });
+    }
+  });
+
   return httpServer;
 }
