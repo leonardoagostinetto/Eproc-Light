@@ -23,6 +23,14 @@ The platform is built with a multi-tenant design, ensuring organization-level is
 -   **Real-time Notifications**: Implemented with WebSockets for instant updates, a notification bell UI component, and various notification types (e.g., proposal received, RFP published, deadline reminders). Notifications are stored in a database and include read/unread status.
 -   **Brazilian Fiscal Compliance**: Incorporates CNPJ validation, NCM product codes, CFOP operation codes, and handles interstate ICMS rates. The system includes tax fields (ICMS, IPI, PIS, COFINS) on proposal items and supports different fiscal regimes (Simples Nacional, Lucro Presumido, Lucro Real).
 -   **Proposal Evaluation Workflow**: Provides a detailed view of proposals, a side-by-side comparison tool, and a configurable weighted scoring system (e.g., price, quality, delivery, technical). It supports accepting or rejecting proposals with status updates.
+-   **Advanced Proposal Analysis (RF-30 to RF-35)**: Complete proposal analysis system. Features include:
+    - ComparisonEngine for automatic analysis and ranking of proposals
+    - Automatic price classification with visual badges (🥇🥈🥉)
+    - Non-financial factors comparison (lead time, coverage, payment terms, freight)
+    - Real-time benchmark with historical price tracking (price_history table)
+    - Enhanced visualization with summary dashboard and per-item analysis
+    - Price history recording when proposals are submitted
+    - Admin backfill endpoint for populating historical data
 -   **Configurable Approval Workflows (RF-11)**: Full approval workflow system with configurable multi-step sequential flows. Features include:
     - Admin workflow management (/admin/workflows) with visual step builder
     - Flexible approver types: by role, specific user, or cost center manager
