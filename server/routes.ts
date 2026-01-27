@@ -739,6 +739,26 @@ export async function registerRoutes(
         });
         wsServer.broadcast(notification);
         
+        // RF-57: Send notifications to suppliers with matching alert preferences
+        try {
+          const matchingAlerts = await storage.getMatchingSupplierAlerts(request);
+          for (const alert of matchingAlerts) {
+            const supplierNotification = await storage.createNotification({
+              organizationId: request.organizationId,
+              userId: alert.userId,
+              type: "new_opportunity",
+              title: "Nova Oportunidade Disponível",
+              message: `Uma nova ${request.type.toUpperCase()} foi publicada: "${request.title}"`,
+              link: `/supplier/opportunities/${request.id}`,
+              metadata: { requestId: request.id, code: request.code, type: request.type },
+              read: false,
+            });
+            wsServer.broadcast(supplierNotification);
+          }
+        } catch (alertError) {
+          console.error("Error sending supplier alerts:", alertError);
+        }
+        
         // Audit log: request published
         try {
           await auditService.logFromRequest(req, "publish", "request", request.id, {
@@ -3747,6 +3767,215 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
     } catch (error) {
       console.error("Error fetching entity audit logs:", error);
       res.status(500).json({ error: "Falha ao buscar logs de auditoria da entidade" });
+    }
+  });
+
+  // ============ SUPPLIER PORTAL (RF-55 to RF-59) ============
+  
+  // RF-55 & RF-56: List published opportunities with search and filters
+  app.get("/api/supplier/opportunities", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { search, category, type, region, minVolume, maxVolume, limit, offset } = req.query;
+      
+      const opportunities = await storage.listPublishedOpportunities({
+        search: search as string,
+        category: category as string,
+        type: type as string,
+        region: region as string,
+        minVolume: minVolume ? parseInt(minVolume as string) : undefined,
+        maxVolume: maxVolume ? parseInt(maxVolume as string) : undefined,
+        limit: limit ? parseInt(limit as string) : 20,
+        offset: offset ? parseInt(offset as string) : 0,
+      });
+      
+      const total = await storage.countPublishedOpportunities({
+        search: search as string,
+        category: category as string,
+        type: type as string,
+        region: region as string,
+        minVolume: minVolume ? parseInt(minVolume as string) : undefined,
+        maxVolume: maxVolume ? parseInt(maxVolume as string) : undefined,
+      });
+      
+      // Get items for each opportunity to calculate total volume and get categories
+      const opportunitiesWithDetails = await Promise.all(
+        opportunities.map(async (opp) => {
+          const items = await storage.listRequestItems(opp.id);
+          const totalVolume = items.reduce((sum, item) => sum + (item.quantity || 0), 0);
+          const categories = [...new Set(items.map(item => item.category).filter(Boolean))];
+          
+          // Get organization name
+          const org = await storage.getOrganization(opp.organizationId);
+          
+          return {
+            ...opp,
+            buyerName: org?.name || "Empresa",
+            itemCount: items.length,
+            totalVolume,
+            categories,
+          };
+        })
+      );
+      
+      res.json({
+        opportunities: opportunitiesWithDetails,
+        total,
+        limit: limit ? parseInt(limit as string) : 20,
+        offset: offset ? parseInt(offset as string) : 0,
+      });
+    } catch (error) {
+      console.error("Error fetching opportunities:", error);
+      res.status(500).json({ error: "Falha ao buscar oportunidades" });
+    }
+  });
+  
+  // Get single opportunity details for suppliers
+  app.get("/api/supplier/opportunities/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { id } = req.params;
+      const request = await storage.getRequest(id);
+      
+      if (!request) {
+        return res.status(404).json({ error: "Oportunidade não encontrada" });
+      }
+      
+      // Only show published opportunities
+      if (request.status !== "published") {
+        return res.status(404).json({ error: "Oportunidade não disponível" });
+      }
+      
+      const items = await storage.listRequestItems(id);
+      const org = await storage.getOrganization(request.organizationId);
+      
+      res.json({
+        ...request,
+        buyerName: org?.name || "Empresa",
+        items,
+      });
+    } catch (error) {
+      console.error("Error fetching opportunity:", error);
+      res.status(500).json({ error: "Falha ao buscar oportunidade" });
+    }
+  });
+  
+  // RF-57: Supplier alert preferences
+  app.get("/api/supplier/alert-preferences", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const userId = req.userId!;
+      const prefs = await storage.getSupplierAlertPreferences(userId);
+      res.json(prefs || null);
+    } catch (error) {
+      console.error("Error fetching alert preferences:", error);
+      res.status(500).json({ error: "Falha ao buscar preferências de alerta" });
+    }
+  });
+  
+  app.post("/api/supplier/alert-preferences", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const userId = req.userId!;
+      const { companyId, categories, regions, types, minVolume, maxVolume, active } = req.body;
+      
+      // Check if preferences already exist
+      const existing = await storage.getSupplierAlertPreferences(userId);
+      
+      if (existing) {
+        const updated = await storage.updateSupplierAlertPreferences(existing.id, {
+          categories,
+          regions,
+          types,
+          minVolume,
+          maxVolume,
+          active: active ?? true,
+        });
+        return res.json(updated);
+      }
+      
+      const prefs = await storage.createSupplierAlertPreferences({
+        userId,
+        companyId: companyId || null,
+        categories: categories || [],
+        regions: regions || [],
+        types: types || [],
+        minVolume,
+        maxVolume,
+        active: active ?? true,
+      });
+      
+      res.status(201).json(prefs);
+    } catch (error) {
+      console.error("Error saving alert preferences:", error);
+      res.status(500).json({ error: "Falha ao salvar preferências de alerta" });
+    }
+  });
+  
+  app.put("/api/supplier/alert-preferences", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const userId = req.userId!;
+      const { categories, regions, types, minVolume, maxVolume, active } = req.body;
+      
+      const existing = await storage.getSupplierAlertPreferences(userId);
+      
+      if (!existing) {
+        return res.status(404).json({ error: "Preferências não encontradas" });
+      }
+      
+      const updated = await storage.updateSupplierAlertPreferences(existing.id, {
+        categories,
+        regions,
+        types,
+        minVolume,
+        maxVolume,
+        active,
+      });
+      
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating alert preferences:", error);
+      res.status(500).json({ error: "Falha ao atualizar preferências de alerta" });
+    }
+  });
+  
+  // RF-59: Supplier's proposals tracking
+  app.get("/api/supplier/my-proposals", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const userId = req.userId!;
+      
+      // Get user to find their company
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(404).json({ error: "Usuário não encontrado" });
+      }
+      
+      // Get all companies the user might be associated with
+      const companies = await storage.listCompanies(user.organizationId, { type: "supplier" });
+      
+      // For demo purposes, get proposals from all supplier companies in the organization
+      // In a real scenario, you'd have a direct user-company link
+      let allProposals: any[] = [];
+      
+      for (const company of companies) {
+        const proposals = await storage.listProposalsByCompany(company.id);
+        allProposals = allProposals.concat(proposals.map(p => ({ ...p, companyName: company.name })));
+      }
+      
+      // Enrich proposals with request information
+      const enrichedProposals = await Promise.all(
+        allProposals.map(async (proposal) => {
+          const request = await storage.getRequest(proposal.requestId);
+          return {
+            ...proposal,
+            requestTitle: request?.title || "Requisição não encontrada",
+            requestCode: request?.code || "",
+            requestStatus: request?.status || "",
+            requestDeadline: request?.deadline,
+          };
+        })
+      );
+      
+      res.json(enrichedProposals);
+    } catch (error) {
+      console.error("Error fetching supplier proposals:", error);
+      res.status(500).json({ error: "Falha ao buscar propostas" });
     }
   });
 

@@ -28,6 +28,7 @@ import {
   chatParticipants,
   chatMessages,
   auditLogs,
+  supplierAlertPreferences,
   type User, 
   type InsertUser,
   type Organization,
@@ -84,6 +85,8 @@ import {
   type InsertChatMessage,
   type AuditLog,
   type InsertAuditLog,
+  type SupplierAlertPreferences,
+  type InsertSupplierAlertPreferences,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql, asc, ilike, gte, lte } from "drizzle-orm";
@@ -299,6 +302,32 @@ export interface IStorage {
     startDate?: Date;
     endDate?: Date;
   }): Promise<number>;
+  
+  // ============ SUPPLIER PORTAL (RF-55 to RF-59) ============
+  listPublishedOpportunities(filters?: {
+    search?: string;
+    category?: string;
+    type?: string;
+    region?: string;
+    minVolume?: number;
+    maxVolume?: number;
+    limit?: number;
+    offset?: number;
+  }): Promise<Request[]>;
+  countPublishedOpportunities(filters?: {
+    search?: string;
+    category?: string;
+    type?: string;
+    region?: string;
+    minVolume?: number;
+    maxVolume?: number;
+  }): Promise<number>;
+  
+  // ============ SUPPLIER ALERT PREFERENCES (RF-57) ============
+  getSupplierAlertPreferences(userId: string): Promise<SupplierAlertPreferences | undefined>;
+  createSupplierAlertPreferences(prefs: InsertSupplierAlertPreferences): Promise<SupplierAlertPreferences>;
+  updateSupplierAlertPreferences(id: string, updates: Partial<InsertSupplierAlertPreferences>): Promise<SupplierAlertPreferences | undefined>;
+  getMatchingSupplierAlerts(request: Request): Promise<SupplierAlertPreferences[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1370,6 +1399,113 @@ export class DatabaseStorage implements IStorage {
     }).from(auditLogs).where(and(...conditions));
     
     return Number(result[0]?.count) || 0;
+  }
+
+  // ============ SUPPLIER PORTAL (RF-55 to RF-59) ============
+  async listPublishedOpportunities(filters?: {
+    search?: string;
+    category?: string;
+    type?: string;
+    region?: string;
+    minVolume?: number;
+    maxVolume?: number;
+    limit?: number;
+    offset?: number;
+  }): Promise<Request[]> {
+    const conditions: any[] = [eq(requests.status, "published")];
+    
+    if (filters?.search) {
+      conditions.push(
+        sql`(${requests.title} ILIKE ${'%' + filters.search + '%'} OR ${requests.description} ILIKE ${'%' + filters.search + '%'} OR ${requests.code} ILIKE ${'%' + filters.search + '%'})`
+      );
+    }
+    if (filters?.type) {
+      conditions.push(eq(requests.type, filters.type));
+    }
+    if (filters?.region) {
+      conditions.push(ilike(requests.deliveryLocation, `%${filters.region}%`));
+    }
+    
+    let query = db.select().from(requests).where(and(...conditions)).orderBy(desc(requests.publishedAt));
+    
+    if (filters?.limit) {
+      query = query.limit(filters.limit) as any;
+    }
+    if (filters?.offset) {
+      query = query.offset(filters.offset) as any;
+    }
+    
+    return query;
+  }
+
+  async countPublishedOpportunities(filters?: {
+    search?: string;
+    category?: string;
+    type?: string;
+    region?: string;
+    minVolume?: number;
+    maxVolume?: number;
+  }): Promise<number> {
+    const conditions: any[] = [eq(requests.status, "published")];
+    
+    if (filters?.search) {
+      conditions.push(
+        sql`(${requests.title} ILIKE ${'%' + filters.search + '%'} OR ${requests.description} ILIKE ${'%' + filters.search + '%'} OR ${requests.code} ILIKE ${'%' + filters.search + '%'})`
+      );
+    }
+    if (filters?.type) {
+      conditions.push(eq(requests.type, filters.type));
+    }
+    if (filters?.region) {
+      conditions.push(ilike(requests.deliveryLocation, `%${filters.region}%`));
+    }
+    
+    const result = await db.select({
+      count: sql<number>`COUNT(*)`
+    }).from(requests).where(and(...conditions));
+    
+    return Number(result[0]?.count) || 0;
+  }
+
+  // ============ SUPPLIER ALERT PREFERENCES (RF-57) ============
+  async getSupplierAlertPreferences(userId: string): Promise<SupplierAlertPreferences | undefined> {
+    const [prefs] = await db.select().from(supplierAlertPreferences).where(eq(supplierAlertPreferences.userId, userId));
+    return prefs || undefined;
+  }
+
+  async createSupplierAlertPreferences(prefs: InsertSupplierAlertPreferences): Promise<SupplierAlertPreferences> {
+    const [newPrefs] = await db.insert(supplierAlertPreferences).values(prefs).returning();
+    return newPrefs;
+  }
+
+  async updateSupplierAlertPreferences(id: string, updates: Partial<InsertSupplierAlertPreferences>): Promise<SupplierAlertPreferences | undefined> {
+    const [updated] = await db.update(supplierAlertPreferences)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(supplierAlertPreferences.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async getMatchingSupplierAlerts(request: Request): Promise<SupplierAlertPreferences[]> {
+    const allPrefs = await db.select().from(supplierAlertPreferences)
+      .where(eq(supplierAlertPreferences.active, true));
+    
+    return allPrefs.filter(pref => {
+      if (pref.types && pref.types.length > 0) {
+        if (!pref.types.includes(request.type)) {
+          return false;
+        }
+      }
+      if (pref.regions && pref.regions.length > 0 && request.deliveryLocation) {
+        const matchesRegion = pref.regions.some(region => 
+          request.deliveryLocation?.toLowerCase().includes(region.toLowerCase())
+        );
+        if (!matchesRegion) {
+          return false;
+        }
+      }
+      return true;
+    });
   }
 }
 

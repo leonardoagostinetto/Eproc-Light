@@ -50,8 +50,9 @@ export function AppSidebar() {
   const supplierMenu = [
     { title: "Portal do Fornecedor", icon: Briefcase, url: "/supplier/dashboard" },
     { title: "Oportunidades", icon: FileText, url: "/supplier/opportunities" },
+    { title: "Minhas Propostas", icon: FileCheck, url: "/supplier/my-proposals" },
     { title: "Questionários", icon: ClipboardList, url: "/supplier/questionnaires" },
-    { title: "Documentos", icon: FileCheck, url: "/supplier/documents" },
+    { title: "Documentos", icon: ScrollText, url: "/supplier/documents" },
     { title: "Meus Pedidos", icon: ShoppingBag, url: "/supplier/orders" },
     { title: "Perfil", icon: UserCircle, url: "/supplier/profile" },
   ];

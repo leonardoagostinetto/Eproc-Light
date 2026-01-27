@@ -33,6 +33,7 @@ import SupplierProfilePage from "@/pages/supplier/SupplierProfilePage";
 import SupplierQuestionnairesPage from "@/pages/supplier/SupplierQuestionnairesPage";
 import QuestionnaireResponsePage from "@/pages/supplier/QuestionnaireResponsePage";
 import SupplierDocumentsPage from "@/pages/supplier/SupplierDocumentsPage";
+import SupplierMyProposalsPage from "@/pages/supplier/SupplierMyProposalsPage";
 import OrganizationPage from "@/pages/settings/OrganizationPage";
 import AdminDashboardPage from "@/pages/admin/AdminDashboardPage";
 import AdminUsersPage from "@/pages/admin/AdminUsersPage";
@@ -266,6 +267,12 @@ function Router() {
       <Route path="/supplier/opportunities/:id/proposal">
         <MainLayout>
           <SupplierProposalPage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/supplier/my-proposals">
+        <MainLayout>
+          <SupplierMyProposalsPage />
         </MainLayout>
       </Route>
 

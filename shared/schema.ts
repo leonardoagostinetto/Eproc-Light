@@ -904,3 +904,33 @@ export const auditLogsRelations = relations(auditLogs, ({ one }) => ({
 export const insertAuditLogSchema = createInsertSchema(auditLogs).omit({ id: true, createdAt: true });
 export type InsertAuditLog = z.infer<typeof insertAuditLogSchema>;
 export type AuditLog = typeof auditLogs.$inferSelect;
+
+// ============ SUPPLIER ALERT PREFERENCES (RF-57) ============
+export const supplierAlertPreferences = pgTable("supplier_alert_preferences", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  companyId: varchar("company_id", { length: 36 }).notNull(),
+  userId: varchar("user_id", { length: 36 }).notNull(),
+  categories: text("categories").array(),
+  regions: text("regions").array(),
+  types: text("types").array(),
+  minVolume: integer("min_volume"),
+  maxVolume: integer("max_volume"),
+  active: boolean("active").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const supplierAlertPreferencesRelations = relations(supplierAlertPreferences, ({ one }) => ({
+  company: one(companies, {
+    fields: [supplierAlertPreferences.companyId],
+    references: [companies.id],
+  }),
+  user: one(users, {
+    fields: [supplierAlertPreferences.userId],
+    references: [users.id],
+  }),
+}));
+
+export const insertSupplierAlertPreferencesSchema = createInsertSchema(supplierAlertPreferences).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertSupplierAlertPreferences = z.infer<typeof insertSupplierAlertPreferencesSchema>;
+export type SupplierAlertPreferences = typeof supplierAlertPreferences.$inferSelect;
