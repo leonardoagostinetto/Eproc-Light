@@ -68,6 +68,14 @@ The platform is built with a multi-tenant design, ensuring organization-level is
     - Filters by entity type, action, date range, and user
     - Full traceability with IP address and user agent tracking
     - Database table: audit_logs with fields for action, entityType, entityId, oldData, newData, userId, organizationId
+-   **Supplier Portal Module (RF-55 to RF-59)**: Complete supplier-facing portal for opportunity discovery and proposal management. Features include:
+    - **Opportunity Search (RF-55)**: Suppliers can browse all published opportunities with real-time search by keyword
+    - **Advanced Filters (RF-56)**: Filter by category, type (RFP/RFQ/RFI), region, and volume range
+    - **Alert Preferences (RF-57)**: Configurable notification preferences for new opportunities matching supplier interests (categories, regions, types). Automatic notifications sent when matching requests are published
+    - **Proposal Tracking (RF-59)**: Dedicated page (/supplier/my-proposals) showing all submitted proposals with status tracking, statistics dashboard (total, pending, accepted, rejected)
+    - API endpoints: GET /api/supplier/opportunities, GET /api/supplier/opportunities/:id, GET/POST/PUT /api/supplier/alert-preferences, GET /api/supplier/my-proposals
+    - Database table: supplier_alert_preferences with userId, categories[], regions[], types[], minVolume, maxVolume, active
+    - Middleware: extractUserId middleware for supplier endpoints (doesn't require organization)
 -   **Product Catalog & Suppliers Separation**: Dedicated pages for a product catalog with NCM codes and pricing, and a supplier directory displaying CNPJ, state codes, and fiscal regimes.
 -   **UI/UX**: Features a professional landing page, a dashboard for buyers, a portal for suppliers, and an "Admin God View." The visual identity uses Navy Blue (#003467) as primary and Green (#3DDE59) as accent.
 
