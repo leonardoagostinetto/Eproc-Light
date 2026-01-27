@@ -24,6 +24,9 @@ import {
   insertApprovalWorkflowRuleSchema,
   insertApprovalInstanceSchema,
   insertApprovalActionSchema,
+  insertCartItemSchema,
+  insertOrderSchema,
+  insertOrderItemSchema,
 } from "@shared/schema";
 import { wsServer } from "./websocket";
 import { hasPermission, type Permission } from "@shared/permissions";
@@ -3995,6 +3998,335 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
     } catch (error) {
       console.error("Error fetching supplier proposals:", error);
       res.status(500).json({ error: "Falha ao buscar propostas" });
+    }
+  });
+
+  // ============ CART (RF-60 to RF-65) ============
+  
+  // GET /api/cart - Get all cart items for the current user with summary
+  app.get("/api/cart", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const userId = req.appUser!.id;
+      const organizationId = req.organizationId!;
+      
+      const items = await storage.getCartItems(userId, organizationId);
+      const summary = await storage.getCartSummary(userId, organizationId);
+      
+      res.json({
+        items,
+        summary,
+      });
+    } catch (error) {
+      console.error("Error fetching cart:", error);
+      res.status(500).json({ error: "Falha ao buscar carrinho" });
+    }
+  });
+  
+  // POST /api/cart - Add item to cart
+  app.post("/api/cart", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const userId = req.appUser!.id;
+      const organizationId = req.organizationId!;
+      
+      const { 
+        productId, 
+        productName, 
+        productCategory, 
+        productNcmCode,
+        quantity, 
+        unitPrice, 
+        supplierId, 
+        supplierName, 
+        contractId, 
+        hasContract, 
+        mode,
+        metadata,
+      } = req.body;
+      
+      if (!productName) {
+        return res.status(400).json({ error: "Nome do produto é obrigatório" });
+      }
+      
+      if (!quantity || quantity < 1) {
+        return res.status(400).json({ error: "Quantidade deve ser maior que zero" });
+      }
+      
+      if (!unitPrice || parseFloat(unitPrice) <= 0) {
+        return res.status(400).json({ error: "Preço unitário deve ser maior que zero" });
+      }
+      
+      const cartItem = await storage.addToCart({
+        userId,
+        organizationId,
+        productId: productId || null,
+        productName,
+        productCategory: productCategory || null,
+        productNcmCode: productNcmCode || null,
+        quantity: parseInt(quantity),
+        unitPrice: unitPrice.toString(),
+        supplierId: supplierId || null,
+        supplierName: supplierName || null,
+        contractId: contractId || null,
+        hasContract: hasContract ?? false,
+        mode: mode || "checkout",
+        metadata: metadata || null,
+      });
+      
+      res.status(201).json(cartItem);
+    } catch (error) {
+      console.error("Error adding to cart:", error);
+      res.status(500).json({ error: "Falha ao adicionar ao carrinho" });
+    }
+  });
+  
+  // PUT /api/cart/:id - Update cart item
+  app.put("/api/cart/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const userId = req.appUser!.id;
+      const organizationId = req.organizationId!;
+      const { id } = req.params;
+      
+      const existingItem = await storage.getCartItem(id);
+      if (!existingItem) {
+        return res.status(404).json({ error: "Item não encontrado" });
+      }
+      
+      if (existingItem.userId !== userId || existingItem.organizationId !== organizationId) {
+        return res.status(403).json({ error: "Acesso negado a este item" });
+      }
+      
+      const { quantity, unitPrice, mode, metadata } = req.body;
+      
+      const updates: any = {};
+      if (quantity !== undefined) {
+        if (quantity < 1) {
+          return res.status(400).json({ error: "Quantidade deve ser maior que zero" });
+        }
+        updates.quantity = parseInt(quantity);
+      }
+      if (unitPrice !== undefined) {
+        if (parseFloat(unitPrice) <= 0) {
+          return res.status(400).json({ error: "Preço unitário deve ser maior que zero" });
+        }
+        updates.unitPrice = unitPrice.toString();
+      }
+      if (mode !== undefined) {
+        if (!["checkout", "rfq"].includes(mode)) {
+          return res.status(400).json({ error: "Modo inválido. Use 'checkout' ou 'rfq'" });
+        }
+        updates.mode = mode;
+      }
+      if (metadata !== undefined) {
+        updates.metadata = metadata;
+      }
+      
+      const updatedItem = await storage.updateCartItem(id, updates);
+      res.json(updatedItem);
+    } catch (error) {
+      console.error("Error updating cart item:", error);
+      res.status(500).json({ error: "Falha ao atualizar item do carrinho" });
+    }
+  });
+  
+  // DELETE /api/cart/:id - Remove item from cart
+  app.delete("/api/cart/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const userId = req.appUser!.id;
+      const organizationId = req.organizationId!;
+      const { id } = req.params;
+      
+      const existingItem = await storage.getCartItem(id);
+      if (!existingItem) {
+        return res.status(404).json({ error: "Item não encontrado" });
+      }
+      
+      if (existingItem.userId !== userId || existingItem.organizationId !== organizationId) {
+        return res.status(403).json({ error: "Acesso negado a este item" });
+      }
+      
+      await storage.removeFromCart(id);
+      res.json({ success: true, message: "Item removido do carrinho" });
+    } catch (error) {
+      console.error("Error removing from cart:", error);
+      res.status(500).json({ error: "Falha ao remover item do carrinho" });
+    }
+  });
+  
+  // DELETE /api/cart - Clear entire cart
+  app.delete("/api/cart", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const userId = req.appUser!.id;
+      const organizationId = req.organizationId!;
+      
+      await storage.clearCart(userId, organizationId);
+      res.json({ success: true, message: "Carrinho limpo com sucesso" });
+    } catch (error) {
+      console.error("Error clearing cart:", error);
+      res.status(500).json({ error: "Falha ao limpar carrinho" });
+    }
+  });
+  
+  // PATCH /api/cart/mode - Change cart mode between 'checkout' and 'rfq'
+  app.patch("/api/cart/mode", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const userId = req.appUser!.id;
+      const organizationId = req.organizationId!;
+      const { mode } = req.body;
+      
+      if (!mode || !["checkout", "rfq"].includes(mode)) {
+        return res.status(400).json({ error: "Modo inválido. Use 'checkout' ou 'rfq'" });
+      }
+      
+      await storage.updateCartMode(userId, organizationId, mode);
+      
+      const items = await storage.getCartItems(userId, organizationId);
+      const summary = await storage.getCartSummary(userId, organizationId);
+      
+      res.json({
+        success: true,
+        message: `Modo do carrinho alterado para ${mode}`,
+        items,
+        summary,
+      });
+    } catch (error) {
+      console.error("Error updating cart mode:", error);
+      res.status(500).json({ error: "Falha ao alterar modo do carrinho" });
+    }
+  });
+  
+  // POST /api/cart/checkout - Create order from cart (direct checkout for contract items)
+  app.post("/api/cart/checkout", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const userId = req.appUser!.id;
+      const organizationId = req.organizationId!;
+      
+      const items = await storage.getCartItems(userId, organizationId);
+      
+      if (items.length === 0) {
+        return res.status(400).json({ error: "Carrinho vazio" });
+      }
+      
+      const checkoutItems = items.filter(item => item.hasContract);
+      
+      if (checkoutItems.length === 0) {
+        return res.status(400).json({ 
+          error: "Nenhum item com contrato no carrinho para checkout direto",
+          hint: "Apenas itens com contrato podem ser comprados diretamente. Use /api/cart/rfq para itens sem contrato."
+        });
+      }
+      
+      const subtotal = checkoutItems.reduce((sum, item) => {
+        return sum + (parseFloat(item.unitPrice) * item.quantity);
+      }, 0);
+      
+      const orderCode = await storage.generateOrderCode(organizationId);
+      
+      const supplierName = checkoutItems[0].supplierName;
+      const supplierId = checkoutItems[0].supplierId;
+      
+      const order = await storage.createOrder({
+        organizationId,
+        code: orderCode,
+        buyerId: userId,
+        supplierId: supplierId || undefined,
+        supplierName: supplierName || undefined,
+        status: "pending",
+        paymentStatus: "pending",
+        subtotal: subtotal.toFixed(2),
+        totalAmount: subtotal.toFixed(2),
+        currency: "BRL",
+        notes: `Pedido criado via checkout direto com ${checkoutItems.length} item(s)`,
+      });
+      
+      for (const item of checkoutItems) {
+        const totalPrice = parseFloat(item.unitPrice) * item.quantity;
+        await storage.createOrderItem({
+          orderId: order.id,
+          productId: item.productId || undefined,
+          productName: item.productName,
+          productCategory: item.productCategory || undefined,
+          ncmCode: item.productNcmCode || undefined,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          totalPrice: totalPrice.toFixed(2),
+        });
+      }
+      
+      await storage.clearCart(userId, organizationId);
+      
+      res.status(201).json({
+        success: true,
+        message: "Pedido criado com sucesso",
+        order,
+        itemCount: checkoutItems.length,
+      });
+    } catch (error) {
+      console.error("Error creating order from cart:", error);
+      res.status(500).json({ error: "Falha ao criar pedido" });
+    }
+  });
+  
+  // POST /api/cart/rfq - Create RFQ/Request from cart
+  app.post("/api/cart/rfq", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const userId = req.appUser!.id;
+      const organizationId = req.organizationId!;
+      const { title, description, deadline, deliveryLocation } = req.body;
+      
+      const items = await storage.getCartItems(userId, organizationId);
+      
+      if (items.length === 0) {
+        return res.status(400).json({ error: "Carrinho vazio" });
+      }
+      
+      const year = new Date().getFullYear();
+      const timestamp = Date.now().toString(36).toUpperCase().slice(-4);
+      const randomSuffix = Math.random().toString(36).substring(2, 5).toUpperCase();
+      const code = `RFQ-${year}-${timestamp}${randomSuffix}`;
+      
+      const requestTitle = title || `Solicitação de Cotação - ${items.length} item(s)`;
+      const requestDescription = description || items.map(item => 
+        `${item.productName} (Qtd: ${item.quantity})`
+      ).join(", ");
+      
+      const request = await storage.createRequest({
+        organizationId,
+        createdById: userId,
+        code,
+        title: requestTitle,
+        description: requestDescription,
+        type: "rfq",
+        currency: "BRL",
+        deadline: deadline ? new Date(deadline) : undefined,
+        deliveryLocation: deliveryLocation || undefined,
+        visibility: "private",
+        status: "draft",
+      });
+      
+      for (const item of items) {
+        const targetPrice = parseFloat(item.unitPrice);
+        await storage.createRequestItem({
+          requestId: request.id,
+          name: item.productName,
+          category: item.productCategory || undefined,
+          ncmCode: item.productNcmCode || undefined,
+          quantity: item.quantity,
+          unit: "Unidade",
+          targetPrice: targetPrice > 0 ? targetPrice.toFixed(2) : undefined,
+        });
+      }
+      
+      await storage.clearCart(userId, organizationId);
+      
+      res.status(201).json({
+        success: true,
+        message: "Solicitação de cotação criada com sucesso",
+        request,
+        itemCount: items.length,
+      });
+    } catch (error) {
+      console.error("Error creating RFQ from cart:", error);
+      res.status(500).json({ error: "Falha ao criar solicitação de cotação" });
     }
   });
 

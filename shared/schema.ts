@@ -12,8 +12,10 @@ import {
   timestamp, 
   integer, 
   decimal,
+  numeric,
   boolean,
   json,
+  jsonb,
   serial
 } from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
@@ -934,3 +936,114 @@ export const supplierAlertPreferencesRelations = relations(supplierAlertPreferen
 export const insertSupplierAlertPreferencesSchema = createInsertSchema(supplierAlertPreferences).omit({ id: true, createdAt: true, updatedAt: true });
 export type InsertSupplierAlertPreferences = z.infer<typeof insertSupplierAlertPreferencesSchema>;
 export type SupplierAlertPreferences = typeof supplierAlertPreferences.$inferSelect;
+
+// ============ CART (RF-60 to RF-65) ============
+export const cartItems = pgTable("cart_items", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id", { length: 36 }).notNull(),
+  organizationId: varchar("organization_id", { length: 36 }).notNull(),
+  productId: varchar("product_id", { length: 36 }),
+  productName: varchar("product_name", { length: 255 }).notNull(),
+  productCategory: varchar("product_category", { length: 100 }),
+  productNcmCode: varchar("product_ncm_code", { length: 20 }),
+  quantity: integer("quantity").default(1).notNull(),
+  unitPrice: numeric("unit_price", { precision: 15, scale: 2 }).notNull(),
+  supplierId: varchar("supplier_id", { length: 36 }),
+  supplierName: varchar("supplier_name", { length: 255 }),
+  contractId: varchar("contract_id", { length: 36 }),
+  hasContract: boolean("has_contract").default(false).notNull(),
+  mode: varchar("mode", { length: 20 }).default("checkout").notNull(), // 'checkout' or 'rfq'
+  metadata: jsonb("metadata"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const cartItemsRelations = relations(cartItems, ({ one }) => ({
+  user: one(users, {
+    fields: [cartItems.userId],
+    references: [users.id],
+  }),
+  organization: one(organizations, {
+    fields: [cartItems.organizationId],
+    references: [organizations.id],
+  }),
+}));
+
+export const insertCartItemSchema = createInsertSchema(cartItems).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertCartItem = z.infer<typeof insertCartItemSchema>;
+export type CartItem = typeof cartItems.$inferSelect;
+
+// ============ ORDERS (RF-64) ============
+export const orders = pgTable("orders", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id", { length: 36 }).notNull(),
+  code: varchar("code", { length: 50 }).notNull(),
+  buyerId: varchar("buyer_id", { length: 36 }).notNull(),
+  supplierId: varchar("supplier_id", { length: 36 }),
+  supplierName: varchar("supplier_name", { length: 255 }),
+  requestId: varchar("request_id", { length: 36 }), // If converted from RFQ
+  proposalId: varchar("proposal_id", { length: 36 }), // If converted from proposal
+  status: varchar("status", { length: 50 }).default("pending").notNull(), // pending, approved, processing, shipped, delivered, cancelled
+  paymentStatus: varchar("payment_status", { length: 50 }).default("pending").notNull(), // pending, paid, overdue
+  paymentTerms: varchar("payment_terms", { length: 100 }),
+  subtotal: numeric("subtotal", { precision: 15, scale: 2 }).notNull(),
+  taxAmount: numeric("tax_amount", { precision: 15, scale: 2 }).default("0"),
+  shippingAmount: numeric("shipping_amount", { precision: 15, scale: 2 }).default("0"),
+  totalAmount: numeric("total_amount", { precision: 15, scale: 2 }).notNull(),
+  currency: varchar("currency", { length: 3 }).default("BRL").notNull(),
+  deliveryAddress: text("delivery_address"),
+  deliveryDate: timestamp("delivery_date"),
+  notes: text("notes"),
+  approvedBy: varchar("approved_by", { length: 36 }),
+  approvedAt: timestamp("approved_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const ordersRelations = relations(orders, ({ one, many }) => ({
+  organization: one(organizations, {
+    fields: [orders.organizationId],
+    references: [organizations.id],
+  }),
+  buyer: one(users, {
+    fields: [orders.buyerId],
+    references: [users.id],
+  }),
+  request: one(requests, {
+    fields: [orders.requestId],
+    references: [requests.id],
+  }),
+  items: many(orderItems),
+}));
+
+export const orderItems = pgTable("order_items", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  orderId: varchar("order_id", { length: 36 }).notNull(),
+  productId: varchar("product_id", { length: 36 }),
+  productName: varchar("product_name", { length: 255 }).notNull(),
+  productCategory: varchar("product_category", { length: 100 }),
+  ncmCode: varchar("ncm_code", { length: 20 }),
+  quantity: integer("quantity").default(1).notNull(),
+  unitPrice: numeric("unit_price", { precision: 15, scale: 2 }).notNull(),
+  totalPrice: numeric("total_price", { precision: 15, scale: 2 }).notNull(),
+  icmsRate: numeric("icms_rate", { precision: 5, scale: 2 }),
+  ipiRate: numeric("ipi_rate", { precision: 5, scale: 2 }),
+  pisRate: numeric("pis_rate", { precision: 5, scale: 2 }),
+  cofinsRate: numeric("cofins_rate", { precision: 5, scale: 2 }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const orderItemsRelations = relations(orderItems, ({ one }) => ({
+  order: one(orders, {
+    fields: [orderItems.orderId],
+    references: [orders.id],
+  }),
+}));
+
+export const insertOrderSchema = createInsertSchema(orders).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertOrder = z.infer<typeof insertOrderSchema>;
+export type Order = typeof orders.$inferSelect;
+
+export const insertOrderItemSchema = createInsertSchema(orderItems).omit({ id: true, createdAt: true });
+export type InsertOrderItem = z.infer<typeof insertOrderItemSchema>;
+export type OrderItem = typeof orderItems.$inferSelect;

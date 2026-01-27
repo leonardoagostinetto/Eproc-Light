@@ -29,6 +29,9 @@ import {
   chatMessages,
   auditLogs,
   supplierAlertPreferences,
+  cartItems,
+  orders,
+  orderItems,
   type User, 
   type InsertUser,
   type Organization,
@@ -87,6 +90,12 @@ import {
   type InsertAuditLog,
   type SupplierAlertPreferences,
   type InsertSupplierAlertPreferences,
+  type CartItem,
+  type InsertCartItem,
+  type Order,
+  type InsertOrder,
+  type OrderItem,
+  type InsertOrderItem,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql, asc, ilike, gte, lte } from "drizzle-orm";
@@ -1506,6 +1515,164 @@ export class DatabaseStorage implements IStorage {
       }
       return true;
     });
+  }
+
+  // ============ CART (RF-60 to RF-65) ============
+  async getCartItems(userId: string, organizationId: string): Promise<CartItem[]> {
+    return db.select().from(cartItems)
+      .where(and(
+        eq(cartItems.userId, userId),
+        eq(cartItems.organizationId, organizationId)
+      ))
+      .orderBy(desc(cartItems.createdAt));
+  }
+
+  async getCartItem(id: string): Promise<CartItem | undefined> {
+    const [item] = await db.select().from(cartItems).where(eq(cartItems.id, id));
+    return item || undefined;
+  }
+
+  async addToCart(item: InsertCartItem): Promise<CartItem> {
+    const [newItem] = await db.insert(cartItems).values(item).returning();
+    return newItem;
+  }
+
+  async updateCartItem(id: string, updates: Partial<InsertCartItem>): Promise<CartItem | undefined> {
+    const [updated] = await db.update(cartItems)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(cartItems.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async removeFromCart(id: string): Promise<boolean> {
+    const result = await db.delete(cartItems).where(eq(cartItems.id, id));
+    return true;
+  }
+
+  async clearCart(userId: string, organizationId: string): Promise<boolean> {
+    await db.delete(cartItems).where(and(
+      eq(cartItems.userId, userId),
+      eq(cartItems.organizationId, organizationId)
+    ));
+    return true;
+  }
+
+  async updateCartMode(userId: string, organizationId: string, mode: string): Promise<boolean> {
+    await db.update(cartItems)
+      .set({ mode, updatedAt: new Date() })
+      .where(and(
+        eq(cartItems.userId, userId),
+        eq(cartItems.organizationId, organizationId)
+      ));
+    return true;
+  }
+
+  async getCartSummary(userId: string, organizationId: string): Promise<{
+    itemCount: number;
+    subtotal: number;
+    hasContractItems: boolean;
+    hasNonContractItems: boolean;
+    mode: string;
+  }> {
+    const items = await this.getCartItems(userId, organizationId);
+    let subtotal = 0;
+    let hasContractItems = false;
+    let hasNonContractItems = false;
+    let mode = "checkout";
+
+    for (const item of items) {
+      subtotal += parseFloat(item.unitPrice) * item.quantity;
+      if (item.hasContract) {
+        hasContractItems = true;
+      } else {
+        hasNonContractItems = true;
+      }
+      mode = item.mode;
+    }
+
+    return {
+      itemCount: items.length,
+      subtotal,
+      hasContractItems,
+      hasNonContractItems,
+      mode,
+    };
+  }
+
+  // ============ ORDERS (RF-64) ============
+  async createOrder(order: InsertOrder): Promise<Order> {
+    const [newOrder] = await db.insert(orders).values(order).returning();
+    return newOrder;
+  }
+
+  async getOrder(id: string): Promise<Order | undefined> {
+    const [order] = await db.select().from(orders).where(eq(orders.id, id));
+    return order || undefined;
+  }
+
+  async getOrderByCode(code: string, organizationId: string): Promise<Order | undefined> {
+    const [order] = await db.select().from(orders)
+      .where(and(eq(orders.code, code), eq(orders.organizationId, organizationId)));
+    return order || undefined;
+  }
+
+  async listOrders(organizationId: string, filters?: { 
+    status?: string; 
+    buyerId?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<Order[]> {
+    const conditions: any[] = [eq(orders.organizationId, organizationId)];
+    
+    if (filters?.status) {
+      conditions.push(eq(orders.status, filters.status));
+    }
+    if (filters?.buyerId) {
+      conditions.push(eq(orders.buyerId, filters.buyerId));
+    }
+
+    let query = db.select().from(orders).where(and(...conditions)).orderBy(desc(orders.createdAt));
+    
+    if (filters?.limit) {
+      query = query.limit(filters.limit) as any;
+    }
+    if (filters?.offset) {
+      query = query.offset(filters.offset) as any;
+    }
+    
+    return query;
+  }
+
+  async updateOrder(id: string, updates: Partial<InsertOrder>): Promise<Order | undefined> {
+    const [updated] = await db.update(orders)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(orders.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async createOrderItem(item: InsertOrderItem): Promise<OrderItem> {
+    const [newItem] = await db.insert(orderItems).values(item).returning();
+    return newItem;
+  }
+
+  async getOrderItems(orderId: string): Promise<OrderItem[]> {
+    return db.select().from(orderItems).where(eq(orderItems.orderId, orderId));
+  }
+
+  async generateOrderCode(organizationId: string): Promise<string> {
+    const year = new Date().getFullYear();
+    const countResult = await db.select({
+      count: sql<number>`COUNT(*)`
+    }).from(orders).where(
+      and(
+        eq(orders.organizationId, organizationId),
+        sql`EXTRACT(YEAR FROM ${orders.createdAt}) = ${year}`
+      )
+    );
+    const count = Number(countResult[0]?.count || 0) + 1;
+    return `PED-${year}-${String(count).padStart(4, '0')}`;
   }
 }
 
