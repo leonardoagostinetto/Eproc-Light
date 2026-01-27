@@ -41,11 +41,11 @@ import type { Permission } from "@shared/permissions";
 
 export function AppSidebar() {
   const [location] = useLocation();
-  const { can, canAccessAdmin, isAdmin, isManager } = usePermissions();
+  const { can, canAccessAdmin, isAdmin, isManager, isSupplier, isBuyer, role } = usePermissions();
 
-  // Show Supplier Menu if on supplier routes
-  const isSupplierMode = location.startsWith("/supplier");
-  const isAdminMode = location.startsWith("/admin");
+  // Show Supplier Menu if user is a supplier role OR on supplier routes
+  const isSupplierMode = isSupplier || location.startsWith("/supplier");
+  const isAdminMode = location.startsWith("/admin") && canAccessAdmin;
 
   const supplierMenu = [
     { title: "Portal do Fornecedor", icon: Briefcase, url: "/supplier/dashboard" },
@@ -183,8 +183,23 @@ export function AppSidebar() {
                  </Link>
                </SidebarMenuButton>
              </SidebarMenuItem>
-          ) : !isSupplierMode ? (
+          ) : isSupplierMode ? (
              <>
+               {/* Supplier mode - show option to switch to buyer if not a supplier role */}
+               {!isSupplier && (
+                 <SidebarMenuItem>
+                   <SidebarMenuButton asChild tooltip="Modo Comprador" className="text-white/60 hover:text-white hover:bg-white/5 rounded-sm">
+                     <Link href="/dashboard">
+                       <LayoutDashboard className="h-4.5 w-4.5" />
+                       <span>Ver como Comprador</span>
+                     </Link>
+                   </SidebarMenuButton>
+                 </SidebarMenuItem>
+               )}
+             </>
+          ) : (
+             <>
+               {/* Buyer mode - show admin and supplier switch options */}
                {canAccessAdmin && (
                  <SidebarMenuItem>
                    <SidebarMenuButton asChild tooltip="Modo Admin" className="text-white/60 hover:text-white hover:bg-white/5 rounded-sm" data-testid="link-admin-portal">
@@ -195,24 +210,18 @@ export function AppSidebar() {
                    </SidebarMenuButton>
                  </SidebarMenuItem>
                )}
-               <SidebarMenuItem>
-                 <SidebarMenuButton asChild tooltip="Modo Fornecedor" className="text-white/60 hover:text-white hover:bg-white/5 rounded-sm">
-                   <Link href="/supplier/dashboard">
-                     <Briefcase className="h-4.5 w-4.5" />
-                     <span>Ver como Fornecedor</span>
-                   </Link>
-                 </SidebarMenuButton>
-               </SidebarMenuItem>
+               {/* Only show "Ver como Fornecedor" if user is NOT a supplier */}
+               {!isSupplier && (
+                 <SidebarMenuItem>
+                   <SidebarMenuButton asChild tooltip="Modo Fornecedor" className="text-white/60 hover:text-white hover:bg-white/5 rounded-sm">
+                     <Link href="/supplier/dashboard">
+                       <Briefcase className="h-4.5 w-4.5" />
+                       <span>Ver como Fornecedor</span>
+                     </Link>
+                   </SidebarMenuButton>
+                 </SidebarMenuItem>
+               )}
              </>
-          ) : (
-             <SidebarMenuItem>
-               <SidebarMenuButton asChild tooltip="Modo Comprador" className="text-white/60 hover:text-white hover:bg-white/5 rounded-sm">
-                 <Link href="/dashboard">
-                   <LayoutDashboard className="h-4.5 w-4.5" />
-                   <span>Ver como Comprador</span>
-                 </Link>
-               </SidebarMenuButton>
-             </SidebarMenuItem>
           )}
           
           {!isAdminMode && (

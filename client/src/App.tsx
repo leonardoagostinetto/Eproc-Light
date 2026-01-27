@@ -233,6 +233,9 @@ function Router() {
       </Route>
 
       {/* Protected Routes (Supplier) */}
+      <Route path="/supplier">
+        <Redirect to="/supplier/dashboard" />
+      </Route>
       <Route path="/supplier/dashboard">
         <MainLayout>
           <SupplierDashboardPage />

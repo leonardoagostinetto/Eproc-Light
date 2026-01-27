@@ -72,7 +72,7 @@ export const DEMO_PROFILES: DemoProfile[] = [
     description: 'Envia propostas e acompanha licitações',
     icon: 'Briefcase',
     side: 'supplier',
-    dashboard: '/supplier',
+    dashboard: '/supplier/dashboard',
   },
   {
     id: 'demo-admin-fornecedor',
@@ -82,7 +82,7 @@ export const DEMO_PROFILES: DemoProfile[] = [
     description: 'Gerencia equipe e documentos',
     icon: 'Building',
     side: 'supplier',
-    dashboard: '/supplier',
+    dashboard: '/supplier/dashboard',
   },
 ];
 

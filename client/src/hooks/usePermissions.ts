@@ -9,11 +9,15 @@ import {
   canAccessAdmin,
   isAdminRole,
   isManagerRole,
+  isSupplierRole,
+  isBuyerRole,
   type Permission,
   type Role,
   ROLE_LABELS,
   ROLE_DESCRIPTIONS,
-  ALL_ROLES
+  ALL_ROLES,
+  BUYER_ROLES,
+  SUPPLIER_ROLES
 } from '@shared/permissions';
 
 interface AppUser {
@@ -85,9 +89,13 @@ export function usePermissions() {
     canAccessAdmin: canAccessAdmin(role),
     isAdmin: isAdminRole(role),
     isManager: isManagerRole(role),
+    isSupplier: isSupplierRole(role),
+    isBuyer: isBuyerRole(role),
     isLoading,
     isAuthenticated: !!appUser,
     allRoles: ALL_ROLES,
+    buyerRoles: BUYER_ROLES,
+    supplierRoles: SUPPLIER_ROLES,
     roleLabels: ROLE_LABELS,
     roleDescriptions: ROLE_DESCRIPTIONS,
   };
