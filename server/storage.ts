@@ -24,6 +24,9 @@ import {
   evaluationCriteria,
   requestEvaluationConfig,
   priceHistory,
+  chatChannels,
+  chatParticipants,
+  chatMessages,
   type User, 
   type InsertUser,
   type Organization,
@@ -72,6 +75,12 @@ import {
   type InsertRequestEvaluationConfig,
   type PriceHistory,
   type InsertPriceHistory,
+  type ChatChannel,
+  type InsertChatChannel,
+  type ChatParticipant,
+  type InsertChatParticipant,
+  type ChatMessage,
+  type InsertChatMessage,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql, asc, ilike } from "drizzle-orm";
@@ -241,6 +250,29 @@ export interface IStorage {
   getPriceHistoryByName(organizationId: string, itemName: string): Promise<PriceHistory[]>;
   getAveragePriceByNcm(organizationId: string, ncmCode: string): Promise<{ avgPrice: number; minPrice: number; maxPrice: number; count: number } | null>;
   getBenchmarkData(organizationId: string, ncmCode?: string, itemName?: string): Promise<{ avgPrice: number; minPrice: number; maxPrice: number; count: number } | null>;
+  
+  // ============ CHAT CHANNELS (RF-36 to RF-39) ============
+  createChatChannel(data: InsertChatChannel): Promise<ChatChannel>;
+  getChatChannelsByRequest(requestId: string): Promise<ChatChannel[]>;
+  getChatChannel(id: number): Promise<ChatChannel | undefined>;
+  updateChatChannel(id: number, data: Partial<InsertChatChannel>): Promise<ChatChannel | undefined>;
+  
+  // ============ CHAT PARTICIPANTS ============
+  getChatParticipants(channelId: number): Promise<ChatParticipant[]>;
+  getChatParticipant(id: number): Promise<ChatParticipant | undefined>;
+  getChatParticipantByUser(channelId: number, userId: string): Promise<ChatParticipant | undefined>;
+  addChatParticipant(data: InsertChatParticipant): Promise<ChatParticipant>;
+  updateChatParticipant(id: number, data: Partial<InsertChatParticipant>): Promise<ChatParticipant | undefined>;
+  removeChatParticipant(id: number): Promise<ChatParticipant | undefined>;
+  
+  // ============ CHAT MESSAGES ============
+  getChatMessages(channelId: number, options?: { limit?: number; offset?: number; before?: number }): Promise<ChatMessage[]>;
+  getChatMessage(id: number): Promise<ChatMessage | undefined>;
+  createChatMessage(data: InsertChatMessage): Promise<ChatMessage>;
+  updateChatMessage(id: number, data: Partial<InsertChatMessage>): Promise<ChatMessage | undefined>;
+  deleteChatMessage(id: number): Promise<ChatMessage | undefined>;
+  markChannelAsRead(channelId: number, userId: string): Promise<ChatParticipant | undefined>;
+  getChatUnreadCount(channelId: number, userId: string): Promise<number>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1062,6 +1094,156 @@ export class DatabaseStorage implements IStorage {
       maxPrice: parseFloat(result[0].maxPrice) || 0,
       count: Number(result[0].count) || 0,
     };
+  }
+
+  // ============ CHAT CHANNELS (RF-36 to RF-39) ============
+  async createChatChannel(data: InsertChatChannel): Promise<ChatChannel> {
+    const [channel] = await db.insert(chatChannels).values(data).returning();
+    return channel;
+  }
+
+  async getChatChannelsByRequest(requestId: string): Promise<ChatChannel[]> {
+    return db.select().from(chatChannels)
+      .where(eq(chatChannels.requestId, requestId))
+      .orderBy(asc(chatChannels.createdAt));
+  }
+
+  async getChatChannel(id: number): Promise<ChatChannel | undefined> {
+    const [channel] = await db.select().from(chatChannels).where(eq(chatChannels.id, id));
+    return channel || undefined;
+  }
+
+  async updateChatChannel(id: number, data: Partial<InsertChatChannel>): Promise<ChatChannel | undefined> {
+    const [channel] = await db.update(chatChannels).set(data).where(eq(chatChannels.id, id)).returning();
+    return channel || undefined;
+  }
+
+  // ============ CHAT PARTICIPANTS ============
+  async getChatParticipants(channelId: number): Promise<ChatParticipant[]> {
+    return db.select().from(chatParticipants)
+      .where(and(
+        eq(chatParticipants.channelId, channelId),
+        sql`${chatParticipants.leftAt} IS NULL`
+      ))
+      .orderBy(asc(chatParticipants.joinedAt));
+  }
+
+  async getChatParticipant(id: number): Promise<ChatParticipant | undefined> {
+    const [participant] = await db.select().from(chatParticipants).where(eq(chatParticipants.id, id));
+    return participant || undefined;
+  }
+
+  async getChatParticipantByUser(channelId: number, userId: string): Promise<ChatParticipant | undefined> {
+    const [participant] = await db.select().from(chatParticipants)
+      .where(and(
+        eq(chatParticipants.channelId, channelId),
+        eq(chatParticipants.userId, userId),
+        sql`${chatParticipants.leftAt} IS NULL`
+      ));
+    return participant || undefined;
+  }
+
+  async addChatParticipant(data: InsertChatParticipant): Promise<ChatParticipant> {
+    const [participant] = await db.insert(chatParticipants).values(data).returning();
+    return participant;
+  }
+
+  async updateChatParticipant(id: number, data: Partial<InsertChatParticipant>): Promise<ChatParticipant | undefined> {
+    const [participant] = await db.update(chatParticipants).set(data).where(eq(chatParticipants.id, id)).returning();
+    return participant || undefined;
+  }
+
+  async removeChatParticipant(id: number): Promise<ChatParticipant | undefined> {
+    const [participant] = await db.update(chatParticipants)
+      .set({ leftAt: new Date() })
+      .where(eq(chatParticipants.id, id))
+      .returning();
+    return participant || undefined;
+  }
+
+  // ============ CHAT MESSAGES ============
+  async getChatMessages(channelId: number, options?: { limit?: number; offset?: number; before?: number }): Promise<ChatMessage[]> {
+    const limit = options?.limit || 50;
+    const offset = options?.offset || 0;
+    
+    const conditions = [
+      eq(chatMessages.channelId, channelId),
+      eq(chatMessages.isDeleted, false)
+    ];
+    
+    if (options?.before) {
+      conditions.push(sql`${chatMessages.id} < ${options.before}`);
+    }
+    
+    return db.select().from(chatMessages)
+      .where(and(...conditions))
+      .orderBy(desc(chatMessages.createdAt))
+      .limit(limit)
+      .offset(offset);
+  }
+
+  async getChatMessage(id: number): Promise<ChatMessage | undefined> {
+    const [message] = await db.select().from(chatMessages).where(eq(chatMessages.id, id));
+    return message || undefined;
+  }
+
+  async createChatMessage(data: InsertChatMessage): Promise<ChatMessage> {
+    const [message] = await db.insert(chatMessages).values(data).returning();
+    return message;
+  }
+
+  async updateChatMessage(id: number, data: Partial<InsertChatMessage>): Promise<ChatMessage | undefined> {
+    const updateData = { ...data, isEdited: true, editedAt: new Date() };
+    const [message] = await db.update(chatMessages).set(updateData).where(eq(chatMessages.id, id)).returning();
+    return message || undefined;
+  }
+
+  async deleteChatMessage(id: number): Promise<ChatMessage | undefined> {
+    const [message] = await db.update(chatMessages)
+      .set({ isDeleted: true, deletedAt: new Date() })
+      .where(eq(chatMessages.id, id))
+      .returning();
+    return message || undefined;
+  }
+
+  async markChannelAsRead(channelId: number, userId: string): Promise<ChatParticipant | undefined> {
+    const [participant] = await db.update(chatParticipants)
+      .set({ lastReadAt: new Date() })
+      .where(and(
+        eq(chatParticipants.channelId, channelId),
+        eq(chatParticipants.userId, userId)
+      ))
+      .returning();
+    return participant || undefined;
+  }
+
+  async getChatUnreadCount(channelId: number, userId: string): Promise<number> {
+    const [participant] = await db.select({ lastReadAt: chatParticipants.lastReadAt })
+      .from(chatParticipants)
+      .where(and(
+        eq(chatParticipants.channelId, channelId),
+        eq(chatParticipants.userId, userId)
+      ));
+    
+    if (!participant) {
+      return 0;
+    }
+    
+    const conditions = [
+      eq(chatMessages.channelId, channelId),
+      eq(chatMessages.isDeleted, false)
+    ];
+    
+    if (participant.lastReadAt) {
+      conditions.push(sql`${chatMessages.createdAt} > ${participant.lastReadAt}`);
+    }
+    
+    const result = await db.select({
+      count: sql<number>`COUNT(*)`
+    }).from(chatMessages)
+      .where(and(...conditions));
+    
+    return Number(result[0]?.count) || 0;
   }
 }
 

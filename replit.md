@@ -49,6 +49,15 @@ The platform is built with a multi-tenant design, ensuring organization-level is
     - Default template support (auto-selection when creating requests)
     - Request integration: templates linked to requests during creation via request_evaluation_config
     - Database tables: evaluation_criteria_templates, evaluation_criteria, request_evaluation_config
+-   **Communication System (RF-36 to RF-40)**: Complete chat system organized by request/tender. Features include:
+    - Chat organized by request with multiple channel types (internal, external, supplier-specific)
+    - Multi-area participation with department tracking (RF-37)
+    - 3+ year archival support with retention policy (archivedAt, retentionYears)
+    - Granular access control: admin, moderator, participant, view_only roles (RF-39)
+    - Real-time WebSocket notifications for new messages (RF-40)
+    - Message threading, editing, soft-delete, and mentions support
+    - ChatPanel component integrated into RequestDetailPage
+    - Database tables: chat_channels, chat_participants, chat_messages
 -   **Product Catalog & Suppliers Separation**: Dedicated pages for a product catalog with NCM codes and pricing, and a supplier directory displaying CNPJ, state codes, and fiscal regimes.
 -   **UI/UX**: Features a professional landing page, a dashboard for buyers, a portal for suppliers, and an "Admin God View." The visual identity uses Navy Blue (#003467) as primary and Green (#3DDE59) as accent.
 

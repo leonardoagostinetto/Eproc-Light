@@ -2967,5 +2967,563 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
     }
   });
 
+  // ============ CHAT CHANNELS (RF-36 to RF-40) ============
+  
+  // Zod schemas for chat validation
+  const createChannelSchema = z.object({
+    type: z.enum(["internal", "external", "supplier_specific"]),
+    name: z.string().min(1).max(100),
+    description: z.string().optional(),
+    supplierId: z.string().optional(),
+  });
+
+  const createMessageSchema = z.object({
+    content: z.string().min(1),
+    messageType: z.enum(["text", "file", "system"]).optional(),
+    replyToId: z.number().optional(),
+    mentions: z.array(z.string()).optional(),
+    attachmentUrl: z.string().optional(),
+    attachmentName: z.string().optional(),
+  });
+
+  const addParticipantSchema = z.object({
+    userId: z.string().optional(),
+    companyId: z.string().optional(),
+    role: z.enum(["admin", "moderator", "participant", "view_only"]),
+    department: z.string().optional(),
+  });
+
+  const updateParticipantSchema = z.object({
+    role: z.enum(["admin", "moderator", "participant", "view_only"]).optional(),
+    canPost: z.boolean().optional(),
+    canMention: z.boolean().optional(),
+  });
+
+  // Helper function to check channel access
+  async function checkChannelAccess(
+    channelId: number, 
+    userId: string, 
+    userRole: string,
+    organizationId: string
+  ): Promise<{ hasAccess: boolean; participant?: any; channel?: any; isAdmin: boolean }> {
+    const channel = await storage.getChatChannel(channelId);
+    if (!channel || channel.organizationId !== organizationId) {
+      return { hasAccess: false, isAdmin: false };
+    }
+    
+    const isOrgAdmin = hasPermission(userRole, 'admin:access');
+    const participant = await storage.getChatParticipantByUser(channelId, userId);
+    
+    return { 
+      hasAccess: isOrgAdmin || !!participant, 
+      participant, 
+      channel,
+      isAdmin: isOrgAdmin || participant?.role === 'admin' || participant?.role === 'moderator'
+    };
+  }
+
+  // Get channels for a request
+  app.get("/api/requests/:requestId/chat/channels", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const requestId = getParam(req.params.requestId);
+      const request = await storage.getRequest(requestId);
+      
+      if (!request) {
+        return res.status(404).json({ error: "Requisição não encontrada" });
+      }
+      if (request.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Acesso não autorizado" });
+      }
+      
+      const allChannels = await storage.getChatChannelsByRequest(requestId);
+      const isOrgAdmin = hasPermission(req.appUser!.role, 'admin:access');
+      
+      const channelsWithUnread = await Promise.all(
+        allChannels.map(async (channel) => {
+          const participant = await storage.getChatParticipantByUser(channel.id, req.appUser!.id);
+          const hasAccess = isOrgAdmin || !!participant;
+          
+          if (!hasAccess) {
+            return null;
+          }
+          
+          const unreadCount = await storage.getChatUnreadCount(channel.id, req.appUser!.id);
+          const participants = await storage.getChatParticipants(channel.id);
+          
+          return {
+            ...channel,
+            unreadCount,
+            participantCount: participants.length,
+            userRole: participant?.role || (isOrgAdmin ? 'admin' : null),
+          };
+        })
+      );
+      
+      res.json(channelsWithUnread.filter(Boolean));
+    } catch (error) {
+      console.error("Error fetching chat channels:", error);
+      res.status(500).json({ error: "Falha ao carregar canais de chat" });
+    }
+  });
+
+  // Create a new channel
+  app.post("/api/requests/:requestId/chat/channels", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const requestId = getParam(req.params.requestId);
+      const request = await storage.getRequest(requestId);
+      
+      if (!request) {
+        return res.status(404).json({ error: "Requisição não encontrada" });
+      }
+      if (request.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Acesso não autorizado" });
+      }
+      
+      const validated = createChannelSchema.parse(req.body);
+      
+      const channel = await storage.createChatChannel({
+        requestId,
+        organizationId: req.organizationId!,
+        type: validated.type,
+        name: validated.name,
+        description: validated.description,
+        supplierId: validated.supplierId,
+        createdById: req.appUser!.id,
+      });
+      
+      await storage.addChatParticipant({
+        channelId: channel.id,
+        userId: req.appUser!.id,
+        role: "admin",
+        invitedById: req.appUser!.id,
+        canPost: true,
+        canMention: true,
+      });
+      
+      res.status(201).json(channel);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Dados inválidos", details: error.errors });
+      }
+      console.error("Error creating chat channel:", error);
+      res.status(500).json({ error: "Falha ao criar canal de chat" });
+    }
+  });
+
+  // Get single channel details
+  app.get("/api/chat/channels/:channelId", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const channelId = parseInt(req.params.channelId, 10);
+      if (isNaN(channelId)) {
+        return res.status(400).json({ error: "ID do canal inválido" });
+      }
+      
+      const { hasAccess, channel, participant } = await checkChannelAccess(
+        channelId, 
+        req.appUser!.id, 
+        req.appUser!.role, 
+        req.organizationId!
+      );
+      
+      if (!hasAccess || !channel) {
+        return res.status(404).json({ error: "Canal não encontrado" });
+      }
+      
+      const participants = await storage.getChatParticipants(channelId);
+      const unreadCount = await storage.getChatUnreadCount(channelId, req.appUser!.id);
+      
+      res.json({
+        ...channel,
+        participants,
+        unreadCount,
+        userRole: participant?.role,
+      });
+    } catch (error) {
+      console.error("Error fetching chat channel:", error);
+      res.status(500).json({ error: "Falha ao carregar canal de chat" });
+    }
+  });
+
+  // Get messages for a channel
+  app.get("/api/chat/channels/:channelId/messages", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const channelId = parseInt(req.params.channelId, 10);
+      if (isNaN(channelId)) {
+        return res.status(400).json({ error: "ID do canal inválido" });
+      }
+      
+      const { hasAccess } = await checkChannelAccess(
+        channelId, 
+        req.appUser!.id, 
+        req.appUser!.role, 
+        req.organizationId!
+      );
+      
+      if (!hasAccess) {
+        return res.status(403).json({ error: "Acesso não autorizado" });
+      }
+      
+      const limit = parseInt(req.query.limit as string, 10) || 50;
+      const before = req.query.before ? parseInt(req.query.before as string, 10) : undefined;
+      
+      const messages = await storage.getChatMessages(channelId, { limit, before });
+      
+      res.json(messages.reverse());
+    } catch (error) {
+      console.error("Error fetching chat messages:", error);
+      res.status(500).json({ error: "Falha ao carregar mensagens" });
+    }
+  });
+
+  // Send a message
+  app.post("/api/chat/channels/:channelId/messages", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const channelId = parseInt(req.params.channelId, 10);
+      if (isNaN(channelId)) {
+        return res.status(400).json({ error: "ID do canal inválido" });
+      }
+      
+      const { hasAccess, participant } = await checkChannelAccess(
+        channelId, 
+        req.appUser!.id, 
+        req.appUser!.role, 
+        req.organizationId!
+      );
+      
+      if (!hasAccess) {
+        return res.status(403).json({ error: "Acesso não autorizado" });
+      }
+      
+      if (participant && !participant.canPost) {
+        return res.status(403).json({ error: "Você não tem permissão para enviar mensagens neste canal" });
+      }
+      
+      const validated = createMessageSchema.parse(req.body);
+      
+      const message = await storage.createChatMessage({
+        channelId,
+        senderId: req.appUser!.id,
+        content: validated.content,
+        messageType: validated.messageType || "text",
+        replyToId: validated.replyToId,
+        mentions: validated.mentions,
+        attachmentUrl: validated.attachmentUrl,
+        attachmentName: validated.attachmentName,
+      });
+      
+      await storage.markChannelAsRead(channelId, req.appUser!.id);
+      
+      // Get channel and participants for notifications
+      const channel = await storage.getChatChannel(channelId);
+      const participants = await storage.getChatParticipants(channelId);
+      const senderName = req.appUser!.name;
+      const contentPreview = validated.content.length > 100 
+        ? validated.content.substring(0, 100) + '...' 
+        : validated.content;
+      
+      // Create notifications for each participant (except sender)
+      const participantUserIds: string[] = [];
+      for (const p of participants) {
+        if (p.userId && p.userId !== req.appUser!.id) {
+          participantUserIds.push(p.userId);
+          
+          const notification = await storage.createNotification({
+            organizationId: req.organizationId!,
+            userId: p.userId,
+            type: 'chat_message',
+            title: `Nova mensagem em ${channel?.name || 'Canal'}`,
+            message: `${senderName}: ${contentPreview}`,
+            metadata: { channelId, messageId: message.id, requestId: channel?.requestId },
+            read: false,
+          });
+          
+          // Broadcast notification via WebSocket
+          wsServer.broadcastNotification(notification, req.appUser!.id);
+        }
+      }
+      
+      // Broadcast the chat message via WebSocket to all participants
+      if (channel) {
+        wsServer.broadcastChatMessage(
+          channelId,
+          req.organizationId!,
+          message,
+          participantUserIds,
+          req.appUser!.id
+        );
+      }
+      
+      res.status(201).json(message);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Dados inválidos", details: error.errors });
+      }
+      console.error("Error sending message:", error);
+      res.status(500).json({ error: "Falha ao enviar mensagem" });
+    }
+  });
+
+  // Edit a message
+  app.patch("/api/chat/messages/:messageId", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const messageId = parseInt(req.params.messageId, 10);
+      if (isNaN(messageId)) {
+        return res.status(400).json({ error: "ID da mensagem inválido" });
+      }
+      
+      const existingMessage = await storage.getChatMessage(messageId);
+      if (!existingMessage) {
+        return res.status(404).json({ error: "Mensagem não encontrada" });
+      }
+      
+      const { hasAccess, isAdmin } = await checkChannelAccess(
+        existingMessage.channelId, 
+        req.appUser!.id, 
+        req.appUser!.role, 
+        req.organizationId!
+      );
+      
+      if (!hasAccess) {
+        return res.status(403).json({ error: "Acesso não autorizado" });
+      }
+      
+      const isSender = existingMessage.senderId === req.appUser!.id;
+      if (!isSender && !isAdmin) {
+        return res.status(403).json({ error: "Apenas o autor ou moderador pode editar esta mensagem" });
+      }
+      
+      const { content } = z.object({ content: z.string().min(1) }).parse(req.body);
+      
+      const message = await storage.updateChatMessage(messageId, { content });
+      res.json(message);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Dados inválidos", details: error.errors });
+      }
+      console.error("Error editing message:", error);
+      res.status(500).json({ error: "Falha ao editar mensagem" });
+    }
+  });
+
+  // Delete a message (soft)
+  app.delete("/api/chat/messages/:messageId", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const messageId = parseInt(req.params.messageId, 10);
+      if (isNaN(messageId)) {
+        return res.status(400).json({ error: "ID da mensagem inválido" });
+      }
+      
+      const existingMessage = await storage.getChatMessage(messageId);
+      if (!existingMessage) {
+        return res.status(404).json({ error: "Mensagem não encontrada" });
+      }
+      
+      const { hasAccess, isAdmin } = await checkChannelAccess(
+        existingMessage.channelId, 
+        req.appUser!.id, 
+        req.appUser!.role, 
+        req.organizationId!
+      );
+      
+      if (!hasAccess) {
+        return res.status(403).json({ error: "Acesso não autorizado" });
+      }
+      
+      const isSender = existingMessage.senderId === req.appUser!.id;
+      if (!isSender && !isAdmin) {
+        return res.status(403).json({ error: "Apenas o autor ou moderador pode excluir esta mensagem" });
+      }
+      
+      const message = await storage.deleteChatMessage(messageId);
+      res.json({ success: true, message });
+    } catch (error) {
+      console.error("Error deleting message:", error);
+      res.status(500).json({ error: "Falha ao excluir mensagem" });
+    }
+  });
+
+  // Get participants
+  app.get("/api/chat/channels/:channelId/participants", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const channelId = parseInt(req.params.channelId, 10);
+      if (isNaN(channelId)) {
+        return res.status(400).json({ error: "ID do canal inválido" });
+      }
+      
+      const { hasAccess } = await checkChannelAccess(
+        channelId, 
+        req.appUser!.id, 
+        req.appUser!.role, 
+        req.organizationId!
+      );
+      
+      if (!hasAccess) {
+        return res.status(403).json({ error: "Acesso não autorizado" });
+      }
+      
+      const participants = await storage.getChatParticipants(channelId);
+      res.json(participants);
+    } catch (error) {
+      console.error("Error fetching participants:", error);
+      res.status(500).json({ error: "Falha ao carregar participantes" });
+    }
+  });
+
+  // Add participant
+  app.post("/api/chat/channels/:channelId/participants", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const channelId = parseInt(req.params.channelId, 10);
+      if (isNaN(channelId)) {
+        return res.status(400).json({ error: "ID do canal inválido" });
+      }
+      
+      const { hasAccess, isAdmin } = await checkChannelAccess(
+        channelId, 
+        req.appUser!.id, 
+        req.appUser!.role, 
+        req.organizationId!
+      );
+      
+      if (!hasAccess) {
+        return res.status(403).json({ error: "Acesso não autorizado" });
+      }
+      
+      if (!isAdmin) {
+        return res.status(403).json({ error: "Apenas administradores podem adicionar participantes" });
+      }
+      
+      const validated = addParticipantSchema.parse(req.body);
+      
+      if (!validated.userId && !validated.companyId) {
+        return res.status(400).json({ error: "É necessário informar userId ou companyId" });
+      }
+      
+      const participant = await storage.addChatParticipant({
+        channelId,
+        userId: validated.userId,
+        companyId: validated.companyId,
+        role: validated.role,
+        department: validated.department,
+        invitedById: req.appUser!.id,
+        canPost: true,
+        canMention: true,
+      });
+      
+      res.status(201).json(participant);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Dados inválidos", details: error.errors });
+      }
+      console.error("Error adding participant:", error);
+      res.status(500).json({ error: "Falha ao adicionar participante" });
+    }
+  });
+
+  // Update participant
+  app.patch("/api/chat/participants/:participantId", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const participantId = parseInt(req.params.participantId, 10);
+      if (isNaN(participantId)) {
+        return res.status(400).json({ error: "ID do participante inválido" });
+      }
+      
+      const existingParticipant = await storage.getChatParticipant(participantId);
+      if (!existingParticipant) {
+        return res.status(404).json({ error: "Participante não encontrado" });
+      }
+      
+      const { hasAccess, isAdmin, participant: currentUserParticipant } = await checkChannelAccess(
+        existingParticipant.channelId, 
+        req.appUser!.id, 
+        req.appUser!.role, 
+        req.organizationId!
+      );
+      
+      if (!hasAccess) {
+        return res.status(403).json({ error: "Acesso não autorizado" });
+      }
+      
+      const isChannelAdmin = currentUserParticipant?.role === 'admin' || hasPermission(req.appUser!.role, 'admin:access');
+      if (!isChannelAdmin) {
+        return res.status(403).json({ error: "Apenas administradores podem alterar participantes" });
+      }
+      
+      const validated = updateParticipantSchema.parse(req.body);
+      
+      const participant = await storage.updateChatParticipant(participantId, validated);
+      res.json(participant);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Dados inválidos", details: error.errors });
+      }
+      console.error("Error updating participant:", error);
+      res.status(500).json({ error: "Falha ao atualizar participante" });
+    }
+  });
+
+  // Remove participant
+  app.delete("/api/chat/participants/:participantId", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const participantId = parseInt(req.params.participantId, 10);
+      if (isNaN(participantId)) {
+        return res.status(400).json({ error: "ID do participante inválido" });
+      }
+      
+      const existingParticipant = await storage.getChatParticipant(participantId);
+      if (!existingParticipant) {
+        return res.status(404).json({ error: "Participante não encontrado" });
+      }
+      
+      const { hasAccess, isAdmin } = await checkChannelAccess(
+        existingParticipant.channelId, 
+        req.appUser!.id, 
+        req.appUser!.role, 
+        req.organizationId!
+      );
+      
+      if (!hasAccess) {
+        return res.status(403).json({ error: "Acesso não autorizado" });
+      }
+      
+      const isSelf = existingParticipant.userId === req.appUser!.id;
+      if (!isSelf && !isAdmin) {
+        return res.status(403).json({ error: "Apenas administradores podem remover participantes" });
+      }
+      
+      const participant = await storage.removeChatParticipant(participantId);
+      res.json({ success: true, participant });
+    } catch (error) {
+      console.error("Error removing participant:", error);
+      res.status(500).json({ error: "Falha ao remover participante" });
+    }
+  });
+
+  // Mark channel as read
+  app.post("/api/chat/channels/:channelId/read", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const channelId = parseInt(req.params.channelId, 10);
+      if (isNaN(channelId)) {
+        return res.status(400).json({ error: "ID do canal inválido" });
+      }
+      
+      const { hasAccess } = await checkChannelAccess(
+        channelId, 
+        req.appUser!.id, 
+        req.appUser!.role, 
+        req.organizationId!
+      );
+      
+      if (!hasAccess) {
+        return res.status(403).json({ error: "Acesso não autorizado" });
+      }
+      
+      const participant = await storage.markChannelAsRead(channelId, req.appUser!.id);
+      res.json({ success: true, lastReadAt: participant?.lastReadAt });
+    } catch (error) {
+      console.error("Error marking channel as read:", error);
+      res.status(500).json({ error: "Falha ao marcar canal como lido" });
+    }
+  });
+
   return httpServer;
 }

@@ -139,6 +139,57 @@ class NotificationWebSocketServer {
       }
     }
   }
+
+  broadcastChatMessage(
+    channelId: number,
+    organizationId: string,
+    chatMessage: any,
+    participantUserIds: string[],
+    excludeUserId?: string
+  ) {
+    const orgClients = this.clients.get(organizationId);
+    if (!orgClients || orgClients.length === 0) return;
+
+    const message = JSON.stringify({
+      type: "chat_message",
+      data: {
+        channelId,
+        message: chatMessage,
+      },
+    });
+
+    for (const client of orgClients) {
+      if (excludeUserId && client.userId === excludeUserId) {
+        continue;
+      }
+      if (participantUserIds.includes(client.userId)) {
+        if (client.ws.readyState === WebSocket.OPEN) {
+          client.ws.send(message);
+        }
+      }
+    }
+  }
+
+  broadcastNotification(notification: Notification, excludeUserId?: string) {
+    const orgClients = this.clients.get(notification.organizationId);
+    if (!orgClients || orgClients.length === 0) return;
+
+    const message = JSON.stringify({
+      type: "notification",
+      data: notification,
+    });
+
+    for (const client of orgClients) {
+      if (excludeUserId && client.userId === excludeUserId) {
+        continue;
+      }
+      if (notification.userId === null || notification.userId === client.userId) {
+        if (client.ws.readyState === WebSocket.OPEN) {
+          client.ws.send(message);
+        }
+      }
+    }
+  }
 }
 
 export const wsServer = new NotificationWebSocketServer();

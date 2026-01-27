@@ -17,6 +17,7 @@ import NotificationsPage from "@/pages/notifications/NotificationsPage";
 import CreateRequestPage from "@/pages/requests/CreateRequestPage";
 import AICreateRequestPage from "@/pages/requests/AICreateRequestPage";
 import CompareProposalsPage from "@/pages/requests/CompareProposalsPage";
+import RequestDetailPage from "@/pages/requests/RequestDetailPage";
 import BudgetPage from "@/pages/budget/BudgetPage";
 import TemplatesPage from "@/pages/templates/TemplatesPage";
 import SearchPage from "@/pages/search/SearchPage";
@@ -95,6 +96,12 @@ function Router() {
       <Route path="/requests/:id/compare">
         <MainLayout>
           <CompareProposalsPage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/requests/:id">
+        <MainLayout>
+          <RequestDetailPage />
         </MainLayout>
       </Route>
 

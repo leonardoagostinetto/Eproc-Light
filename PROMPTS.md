@@ -470,6 +470,46 @@ auth_users, sessions
 
 ---
 
+## Fase 10: Comunicação
+
+### 10.1 Módulo 5.6 - Comunicação (RF-36 a RF-40)
+**Data:** 2026-01-27  
+**Prompt:** "Módulo 5.6 - Comunicação (RF-36 a RF-40)"
+
+**Status Inicial:**
+- ❌ RF-36 a RF-39: NÃO IMPLEMENTADO
+- ⚠️ RF-40: PARCIAL (sistema básico de notificações existia)
+
+**Decisões tomadas:**
+- Criar sistema de chat organizado por requisição/concorrência
+- Três tipos de canal: interno (equipe), externo (todos), específico (por fornecedor)
+- Controle de acesso granular: admin, moderator, participant, view_only
+- Arquivamento com política de retenção (3+ anos)
+- Integração WebSocket para mensagens em tempo real
+
+**Arquivos criados:**
+- `client/src/components/chat/ChatPanel.tsx` - Painel de chat completo
+- `client/src/components/chat/MessageBubble.tsx` - Componente de mensagem
+- `client/src/pages/requests/RequestDetailPage.tsx` - Página de detalhe com chat
+
+**Arquivos alterados:**
+- `shared/schema.ts` - Tabelas chat_channels, chat_participants, chat_messages
+- `server/storage.ts` - 14 métodos para CRUD de chat
+- `server/routes.ts` - 13 endpoints de API para chat
+- `server/websocket.ts` - Broadcast de mensagens em tempo real
+- `client/src/lib/api.ts` - chatApi com 11 métodos
+- `client/src/hooks/useWebSocket.ts` - Suporte a chat_message type
+- `client/src/App.tsx` - Rota /requests/:id
+
+**Funcionalidades Implementadas:**
+- RF-36: Chat organizado por concorrência com canais
+- RF-37: Participação de múltiplas áreas (departamentos)
+- RF-38: Arquivamento com campo archivedAt e retentionYears
+- RF-39: Controle de acesso granular por canal e participante
+- RF-40: Notificações WebSocket em tempo real para novas mensagens
+
+---
+
 ## Próximos Passos Planejados
 
 1. ~~Add real-time notifications with WebSocket~~ ✅
@@ -477,8 +517,9 @@ auth_users, sessions
 3. ~~Configurable Approval Workflows (RF-11)~~ ✅
 4. ~~Configurable Evaluation Criteria (RF-21)~~ ✅
 5. ~~Análise de Propostas (RF-30 a RF-35)~~ ✅
-6. Implement AI-assisted negotiation features
-7. Add deadline reminder notifications (cron job)
+6. ~~Comunicação (RF-36 a RF-40)~~ ✅
+7. Implement AI-assisted negotiation features
+8. Add deadline reminder notifications (cron job)
 
 ---
 

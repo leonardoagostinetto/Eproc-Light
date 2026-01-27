@@ -1,19 +1,33 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import type { NotificationData } from "@/lib/api";
 
+interface ChatMessageData {
+  channelId: number;
+  message: any;
+}
+
 interface WebSocketMessage {
-  type: "connected" | "notification";
+  type: "connected" | "notification" | "chat_message";
   message?: string;
-  data?: NotificationData;
+  data?: NotificationData | ChatMessageData;
 }
 
 interface UseWebSocketOptions {
   enabled?: boolean;
   onNotification?: (notification: NotificationData) => void;
+  onChatMessage?: (data: ChatMessageData) => void;
 }
 
-export function useNotificationWebSocket({ enabled = true, onNotification }: UseWebSocketOptions) {
+interface UseWebSocketReturn {
+  isConnected: boolean;
+  lastMessage: WebSocketMessage | null;
+  connect: () => void;
+  disconnect: () => void;
+}
+
+export function useWebSocket({ enabled = true, onNotification, onChatMessage }: UseWebSocketOptions): UseWebSocketReturn {
   const [isConnected, setIsConnected] = useState(false);
+  const [lastMessage, setLastMessage] = useState<WebSocketMessage | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const reconnectAttemptsRef = useRef(0);
@@ -37,8 +51,12 @@ export function useNotificationWebSocket({ enabled = true, onNotification }: Use
       wsRef.current.onmessage = (event) => {
         try {
           const message: WebSocketMessage = JSON.parse(event.data);
+          setLastMessage(message);
+          
           if (message.type === "notification" && message.data && onNotification) {
-            onNotification(message.data);
+            onNotification(message.data as NotificationData);
+          } else if (message.type === "chat_message" && message.data && onChatMessage) {
+            onChatMessage(message.data as ChatMessageData);
           }
         } catch (error) {
           console.error("Failed to parse WebSocket message:", error);
@@ -66,7 +84,7 @@ export function useNotificationWebSocket({ enabled = true, onNotification }: Use
     } catch (error) {
       console.error("Failed to create WebSocket:", error);
     }
-  }, [enabled, onNotification]);
+  }, [enabled, onNotification, onChatMessage]);
 
   const disconnect = useCallback(() => {
     if (reconnectTimeoutRef.current) {
@@ -90,5 +108,9 @@ export function useNotificationWebSocket({ enabled = true, onNotification }: Use
     };
   }, [enabled, connect, disconnect]);
 
-  return { isConnected, connect, disconnect };
+  return { isConnected, lastMessage, connect, disconnect };
+}
+
+export function useNotificationWebSocket({ enabled = true, onNotification }: Omit<UseWebSocketOptions, 'onChatMessage'>) {
+  return useWebSocket({ enabled, onNotification });
 }

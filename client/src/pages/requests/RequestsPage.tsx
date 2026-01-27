@@ -271,7 +271,9 @@ export default function RequestsPage() {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            <DropdownMenuItem>Ver Detalhes</DropdownMenuItem>
+                            <Link href={`/requests/${req.id}`}>
+                              <DropdownMenuItem data-testid={`button-view-${req.id}`}>Ver Detalhes</DropdownMenuItem>
+                            </Link>
                             <DropdownMenuItem>Ver Propostas</DropdownMenuItem>
                             <Link href={`/requests/${req.id}/compare`}>
                               <DropdownMenuItem data-testid={`button-compare-${req.id}`}>

@@ -650,3 +650,125 @@ export const priceHistoryApi = {
     return apiFetch(`${API_BASE}/price-history/benchmark?${queryParams}`).then((res) => handleResponse<BenchmarkResponse>(res));
   },
 };
+
+// ============ CHAT (RF-36 to RF-40) ============
+export interface ChatChannel {
+  id: number;
+  requestId: string;
+  organizationId: string;
+  type: "internal" | "external" | "supplier_specific";
+  name: string;
+  description?: string;
+  supplierId?: string;
+  status?: string;
+  createdAt: string;
+  createdById?: string;
+  unreadCount?: number;
+  participantCount?: number;
+  userRole?: string;
+}
+
+export interface ChatParticipant {
+  id: number;
+  channelId: number;
+  userId?: string;
+  companyId?: string;
+  role: "admin" | "moderator" | "participant" | "view_only";
+  department?: string;
+  canPost: boolean;
+  canMention: boolean;
+  lastReadAt?: string;
+  joinedAt: string;
+  leftAt?: string;
+  invitedById?: string;
+}
+
+export interface ChatMessage {
+  id: number;
+  channelId: number;
+  senderId?: string;
+  senderCompanyId?: string;
+  content: string;
+  messageType: "text" | "file" | "system";
+  replyToId?: number;
+  mentions?: string[];
+  attachmentUrl?: string;
+  attachmentName?: string;
+  isEdited: boolean;
+  editedAt?: string;
+  isDeleted: boolean;
+  deletedAt?: string;
+  createdAt: string;
+}
+
+export interface CreateChannelData {
+  type: "internal" | "external" | "supplier_specific";
+  name: string;
+  description?: string;
+  supplierId?: string;
+}
+
+export interface SendMessageData {
+  content: string;
+  messageType?: "text" | "file" | "system";
+  replyToId?: number;
+  mentions?: string[];
+  attachmentUrl?: string;
+  attachmentName?: string;
+}
+
+export interface AddParticipantData {
+  userId?: string;
+  companyId?: string;
+  role: "admin" | "moderator" | "participant" | "view_only";
+  department?: string;
+}
+
+export interface UpdateParticipantData {
+  role?: "admin" | "moderator" | "participant" | "view_only";
+  canPost?: boolean;
+  canMention?: boolean;
+}
+
+export const chatApi = {
+  getChannels: (requestId: string): Promise<ChatChannel[]> =>
+    apiFetch(`${API_BASE}/requests/${requestId}/chat/channels`).then((res) => handleResponse<ChatChannel[]>(res)),
+  
+  createChannel: (requestId: string, data: CreateChannelData): Promise<ChatChannel> =>
+    apiJsonFetch(`${API_BASE}/requests/${requestId}/chat/channels`, "POST", data),
+  
+  getChannel: (channelId: number): Promise<ChatChannel & { participants: ChatParticipant[] }> =>
+    apiFetch(`${API_BASE}/chat/channels/${channelId}`).then((res) => handleResponse<ChatChannel & { participants: ChatParticipant[] }>(res)),
+  
+  getMessages: (channelId: number, options?: { limit?: number; before?: number }): Promise<ChatMessage[]> => {
+    const params = new URLSearchParams();
+    if (options?.limit) params.append("limit", String(options.limit));
+    if (options?.before) params.append("before", String(options.before));
+    const queryString = params.toString();
+    return apiFetch(`${API_BASE}/chat/channels/${channelId}/messages${queryString ? `?${queryString}` : ""}`).then((res) => handleResponse<ChatMessage[]>(res));
+  },
+  
+  sendMessage: (channelId: number, data: SendMessageData): Promise<ChatMessage> =>
+    apiJsonFetch(`${API_BASE}/chat/channels/${channelId}/messages`, "POST", data),
+  
+  editMessage: (messageId: number, content: string): Promise<ChatMessage> =>
+    apiJsonFetch(`${API_BASE}/chat/messages/${messageId}`, "PATCH", { content }),
+  
+  deleteMessage: (messageId: number): Promise<{ success: boolean; message: ChatMessage }> =>
+    apiFetch(`${API_BASE}/chat/messages/${messageId}`, { method: "DELETE" }).then((res) => handleResponse<{ success: boolean; message: ChatMessage }>(res)),
+  
+  getParticipants: (channelId: number): Promise<ChatParticipant[]> =>
+    apiFetch(`${API_BASE}/chat/channels/${channelId}/participants`).then((res) => handleResponse<ChatParticipant[]>(res)),
+  
+  addParticipant: (channelId: number, data: AddParticipantData): Promise<ChatParticipant> =>
+    apiJsonFetch(`${API_BASE}/chat/channels/${channelId}/participants`, "POST", data),
+  
+  updateParticipant: (participantId: number, data: UpdateParticipantData): Promise<ChatParticipant> =>
+    apiJsonFetch(`${API_BASE}/chat/participants/${participantId}`, "PATCH", data),
+  
+  removeParticipant: (participantId: number): Promise<{ success: boolean; participant: ChatParticipant }> =>
+    apiFetch(`${API_BASE}/chat/participants/${participantId}`, { method: "DELETE" }).then((res) => handleResponse<{ success: boolean; participant: ChatParticipant }>(res)),
+  
+  markAsRead: (channelId: number): Promise<{ success: boolean; lastReadAt?: string }> =>
+    apiFetch(`${API_BASE}/chat/channels/${channelId}/read`, { method: "POST" }).then((res) => handleResponse<{ success: boolean; lastReadAt?: string }>(res)),
+};

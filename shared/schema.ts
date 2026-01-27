@@ -749,3 +749,127 @@ export const priceHistoryRelations = relations(priceHistory, ({ one }) => ({
 export const insertPriceHistorySchema = createInsertSchema(priceHistory).omit({ id: true, recordedAt: true });
 export type InsertPriceHistory = z.infer<typeof insertPriceHistorySchema>;
 export type PriceHistory = typeof priceHistory.$inferSelect;
+
+// ============ CHAT CHANNELS (RF-36 to RF-39) ============
+export const chatChannels = pgTable("chat_channels", {
+  id: serial("id").primaryKey(),
+  requestId: varchar("request_id", { length: 36 }).notNull(),
+  organizationId: varchar("organization_id", { length: 36 }).notNull(),
+  type: varchar("type", { length: 20 }).notNull().default("internal"), // internal, external, supplier_specific
+  name: varchar("name", { length: 100 }).notNull(),
+  description: text("description"),
+  supplierId: varchar("supplier_id", { length: 36 }), // for supplier-specific channels
+  status: varchar("status", { length: 20 }).default("active"), // active, archived, closed
+  archivedAt: timestamp("archived_at"), // RF-38: for 3+ year retention
+  retentionYears: integer("retention_years").default(3), // RF-38
+  createdAt: timestamp("created_at").defaultNow(),
+  createdById: varchar("created_by_id", { length: 36 }),
+});
+
+// Chat Participants - RF-37 and RF-39
+export const chatParticipants = pgTable("chat_participants", {
+  id: serial("id").primaryKey(),
+  channelId: integer("channel_id").notNull(),
+  userId: varchar("user_id", { length: 36 }),
+  companyId: varchar("company_id", { length: 36 }), // for supplier participants
+  role: varchar("role", { length: 20 }).notNull().default("participant"), // admin, moderator, participant, view_only
+  department: varchar("department", { length: 100 }), // RF-37: for multi-area participation
+  canPost: boolean("can_post").default(true),
+  canMention: boolean("can_mention").default(true),
+  lastReadAt: timestamp("last_read_at"),
+  joinedAt: timestamp("joined_at").defaultNow(),
+  leftAt: timestamp("left_at"),
+  invitedById: varchar("invited_by_id", { length: 36 }),
+});
+
+// Chat Messages - RF-36
+export const chatMessages = pgTable("chat_messages", {
+  id: serial("id").primaryKey(),
+  channelId: integer("channel_id").notNull(),
+  senderId: varchar("sender_id", { length: 36 }),
+  senderCompanyId: varchar("sender_company_id", { length: 36 }),
+  content: text("content").notNull(),
+  messageType: varchar("message_type", { length: 20 }).default("text"), // text, file, system
+  replyToId: integer("reply_to_id"), // for threading
+  mentions: text("mentions").array(), // array of user IDs mentioned
+  attachmentUrl: varchar("attachment_url"),
+  attachmentName: varchar("attachment_name"),
+  isEdited: boolean("is_edited").default(false),
+  editedAt: timestamp("edited_at"),
+  isDeleted: boolean("is_deleted").default(false),
+  deletedAt: timestamp("deleted_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Chat Relations
+export const chatChannelsRelations = relations(chatChannels, ({ one, many }) => ({
+  request: one(requests, {
+    fields: [chatChannels.requestId],
+    references: [requests.id],
+  }),
+  organization: one(organizations, {
+    fields: [chatChannels.organizationId],
+    references: [organizations.id],
+  }),
+  supplier: one(companies, {
+    fields: [chatChannels.supplierId],
+    references: [companies.id],
+  }),
+  createdBy: one(users, {
+    fields: [chatChannels.createdById],
+    references: [users.id],
+  }),
+  participants: many(chatParticipants),
+  messages: many(chatMessages),
+}));
+
+export const chatParticipantsRelations = relations(chatParticipants, ({ one }) => ({
+  channel: one(chatChannels, {
+    fields: [chatParticipants.channelId],
+    references: [chatChannels.id],
+  }),
+  user: one(users, {
+    fields: [chatParticipants.userId],
+    references: [users.id],
+  }),
+  company: one(companies, {
+    fields: [chatParticipants.companyId],
+    references: [companies.id],
+  }),
+  invitedBy: one(users, {
+    fields: [chatParticipants.invitedById],
+    references: [users.id],
+  }),
+}));
+
+export const chatMessagesRelations = relations(chatMessages, ({ one }) => ({
+  channel: one(chatChannels, {
+    fields: [chatMessages.channelId],
+    references: [chatChannels.id],
+  }),
+  sender: one(users, {
+    fields: [chatMessages.senderId],
+    references: [users.id],
+  }),
+  senderCompany: one(companies, {
+    fields: [chatMessages.senderCompanyId],
+    references: [companies.id],
+  }),
+  replyTo: one(chatMessages, {
+    fields: [chatMessages.replyToId],
+    references: [chatMessages.id],
+  }),
+}));
+
+// Chat Schemas and Types
+export const insertChatChannelSchema = createInsertSchema(chatChannels).omit({ id: true, createdAt: true });
+export type InsertChatChannel = z.infer<typeof insertChatChannelSchema>;
+export type ChatChannel = typeof chatChannels.$inferSelect;
+
+export const insertChatParticipantSchema = createInsertSchema(chatParticipants).omit({ id: true, joinedAt: true });
+export type InsertChatParticipant = z.infer<typeof insertChatParticipantSchema>;
+export type ChatParticipant = typeof chatParticipants.$inferSelect;
+
+export const insertChatMessageSchema = createInsertSchema(chatMessages).omit({ id: true, createdAt: true });
+export type InsertChatMessage = z.infer<typeof insertChatMessageSchema>;
+export type ChatMessage = typeof chatMessages.$inferSelect;
