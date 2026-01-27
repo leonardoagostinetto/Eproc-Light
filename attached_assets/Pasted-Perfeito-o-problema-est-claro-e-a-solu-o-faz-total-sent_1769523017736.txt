@@ -1,0 +1,108 @@
+Perfeito — o problema está claro e a solução faz total sentido do ponto de vista de UX e onboarding.
+
+Abaixo está um **prompt direto, bem especificado e orientado a resultado**, para você colar no Replit AI (ou outro agent) e pedir a implementação.
+
+---
+
+## Prompt para o Replit (copiar e colar)
+
+> **Contexto**
+>
+> Estou desenvolvendo uma aplicação web com múltiplos perfis de usuário (lado comprador e lado fornecedor).
+> Atualmente, **todas as funcionalidades aparecem no menu principal**, o que não deixa claro para o usuário **o que cada perfil realmente acessa**.
+>
+> Quero melhorar a experiência criando **atalhos de acesso por perfil diretamente na tela de login**, permitindo login rápido e entendimento imediato do escopo de cada perfil.
+
+---
+
+> **Objetivo**
+>
+> Implementar na **tela de login** uma seção chamada **“Acesso Rápido – Demo”**, com **cards clicáveis por perfil**, que:
+>
+> * Simulem login automático (sem senha)
+> * Deixem claro visualmente **qual perfil está sendo acessado**
+> * Redirecionem o usuário para o dashboard correto
+> * Não substituam o login tradicional (email + senha), apenas complementem
+
+---
+
+> **Perfis que devem aparecer como atalhos**
+>
+> **Lado Comprador**
+>
+> * CPO (Chief Procurement Officer)
+> * Gerente de Compras
+> * Comprador (Buyer)
+> * Requisitante
+> * Administrador
+>
+> **Lado Fornecedor**
+>
+> * Representante Comercial
+> * Administrador do Fornecedor
+>
+> Cada card deve conter:
+>
+> * Nome do perfil
+> * Breve descrição do que o perfil faz (1 linha)
+> * Ícone representativo
+> * E-mail de demo associado (ex: `comprador@empresa.com`)
+
+---
+
+> **Comportamento esperado**
+>
+> * Ao clicar em um card:
+>
+>   * O sistema deve autenticar automaticamente o usuário com o perfil correspondente
+>   * Definir o `role` corretamente no estado/session/token
+>   * Redirecionar para o dashboard apropriado
+> * O menu lateral da aplicação deve:
+>
+>   * Exibir **apenas** os itens permitidos para aquele perfil
+>   * Ocultar opções administrativas ou de fornecedor quando não aplicável
+> * Deve existir uma forma clara de:
+>
+>   * Alternar de perfil (logout ou botão “Ver como outro perfil”)
+>   * Acessar o **Admin Portal** apenas para perfis autorizados
+
+---
+
+> **Requisitos técnicos**
+>
+> * Não quebrar o fluxo atual de login por email/senha
+> * Estrutura de permissões baseada em `role` (RBAC)
+> * Código organizado e fácil de manter
+> * Deixar explícito onde adicionar/remover perfis no futuro
+> * Se possível, centralizar permissões em um único arquivo (ex: `roles.ts` ou `permissions.js`)
+
+---
+
+> **Referência visual**
+>
+> Use como base o conceito de **cards de login rápido por perfil**, semelhantes ao exemplo fornecido (acesso rápido / login instantâneo), com layout limpo e didático.
+
+---
+
+> **Entrega esperada**
+>
+> * Código da tela de login atualizado
+> * Estrutura de roles/permissões
+> * Ajuste no menu lateral para respeitar o perfil logado
+> * Comentários no código explicando a lógica
+
+---
+
+### Por que esse prompt funciona
+
+* Dá **contexto de negócio**, não só técnico
+* Explica o **problema real de UX**
+* Define claramente **o que mudar, onde mudar e como deve funcionar**
+* Evita soluções genéricas ou mal acopladas
+* Guia o Replit a pensar em **arquitetura**, não só em layout
+
+Se quiser, no próximo passo eu:
+
+* **simplifico o prompt** para um MVP rápido, ou
+* **refino para um stack específico** (React, Next.js, Vue, etc.), ou
+* **transformo isso num PRD técnico** para time/dev externo.
