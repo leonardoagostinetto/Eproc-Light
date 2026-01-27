@@ -28,6 +28,7 @@ import {
 import { wsServer } from "./websocket";
 import { hasPermission, type Permission } from "@shared/permissions";
 import { registerObjectStorageRoutes, ObjectStorageService, ObjectNotFoundError } from "./replit_integrations/object_storage";
+import { DEMO_PROFILES, type DemoProfile } from "@shared/demoProfiles";
 
 // OpenAI client for AI-assisted RFP generation
 const openai = new OpenAI({
@@ -170,6 +171,92 @@ export async function registerRoutes(
 
   // Initialize WebSocket server for real-time notifications
   wsServer.setup(httpServer);
+
+  // ============ DEMO LOGIN (Acesso Rápido) ============
+  // Get all demo profiles for the login page
+  app.get("/api/demo/profiles", (req: Request, res: Response) => {
+    res.json(DEMO_PROFILES);
+  });
+
+  // Demo login - authenticates with a demo profile (no password required)
+  app.post("/api/demo/login/:profileId", async (req: Request, res: Response) => {
+    try {
+      const { profileId } = req.params;
+      const profile = DEMO_PROFILES.find(p => p.id === profileId);
+      
+      if (!profile) {
+        return res.status(404).json({ error: "Perfil demo não encontrado" });
+      }
+
+      // Find or create a demo organization
+      const orgs = await storage.listOrganizations();
+      let demoOrg = orgs.find(o => o.name === "Empresa Demo Ahlex");
+      if (!demoOrg) {
+        demoOrg = await storage.createOrganization({
+          name: "Empresa Demo Ahlex",
+          cnpj: "00.000.000/0001-00",
+          sessionTimeoutMinutes: 60,
+        });
+      }
+
+      // Find or create the demo user
+      let demoUser = await storage.getUserByEmail(profile.email);
+      if (!demoUser) {
+        demoUser = await storage.createUser({
+          organizationId: demoOrg.id,
+          username: profile.id,
+          email: profile.email,
+          password: "demo123", // Not used for demo login
+          name: profile.name,
+          role: profile.role,
+          department: profile.side === 'buyer' ? 'Compras' : 'Vendas',
+          status: "active",
+        });
+      } else {
+        // Update the role if it changed
+        if (demoUser.role !== profile.role) {
+          await storage.updateUser(demoUser.id, { role: profile.role });
+          demoUser = { ...demoUser, role: profile.role };
+        }
+      }
+
+      // Create a demo session (bypass OIDC)
+      const session = req.session as any;
+      session.demoLogin = true;
+      session.lastActivityAt = Date.now();
+      
+      // Set user object for passport compatibility
+      req.login({
+        claims: {
+          sub: `demo-${profile.id}`,
+          email: profile.email,
+          first_name: profile.name.split(' ')[0],
+          last_name: profile.name.split(' ').slice(1).join(' ') || '',
+        },
+        access_token: `demo-token-${profile.id}`,
+        expires_at: Math.floor(Date.now() / 1000) + 3600, // 1 hour
+      } as any, (err) => {
+        if (err) {
+          console.error("Demo login error:", err);
+          return res.status(500).json({ error: "Erro ao fazer login demo" });
+        }
+        
+        res.json({
+          success: true,
+          user: {
+            id: demoUser!.id,
+            email: demoUser!.email,
+            name: demoUser!.name,
+            role: profile.role,
+          },
+          redirectTo: profile.dashboard,
+        });
+      });
+    } catch (error) {
+      console.error("Demo login error:", error);
+      res.status(500).json({ error: "Erro ao fazer login demo" });
+    }
+  });
 
   // ============ CURRENT USER (ME) ============
   app.get("/api/me", protectedRoute, async (req: Request, res: Response) => {

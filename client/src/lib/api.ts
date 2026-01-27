@@ -29,6 +29,13 @@ function apiJsonFetch<T>(url: string, method: string, data: any): Promise<T> {
   }).then((res) => handleResponse<T>(res));
 }
 
+// ============ DEMO LOGIN ============
+export const demoApi = {
+  getProfiles: () => apiFetch(`${API_BASE}/demo/profiles`).then(handleResponse),
+  login: (profileId: string) =>
+    apiJsonFetch(`${API_BASE}/demo/login/${profileId}`, "POST", {}),
+};
+
 // ============ ORGANIZATIONS ============
 export const organizationsApi = {
   list: () => fetch(`${API_BASE}/organizations`).then(handleResponse),
