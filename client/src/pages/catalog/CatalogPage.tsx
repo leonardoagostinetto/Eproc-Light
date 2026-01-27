@@ -3,94 +3,184 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { useToast } from "@/hooks/use-toast";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
 import { 
   Search, 
   ShoppingCart, 
-  Filter, 
   Star,
-  Plus
+  Plus,
+  Check,
+  Loader2,
+  Package
 } from "lucide-react";
 import { Link } from "wouter";
 
 const products = [
   { 
-    id: 1, 
+    id: "prod-1", 
     name: "Notebook Dell Latitude 5420", 
     category: "Hardware TI", 
     price: 6250.00, 
     ncmCode: "8471.30.19",
-    contract: true, 
+    contract: true,
+    supplierId: "supplier-1",
+    supplierName: "Dell Brasil",
+    contractId: "CT-2025-001",
     image: "https://picsum.photos/seed/notebook/400/300" 
   },
   { 
-    id: 2, 
+    id: "prod-2", 
     name: "Cadeira Ergonômica Executiva", 
     category: "Mobiliário", 
     price: 1749.99, 
     ncmCode: "9401.30.10",
-    contract: true, 
+    contract: true,
+    supplierId: "supplier-2",
+    supplierName: "Flexform",
+    contractId: "CT-2025-002",
     image: "https://picsum.photos/seed/chair/400/300" 
   },
   { 
-    id: 3, 
+    id: "prod-3", 
     name: "Monitor 27\" 4K Ultra HD", 
     category: "Hardware TI", 
     price: 2100.00, 
     ncmCode: "8471.70.12",
-    contract: false, 
+    contract: false,
+    supplierId: null,
+    supplierName: null,
+    contractId: null,
     image: "https://picsum.photos/seed/monitor/400/300" 
   },
   { 
-    id: 4, 
+    id: "prod-4", 
     name: "Kit Material de Escritório", 
     category: "Material de Escritório", 
     price: 225.00, 
     ncmCode: "4820.10.00",
-    contract: true, 
+    contract: true,
+    supplierId: "supplier-3",
+    supplierName: "Staples",
+    contractId: "CT-2025-003",
     image: "https://picsum.photos/seed/office/400/300" 
   },
   { 
-    id: 5, 
+    id: "prod-5", 
     name: "Mouse e Teclado Sem Fio", 
     category: "Hardware TI", 
     price: 425.00, 
     ncmCode: "8471.60.52",
-    contract: true, 
+    contract: true,
+    supplierId: "supplier-1",
+    supplierName: "Dell Brasil",
+    contractId: "CT-2025-001",
     image: "https://picsum.photos/seed/keyboard/400/300" 
   },
   { 
-    id: 6, 
+    id: "prod-6", 
     name: "Licença Adobe Creative Cloud", 
     category: "Software", 
     price: 2995.00, 
     ncmCode: "8523.80.00",
-    contract: false, 
+    contract: false,
+    supplierId: null,
+    supplierName: null,
+    contractId: null,
     image: "https://picsum.photos/seed/software/400/300" 
   },
   { 
-    id: 7, 
+    id: "prod-7", 
     name: "Mesa de Escritório 1.60m", 
     category: "Mobiliário", 
     price: 1850.00, 
     ncmCode: "9403.30.00",
-    contract: true, 
+    contract: true,
+    supplierId: "supplier-2",
+    supplierName: "Flexform",
+    contractId: "CT-2025-002",
     image: "https://picsum.photos/seed/desk/400/300" 
   },
   { 
-    id: 8, 
+    id: "prod-8", 
     name: "Impressora Multifuncional Laser", 
     category: "Hardware TI", 
     price: 3200.00, 
     ncmCode: "8443.32.22",
-    contract: true, 
+    contract: true,
+    supplierId: "supplier-4",
+    supplierName: "HP Brasil",
+    contractId: "CT-2025-004",
     image: "https://picsum.photos/seed/printer/400/300" 
   },
 ];
 
+interface CartItem {
+  id: string;
+  productId: string | null;
+  productName: string;
+}
+
+interface CartResponse {
+  items: CartItem[];
+  summary: {
+    itemCount: number;
+    subtotal: number;
+  };
+}
+
 export default function CatalogPage() {
-  const [cartItems, setCartItems] = useState<number[]>([]);
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+
+  const { data: cartData } = useQuery<CartResponse>({
+    queryKey: ["/api/cart"],
+    queryFn: async () => {
+      const res = await fetch("/api/cart", { credentials: "include" });
+      if (!res.ok) return { items: [], summary: { itemCount: 0, subtotal: 0 } };
+      return res.json();
+    },
+  });
+
+  const addToCartMutation = useMutation({
+    mutationFn: async (product: typeof products[0]) => {
+      const res = await apiRequest("POST", "/api/cart", {
+        productId: product.id,
+        productName: product.name,
+        productCategory: product.category,
+        productNcmCode: product.ncmCode,
+        quantity: 1,
+        unitPrice: product.price.toString(),
+        supplierId: product.supplierId,
+        supplierName: product.supplierName,
+        contractId: product.contractId,
+        hasContract: product.contract,
+        mode: "checkout",
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Erro ao adicionar ao carrinho");
+      }
+      return res.json();
+    },
+    onSuccess: (_, product) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/cart"] });
+      toast({
+        title: "Adicionado ao carrinho",
+        description: `${product.name} foi adicionado ao seu carrinho.`,
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Erro",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
 
   const categories = Array.from(new Set(products.map(p => p.category)));
 
@@ -101,11 +191,8 @@ export default function CatalogPage() {
     return matchesSearch && matchesCategory;
   });
 
-  const addToCart = (productId: number) => {
-    setCartItems(prev => [...prev, productId]);
-  };
-
-  const isInCart = (productId: number) => cartItems.includes(productId);
+  const cartProductIds = cartData?.items.map(item => item.productId) || [];
+  const isInCart = (productId: string) => cartProductIds.includes(productId);
 
   const formatPrice = (price: number) => {
     return new Intl.NumberFormat('pt-BR', { 
@@ -114,11 +201,15 @@ export default function CatalogPage() {
     }).format(price);
   };
 
+  const cartItemCount = cartData?.summary.itemCount || 0;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-heading font-bold text-foreground">Catálogo Corporativo</h1>
+          <h1 className="text-3xl font-heading font-bold text-foreground" data-testid="catalog-title">
+            Catálogo Corporativo
+          </h1>
           <p className="text-muted-foreground">Itens homologados e contratos vigentes.</p>
         </div>
         
@@ -126,9 +217,9 @@ export default function CatalogPage() {
           <Button className="relative bg-[#003467] text-white hover:bg-[#002850]" data-testid="button-cart">
             <ShoppingCart className="mr-2 h-4 w-4" />
             Carrinho
-            {cartItems.length > 0 && (
-              <span className="absolute -top-2 -right-2 bg-[#3DDE59] text-[#003467] text-xs font-bold w-5 h-5 flex items-center justify-center rounded-full border-2 border-background">
-                {cartItems.length}
+            {cartItemCount > 0 && (
+              <span className="absolute -top-2 -right-2 bg-[#3DDE59] text-[#003467] text-xs font-bold w-5 h-5 flex items-center justify-center rounded-full border-2 border-background" data-testid="cart-badge">
+                {cartItemCount}
               </span>
             )}
           </Button>
@@ -153,6 +244,7 @@ export default function CatalogPage() {
               size="sm"
               onClick={() => setSelectedCategory(null)}
               className={selectedCategory === null ? "bg-[#003467]" : ""}
+              data-testid="filter-all"
             >
               Todos
             </Button>
@@ -163,6 +255,7 @@ export default function CatalogPage() {
                 size="sm"
                 onClick={() => setSelectedCategory(cat)}
                 className={selectedCategory === cat ? "bg-[#003467]" : ""}
+                data-testid={`filter-${cat.toLowerCase().replace(/\s+/g, '-')}`}
               >
                 {cat}
               </Button>
@@ -184,9 +277,13 @@ export default function CatalogPage() {
                 alt={product.name} 
                 className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-500" 
               />
-              {product.contract && (
+              {product.contract ? (
                 <Badge className="absolute top-3 left-3 bg-[#3DDE59] text-[#003467] hover:bg-[#3DDE59] border-none font-bold">
                   Contrato Vigente
+                </Badge>
+              ) : (
+                <Badge className="absolute top-3 left-3 bg-amber-500 text-white hover:bg-amber-500 border-none font-bold">
+                  Sem Contrato
                 </Badge>
               )}
             </div>
@@ -196,9 +293,14 @@ export default function CatalogPage() {
                 <span className="text-xs text-muted-foreground">{product.category}</span>
                 <span className="text-xs text-muted-foreground font-mono">NCM: {product.ncmCode}</span>
               </div>
-              <h3 className="font-bold text-lg leading-tight mb-2 group-hover:text-[#003467] transition-colors">
+              <h3 className="font-bold text-lg leading-tight mb-2 group-hover:text-[#003467] transition-colors" data-testid={`product-name-${product.id}`}>
                 {product.name}
               </h3>
+              {product.supplierName && (
+                <p className="text-xs text-muted-foreground mb-2">
+                  Fornecedor: {product.supplierName}
+                </p>
+              )}
               <div className="flex items-center gap-2">
                 <div className="flex text-amber-400">
                   <Star className="h-3 w-3 fill-current" />
@@ -214,7 +316,7 @@ export default function CatalogPage() {
             <CardFooter className="p-4 pt-0 flex items-center justify-between border-t bg-muted/10">
               <div className="flex flex-col">
                 <span className="text-xs text-muted-foreground">Preço Unit.</span>
-                <span className="text-lg font-bold text-[#003467]">
+                <span className="text-lg font-bold text-[#003467]" data-testid={`product-price-${product.id}`}>
                   {formatPrice(product.price)}
                 </span>
               </div>
@@ -224,17 +326,23 @@ export default function CatalogPage() {
                   variant="outline" 
                   className="border-[#3DDE59] text-[#3DDE59]"
                   disabled
+                  data-testid={`button-in-cart-${product.id}`}
                 >
-                  <Plus className="mr-1 h-4 w-4" />
+                  <Check className="mr-1 h-4 w-4" />
                   No Carrinho
                 </Button>
               ) : (
                 <Button 
                   className="bg-[#003467] hover:bg-[#002850] text-white"
-                  onClick={() => addToCart(product.id)}
+                  onClick={() => addToCartMutation.mutate(product)}
+                  disabled={addToCartMutation.isPending}
                   data-testid={`button-add-cart-${product.id}`}
                 >
-                  <Plus className="mr-1 h-4 w-4" />
+                  {addToCartMutation.isPending ? (
+                    <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Plus className="mr-1 h-4 w-4" />
+                  )}
                   Adicionar
                 </Button>
               )}
@@ -245,6 +353,7 @@ export default function CatalogPage() {
 
       {filteredProducts.length === 0 && (
         <div className="text-center py-12 text-muted-foreground">
+          <Package className="h-12 w-12 mx-auto mb-4 opacity-50" />
           <p>Nenhum produto encontrado com os filtros selecionados.</p>
         </div>
       )}
