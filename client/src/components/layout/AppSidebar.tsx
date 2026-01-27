@@ -18,6 +18,7 @@ import {
   Bell, 
   Settings, 
   LogOut,
+  ScrollText,
   PieChart,
   Copy,
   ShoppingBag,
@@ -67,6 +68,7 @@ export function AppSidebar() {
     { title: "Fluxos de Aprovação", icon: CheckSquare, url: "/admin/workflows" },
     { title: "Critérios de Avaliação", icon: Scale, url: "/admin/evaluation-criteria" },
     { title: "Questionários", icon: ClipboardList, url: "/admin/questionnaires" },
+    { title: "Auditoria", icon: ScrollText, url: "/admin/audit" },
     { title: "Config. Fiscais", icon: Settings, url: "/admin/fiscal" },
     { title: "Configurações", icon: Settings, url: "/admin/settings" },
   ];

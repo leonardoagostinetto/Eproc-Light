@@ -47,6 +47,7 @@ import AdminCatalogPage from "@/pages/admin/AdminCatalogPage";
 import AdminSettingsPage from "@/pages/admin/AdminSettingsPage";
 import AdminQuestionnairesPage from "@/pages/admin/AdminQuestionnairesPage";
 import AdminEvaluationCriteriaPage from "@/pages/admin/AdminEvaluationCriteriaPage";
+import AdminAuditPage from "@/pages/admin/AdminAuditPage";
 import ApprovalsPage from "@/pages/approvals/ApprovalsPage";
 
 function Router() {
@@ -232,6 +233,11 @@ function Router() {
       <Route path="/admin/evaluation-criteria">
         <MainLayout>
           <AdminEvaluationCriteriaPage />
+        </MainLayout>
+      </Route>
+      <Route path="/admin/audit">
+        <MainLayout>
+          <AdminAuditPage />
         </MainLayout>
       </Route>
 

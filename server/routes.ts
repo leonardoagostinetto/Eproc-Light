@@ -29,6 +29,7 @@ import { wsServer } from "./websocket";
 import { hasPermission, type Permission } from "@shared/permissions";
 import { registerObjectStorageRoutes, ObjectStorageService, ObjectNotFoundError } from "./replit_integrations/object_storage";
 import { DEMO_PROFILES, type DemoProfile } from "@shared/demoProfiles";
+import { auditService } from "./services/auditService";
 
 // OpenAI client for AI-assisted RFP generation
 const openai = new OpenAI({
@@ -670,6 +671,17 @@ export async function registerRoutes(
         createdById: req.appUser!.id,
       });
       const request = await storage.createRequest(validated);
+      
+      // Audit log: request created
+      try {
+        await auditService.logFromRequest(req, "create", "request", request.id, {
+          newData: request,
+          description: `Requisição ${request.code} criada`
+        });
+      } catch (auditError) {
+        console.error("Audit log error:", auditError);
+      }
+      
       res.status(201).json(request);
     } catch (error) {
       console.error("Error creating request:", error);
@@ -686,6 +698,18 @@ export async function registerRoutes(
       const partialSchema = insertRequestSchema.partial();
       const validated = partialSchema.parse(req.body);
       const request = await storage.updateRequest(req.params.id as string, validated);
+      
+      // Audit log: request updated
+      try {
+        await auditService.logFromRequest(req, "update", "request", req.params.id as string, {
+          oldData: existingRequest,
+          newData: request,
+          description: `Requisição ${existingRequest.code} atualizada`
+        });
+      } catch (auditError) {
+        console.error("Audit log error:", auditError);
+      }
+      
       res.json(request);
     } catch (error) {
       console.error("Error updating request:", error);
@@ -714,6 +738,17 @@ export async function registerRoutes(
           read: false,
         });
         wsServer.broadcast(notification);
+        
+        // Audit log: request published
+        try {
+          await auditService.logFromRequest(req, "publish", "request", request.id, {
+            oldData: existingRequest,
+            newData: request,
+            description: `Requisição ${request.code} publicada`
+          });
+        } catch (auditError) {
+          console.error("Audit log error:", auditError);
+        }
       }
       
       res.json(request);
@@ -864,6 +899,17 @@ export async function registerRoutes(
         submittedById: req.appUser!.id,
       });
       const proposal = await storage.createProposal(validated);
+      
+      // Audit log: proposal created
+      try {
+        await auditService.logFromRequest(req, "create", "proposal", proposal.id, {
+          newData: proposal,
+          description: `Proposta ${proposal.code} criada para requisição ${request.code}`
+        });
+      } catch (auditError) {
+        console.error("Audit log error:", auditError);
+      }
+      
       res.status(201).json(proposal);
     } catch (error) {
       console.error("Error creating proposal:", error);
@@ -944,6 +990,17 @@ export async function registerRoutes(
           read: false,
         });
         wsServer.broadcast(notification);
+        
+        // Audit log: proposal submitted
+        try {
+          await auditService.logFromRequest(req, "submit", "proposal", proposal.id, {
+            oldData: existingProposal,
+            newData: proposal,
+            description: `Proposta ${proposal.code} submetida para requisição ${request.code}`
+          });
+        } catch (auditError) {
+          console.error("Audit log error:", auditError);
+        }
       }
       
       res.json(proposal);
@@ -2664,6 +2721,18 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
         }
       }
       
+      // Audit log: approval action (approve/reject/delegate)
+      try {
+        const auditAction = action === "approved" ? "approve" : action === "rejected" ? "reject" : "delegate";
+        await auditService.logFromRequest(req, auditAction as any, "approval_instance", instanceId, {
+          oldData: { status: "pending", currentStepOrder: instance.currentStepOrder },
+          newData: { action, comment },
+          description: `Instância de aprovação ${instanceId} - ação: ${action}${request ? ` para requisição ${request.code}` : ""}`
+        });
+      } catch (auditError) {
+        console.error("Audit log error:", auditError);
+      }
+      
       res.json({ success: true, action });
     } catch (error) {
       console.error("Error processing approval action:", error);
@@ -3609,6 +3678,75 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
     } catch (error) {
       console.error("Error marking channel as read:", error);
       res.status(500).json({ error: "Falha ao marcar canal como lido" });
+    }
+  });
+
+  // ============ AUDIT LOGS ============
+  // List audit logs for organization
+  app.get("/api/audit", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const { entityType, entityId, userId, action, startDate, endDate, limit, offset } = req.query;
+      
+      const filters: any = {};
+      if (entityType) filters.entityType = entityType as string;
+      if (entityId) filters.entityId = entityId as string;
+      if (userId) filters.userId = userId as string;
+      if (action) filters.action = action as string;
+      if (startDate) filters.startDate = new Date(startDate as string);
+      if (endDate) filters.endDate = new Date(endDate as string);
+      if (limit) filters.limit = parseInt(limit as string, 10);
+      if (offset) filters.offset = parseInt(offset as string, 10);
+      
+      const [logs, total] = await Promise.all([
+        storage.getAuditLogs(req.organizationId!, filters),
+        storage.getAuditLogsCount(req.organizationId!, filters)
+      ]);
+      
+      res.json({ logs, total, limit: filters.limit || 50, offset: filters.offset || 0 });
+    } catch (error) {
+      console.error("Error fetching audit logs:", error);
+      res.status(500).json({ error: "Falha ao buscar logs de auditoria" });
+    }
+  });
+
+  // Export audit logs as CSV
+  app.get("/api/audit/export", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const { entityType, entityId, userId, action, startDate, endDate } = req.query;
+      
+      const filters: any = { limit: 10000 };
+      if (entityType) filters.entityType = entityType as string;
+      if (entityId) filters.entityId = entityId as string;
+      if (userId) filters.userId = userId as string;
+      if (action) filters.action = action as string;
+      if (startDate) filters.startDate = new Date(startDate as string);
+      if (endDate) filters.endDate = new Date(endDate as string);
+      
+      const logs = await storage.getAuditLogs(req.organizationId!, filters);
+      const csv = auditService.generateCSV(logs);
+      
+      res.setHeader('Content-Type', 'text/csv');
+      res.setHeader('Content-Disposition', `attachment; filename="audit_logs_${new Date().toISOString().split('T')[0]}.csv"`);
+      res.send(csv);
+    } catch (error) {
+      console.error("Error exporting audit logs:", error);
+      res.status(500).json({ error: "Falha ao exportar logs de auditoria" });
+    }
+  });
+
+  // Get logs for specific entity (admin access required for full audit trail, or entity owner for their own entities)
+  app.get("/api/audit/entity/:entityType/:entityId", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const { entityType, entityId } = req.params;
+      const logs = await storage.getAuditLogsByEntity(entityType as string, entityId as string);
+      
+      // Filter logs to only show those from user's organization
+      const filteredLogs = logs.filter(log => log.organizationId === req.organizationId);
+      
+      res.json(filteredLogs);
+    } catch (error) {
+      console.error("Error fetching entity audit logs:", error);
+      res.status(500).json({ error: "Falha ao buscar logs de auditoria da entidade" });
     }
   });
 

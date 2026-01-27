@@ -58,6 +58,16 @@ The platform is built with a multi-tenant design, ensuring organization-level is
     - Message threading, editing, soft-delete, and mentions support
     - ChatPanel component integrated into RequestDetailPage
     - Database tables: chat_channels, chat_participants, chat_messages
+-   **Audit and Compliance System (RF-41 to RF-45)**: Complete audit trail and compliance features. Features include:
+    - Immutable audit log table (audit_logs) recording all system actions with timestamps
+    - Automatic logging of critical operations: request creation/updates/publish, proposal submission, approval actions
+    - AuditService with methods for logging and querying audit data
+    - ApprovalTimeline component for visualizing approval history on requests
+    - Admin audit page (/admin/audit) with filterable logs table and statistics dashboard
+    - CSV export functionality for compliance reporting
+    - Filters by entity type, action, date range, and user
+    - Full traceability with IP address and user agent tracking
+    - Database table: audit_logs with fields for action, entityType, entityId, oldData, newData, userId, organizationId
 -   **Product Catalog & Suppliers Separation**: Dedicated pages for a product catalog with NCM codes and pricing, and a supplier directory displaying CNPJ, state codes, and fiscal regimes.
 -   **UI/UX**: Features a professional landing page, a dashboard for buyers, a portal for suppliers, and an "Admin God View." The visual identity uses Navy Blue (#003467) as primary and Green (#3DDE59) as accent.
 
