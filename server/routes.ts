@@ -970,6 +970,79 @@ export async function registerRoutes(
       const partialSchema = insertProposalSchema.partial();
       const validated = partialSchema.parse(req.body);
       const proposal = await storage.updateProposal(req.params.id as string, validated);
+
+      // RF-64: Auto-convert accepted proposal to order
+      if (validated.status === "accepted" && existingProposal.status !== "accepted" && proposal) {
+        try {
+          const proposalItems = await storage.listProposalItems(proposal.id);
+          const requestItems = await storage.listRequestItems(proposal.requestId);
+          const requestItemsMap = new Map(requestItems.map(item => [item.id, item]));
+          const orderCode = await storage.generateOrderCode(req.organizationId!);
+          
+          let totalAmount = 0;
+          for (const item of proposalItems) {
+            totalAmount += parseFloat(item.unitPrice) * item.quantity;
+          }
+
+          const company = await storage.getCompany(proposal.companyId);
+
+          const order = await storage.createOrder({
+            code: orderCode,
+            organizationId: req.organizationId!,
+            buyerId: req.appUser!.id,
+            supplierId: proposal.companyId,
+            supplierName: company?.name || "Fornecedor",
+            status: "pending",
+            totalAmount: totalAmount.toString(),
+            deliveryLocation: request.deliveryLocation || "Brasil",
+            sourceType: "proposal",
+            proposalId: proposal.id,
+            requestId: request.id,
+          });
+
+          for (const item of proposalItems) {
+            const requestItem = requestItemsMap.get(item.requestItemId);
+            await storage.createOrderItem({
+              orderId: order.id,
+              productName: requestItem?.name || "Produto",
+              productCategory: requestItem?.category || null,
+              productNcmCode: item.ncmCode || requestItem?.ncmCode || null,
+              quantity: item.quantity,
+              unitPrice: item.unitPrice,
+              supplierId: proposal.companyId,
+              supplierName: company?.name || "Fornecedor",
+            });
+          }
+
+          console.log(`[RF-64] Created order ${order.code} from accepted proposal ${proposal.code}`);
+
+          // Create notification for buyer
+          const notification = await storage.createNotification({
+            organizationId: req.organizationId!,
+            userId: request.createdById,
+            type: "order_created",
+            title: "Pedido Criado Automaticamente",
+            message: `Pedido ${order.code} foi criado a partir da proposta aceita para "${request.title}"`,
+            link: `/orders/${order.id}`,
+            metadata: { orderId: order.id, proposalId: proposal.id },
+            read: false,
+          });
+          wsServer.broadcast(notification);
+
+          // Audit log: order created from proposal
+          try {
+            await auditService.logFromRequest(req, "create", "order", order.id, {
+              newData: order,
+              description: `Pedido ${order.code} criado automaticamente a partir da proposta ${proposal.code}`
+            });
+          } catch (auditError) {
+            console.error("Audit log error:", auditError);
+          }
+        } catch (orderError) {
+          console.error("[RF-64] Error creating order from accepted proposal:", orderError);
+        }
+      }
+
       res.json(proposal);
     } catch (error) {
       console.error("Error updating proposal:", error);
