@@ -27,6 +27,7 @@ import {
   chatChannels,
   chatParticipants,
   chatMessages,
+  auditLogs,
   type User, 
   type InsertUser,
   type Organization,
@@ -81,9 +82,11 @@ import {
   type InsertChatParticipant,
   type ChatMessage,
   type InsertChatMessage,
+  type AuditLog,
+  type InsertAuditLog,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc, sql, asc, ilike } from "drizzle-orm";
+import { eq, and, desc, sql, asc, ilike, gte, lte } from "drizzle-orm";
 
 export interface IStorage {
   // ============ USERS ============
@@ -273,6 +276,29 @@ export interface IStorage {
   deleteChatMessage(id: number): Promise<ChatMessage | undefined>;
   markChannelAsRead(channelId: number, userId: string): Promise<ChatParticipant | undefined>;
   getChatUnreadCount(channelId: number, userId: string): Promise<number>;
+  
+  // ============ AUDIT LOGS (RF-41 to RF-45) ============
+  createAuditLog(data: InsertAuditLog): Promise<AuditLog>;
+  getAuditLogs(organizationId: string, filters?: { 
+    entityType?: string; 
+    entityId?: string; 
+    userId?: string; 
+    action?: string;
+    startDate?: Date;
+    endDate?: Date;
+    limit?: number;
+    offset?: number;
+  }): Promise<AuditLog[]>;
+  getAuditLogsByEntity(entityType: string, entityId: string): Promise<AuditLog[]>;
+  getAuditLogsByUser(userId: string): Promise<AuditLog[]>;
+  getAuditLogsCount(organizationId: string, filters?: { 
+    entityType?: string; 
+    entityId?: string; 
+    userId?: string; 
+    action?: string;
+    startDate?: Date;
+    endDate?: Date;
+  }): Promise<number>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1242,6 +1268,106 @@ export class DatabaseStorage implements IStorage {
       count: sql<number>`COUNT(*)`
     }).from(chatMessages)
       .where(and(...conditions));
+    
+    return Number(result[0]?.count) || 0;
+  }
+
+  // ============ AUDIT LOGS (RF-41 to RF-45) ============
+  async createAuditLog(data: InsertAuditLog): Promise<AuditLog> {
+    const [log] = await db.insert(auditLogs).values(data).returning();
+    return log;
+  }
+
+  async getAuditLogs(organizationId: string, filters?: { 
+    entityType?: string; 
+    entityId?: string; 
+    userId?: string; 
+    action?: string;
+    startDate?: Date;
+    endDate?: Date;
+    limit?: number;
+    offset?: number;
+  }): Promise<AuditLog[]> {
+    const conditions: any[] = [eq(auditLogs.organizationId, organizationId)];
+    
+    if (filters?.entityType) {
+      conditions.push(eq(auditLogs.entityType, filters.entityType));
+    }
+    if (filters?.entityId) {
+      conditions.push(eq(auditLogs.entityId, filters.entityId));
+    }
+    if (filters?.userId) {
+      conditions.push(eq(auditLogs.userId, filters.userId));
+    }
+    if (filters?.action) {
+      conditions.push(eq(auditLogs.action, filters.action));
+    }
+    if (filters?.startDate) {
+      conditions.push(gte(auditLogs.createdAt, filters.startDate));
+    }
+    if (filters?.endDate) {
+      conditions.push(lte(auditLogs.createdAt, filters.endDate));
+    }
+    
+    let query = db.select().from(auditLogs).where(and(...conditions)).orderBy(desc(auditLogs.createdAt));
+    
+    if (filters?.limit) {
+      query = query.limit(filters.limit) as any;
+    }
+    if (filters?.offset) {
+      query = query.offset(filters.offset) as any;
+    }
+    
+    return query;
+  }
+
+  async getAuditLogsByEntity(entityType: string, entityId: string): Promise<AuditLog[]> {
+    return db.select().from(auditLogs)
+      .where(and(
+        eq(auditLogs.entityType, entityType),
+        eq(auditLogs.entityId, entityId)
+      ))
+      .orderBy(desc(auditLogs.createdAt));
+  }
+
+  async getAuditLogsByUser(userId: string): Promise<AuditLog[]> {
+    return db.select().from(auditLogs)
+      .where(eq(auditLogs.userId, userId))
+      .orderBy(desc(auditLogs.createdAt));
+  }
+
+  async getAuditLogsCount(organizationId: string, filters?: { 
+    entityType?: string; 
+    entityId?: string; 
+    userId?: string; 
+    action?: string;
+    startDate?: Date;
+    endDate?: Date;
+  }): Promise<number> {
+    const conditions: any[] = [eq(auditLogs.organizationId, organizationId)];
+    
+    if (filters?.entityType) {
+      conditions.push(eq(auditLogs.entityType, filters.entityType));
+    }
+    if (filters?.entityId) {
+      conditions.push(eq(auditLogs.entityId, filters.entityId));
+    }
+    if (filters?.userId) {
+      conditions.push(eq(auditLogs.userId, filters.userId));
+    }
+    if (filters?.action) {
+      conditions.push(eq(auditLogs.action, filters.action));
+    }
+    if (filters?.startDate) {
+      conditions.push(gte(auditLogs.createdAt, filters.startDate));
+    }
+    if (filters?.endDate) {
+      conditions.push(lte(auditLogs.createdAt, filters.endDate));
+    }
+    
+    const result = await db.select({
+      count: sql<number>`COUNT(*)`
+    }).from(auditLogs).where(and(...conditions));
     
     return Number(result[0]?.count) || 0;
   }
