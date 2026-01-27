@@ -76,6 +76,16 @@ The platform is built with a multi-tenant design, ensuring organization-level is
     - API endpoints: GET /api/supplier/opportunities, GET /api/supplier/opportunities/:id, GET/POST/PUT /api/supplier/alert-preferences, GET /api/supplier/my-proposals
     - Database table: supplier_alert_preferences with userId, categories[], regions[], types[], minVolume, maxVolume, active
     - Middleware: extractUserId middleware for supplier endpoints (doesn't require organization)
+-   **Hybrid Checkout/RFQ Flow (RF-60 to RF-65)**: Complete hybrid cart system allowing buyers to toggle between direct purchase and RFQ modes. Features include:
+    - **Mode Toggle (RF-60)**: Switch component on CartPage to toggle between "Checkout" and "RFQ" modes
+    - **Contextual Actions (RF-61)**: Dynamic buttons - "Finalizar Compra" for checkout mode, "Criar Solicitação de Cotação" for RFQ mode
+    - **Checkout Validation (RF-62)**: Only items with active contracts (hasContract=true) can proceed to direct checkout; validation warnings displayed for non-contract items
+    - **RFQ Creation (RF-63)**: POST /api/cart/rfq endpoint converts cart items to a new Request with type 'rfq', clears cart on success
+    - **Auto-Order Conversion (RF-64)**: When a proposal status changes to "accepted", an order is automatically created with all proposal items, including audit log and notification
+    - **Mode Preservation (RF-65)**: PATCH /api/cart/mode updates all cart items to new mode while preserving all items (no data loss when switching modes)
+    - API endpoints: GET/POST/PUT/DELETE /api/cart, PATCH /api/cart/mode, POST /api/cart/checkout, POST /api/cart/rfq
+    - Database tables: cart_items (userId, productId, quantity, mode, hasContract, supplierId, metadata), orders (code, buyerId, supplierId, status, totalAmount, sourceType, proposalId, requestId), order_items
+    - CatalogPage integration: "Adicionar" buttons with backend cart persistence and cart badge counter
 -   **Product Catalog & Suppliers Separation**: Dedicated pages for a product catalog with NCM codes and pricing, and a supplier directory displaying CNPJ, state codes, and fiscal regimes.
 -   **UI/UX**: Features a professional landing page, a dashboard for buyers, a portal for suppliers, and an "Admin God View." The visual identity uses Navy Blue (#003467) as primary and Green (#3DDE59) as accent.
 
