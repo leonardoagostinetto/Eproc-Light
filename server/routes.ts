@@ -974,6 +974,12 @@ export async function registerRoutes(
       // RF-64: Auto-convert accepted proposal to order
       if (validated.status === "accepted" && existingProposal.status !== "accepted" && proposal) {
         try {
+          // Check if order already exists for this proposal (prevent duplicate creation)
+          const existingOrders = await storage.listOrders(req.organizationId!, { limit: 1 });
+          const orderAlreadyExists = existingOrders.some(o => o.proposalId === proposal.id);
+          if (orderAlreadyExists) {
+            console.log(`[RF-64] Order already exists for proposal ${proposal.id}, skipping creation`);
+          } else {
           const proposalItems = await storage.listProposalItems(proposal.id);
           const requestItems = await storage.listRequestItems(proposal.requestId);
           const requestItemsMap = new Map(requestItems.map(item => [item.id, item]));
@@ -1038,6 +1044,7 @@ export async function registerRoutes(
           } catch (auditError) {
             console.error("Audit log error:", auditError);
           }
+          } // close else block
         } catch (orderError) {
           console.error("[RF-64] Error creating order from accepted proposal:", orderError);
         }
