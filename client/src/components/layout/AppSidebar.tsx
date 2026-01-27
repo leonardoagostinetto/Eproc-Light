@@ -24,7 +24,6 @@ import {
   Briefcase,
   Users,
   UserCircle,
-  ShieldAlert,
   Globe,
   DollarSign,
   BrainCircuit,
@@ -174,64 +173,19 @@ export function AppSidebar() {
 
       <SidebarFooter className="border-t border-white/10 p-4 bg-[#003467]">
         <SidebarMenu>
-          {isAdminMode ? (
-             <SidebarMenuItem>
-               <SidebarMenuButton asChild tooltip="Sair Admin" className="text-white/60 hover:text-white hover:bg-white/5 rounded-sm">
-                 <Link href="/dashboard">
-                   <LogOut className="h-4.5 w-4.5" />
-                   <span>Sair do Admin</span>
-                 </Link>
-               </SidebarMenuButton>
-             </SidebarMenuItem>
-          ) : isSupplierMode ? (
-             <>
-               {/* Supplier mode - show option to switch to buyer if not a supplier role */}
-               {!isSupplier && (
-                 <SidebarMenuItem>
-                   <SidebarMenuButton asChild tooltip="Modo Comprador" className="text-white/60 hover:text-white hover:bg-white/5 rounded-sm">
-                     <Link href="/dashboard">
-                       <LayoutDashboard className="h-4.5 w-4.5" />
-                       <span>Ver como Comprador</span>
-                     </Link>
-                   </SidebarMenuButton>
-                 </SidebarMenuItem>
-               )}
-             </>
-          ) : (
-             <>
-               {/* Buyer mode - show admin and supplier switch options */}
-               {canAccessAdmin && (
-                 <SidebarMenuItem>
-                   <SidebarMenuButton asChild tooltip="Modo Admin" className="text-white/60 hover:text-white hover:bg-white/5 rounded-sm" data-testid="link-admin-portal">
-                     <Link href="/admin/dashboard">
-                       <ShieldAlert className="h-4.5 w-4.5" />
-                       <span>Admin Portal</span>
-                     </Link>
-                   </SidebarMenuButton>
-                 </SidebarMenuItem>
-               )}
-               {/* Only show "Ver como Fornecedor" if user is NOT a supplier */}
-               {!isSupplier && (
-                 <SidebarMenuItem>
-                   <SidebarMenuButton asChild tooltip="Modo Fornecedor" className="text-white/60 hover:text-white hover:bg-white/5 rounded-sm">
-                     <Link href="/supplier/dashboard">
-                       <Briefcase className="h-4.5 w-4.5" />
-                       <span>Ver como Fornecedor</span>
-                     </Link>
-                   </SidebarMenuButton>
-                 </SidebarMenuItem>
-               )}
-             </>
-          )}
-          
-          {!isAdminMode && (
-            <SidebarMenuItem>
-              <SidebarMenuButton tooltip="Sair" className="text-white/60 hover:text-[#3DDE59] hover:bg-white/5 rounded-sm">
+          <SidebarMenuItem>
+            <SidebarMenuButton 
+              asChild 
+              tooltip="Sair" 
+              className="text-white/60 hover:text-[#3DDE59] hover:bg-white/5 rounded-sm"
+              data-testid="button-logout"
+            >
+              <a href="/api/logout">
                 <LogOut className="h-4.5 w-4.5" />
                 <span>Sair</span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          )}
+              </a>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>
       <SidebarRail />

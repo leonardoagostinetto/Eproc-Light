@@ -21,7 +21,7 @@ export const DEMO_PROFILES: DemoProfile[] = [
     description: 'Acesso total ao sistema e configurações',
     icon: 'Shield',
     side: 'buyer',
-    dashboard: '/admin',
+    dashboard: '/admin/dashboard',
   },
   {
     id: 'demo-gestor',
