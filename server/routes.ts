@@ -46,6 +46,7 @@ declare global {
   namespace Express {
     interface Request {
       organizationId?: string;
+      userId?: string;
       appUser?: {
         id: string;
         organizationId: string;
@@ -120,6 +121,22 @@ const requireOrganization: RequestHandler = async (req: Request, res: Response, 
 };
 
 const protectedRoute: RequestHandler[] = [isAuthenticated, requireOrganization];
+
+// Middleware to extract userId from OIDC claims without requiring organization
+// Used for supplier endpoints that don't need organization context
+const extractUserId: RequestHandler = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const user = req.user as any;
+    if (!user?.claims?.sub) {
+      return res.status(401).json({ error: "Unauthorized - No user ID in claims" });
+    }
+    req.userId = user.claims.sub;
+    next();
+  } catch (error) {
+    console.error("Error extracting user ID:", error);
+    res.status(500).json({ error: "Internal server error" });
+  }
+};
 
 const requireAdmin: RequestHandler = async (req: Request, res: Response, next: NextFunction) => {
   if (!req.appUser || !hasPermission(req.appUser.role, 'admin:access')) {
@@ -3771,9 +3788,11 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
   });
 
   // ============ SUPPLIER PORTAL (RF-55 to RF-59) ============
+  // Note: These endpoints use isAuthenticated + extractUserId (not protectedRoute) 
+  // because suppliers may not have an organization assigned
   
   // RF-55 & RF-56: List published opportunities with search and filters
-  app.get("/api/supplier/opportunities", protectedRoute, async (req: Request, res: Response) => {
+  app.get("/api/supplier/opportunities", isAuthenticated, extractUserId, async (req: Request, res: Response) => {
     try {
       const { search, category, type, region, minVolume, maxVolume, limit, offset } = req.query;
       
@@ -3830,7 +3849,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
   });
   
   // Get single opportunity details for suppliers
-  app.get("/api/supplier/opportunities/:id", protectedRoute, async (req: Request, res: Response) => {
+  app.get("/api/supplier/opportunities/:id", isAuthenticated, extractUserId, async (req: Request, res: Response) => {
     try {
       const { id } = req.params;
       const request = await storage.getRequest(id);
@@ -3859,7 +3878,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
   });
   
   // RF-57: Supplier alert preferences
-  app.get("/api/supplier/alert-preferences", protectedRoute, async (req: Request, res: Response) => {
+  app.get("/api/supplier/alert-preferences", isAuthenticated, extractUserId, async (req: Request, res: Response) => {
     try {
       const userId = req.userId!;
       const prefs = await storage.getSupplierAlertPreferences(userId);
@@ -3870,7 +3889,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
     }
   });
   
-  app.post("/api/supplier/alert-preferences", protectedRoute, async (req: Request, res: Response) => {
+  app.post("/api/supplier/alert-preferences", isAuthenticated, extractUserId, async (req: Request, res: Response) => {
     try {
       const userId = req.userId!;
       const { companyId, categories, regions, types, minVolume, maxVolume, active } = req.body;
@@ -3908,7 +3927,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
     }
   });
   
-  app.put("/api/supplier/alert-preferences", protectedRoute, async (req: Request, res: Response) => {
+  app.put("/api/supplier/alert-preferences", isAuthenticated, extractUserId, async (req: Request, res: Response) => {
     try {
       const userId = req.userId!;
       const { categories, regions, types, minVolume, maxVolume, active } = req.body;
@@ -3936,7 +3955,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
   });
   
   // RF-59: Supplier's proposals tracking
-  app.get("/api/supplier/my-proposals", protectedRoute, async (req: Request, res: Response) => {
+  app.get("/api/supplier/my-proposals", isAuthenticated, extractUserId, async (req: Request, res: Response) => {
     try {
       const userId = req.userId!;
       

@@ -908,7 +908,7 @@ export type AuditLog = typeof auditLogs.$inferSelect;
 // ============ SUPPLIER ALERT PREFERENCES (RF-57) ============
 export const supplierAlertPreferences = pgTable("supplier_alert_preferences", {
   id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
-  companyId: varchar("company_id", { length: 36 }).notNull(),
+  companyId: varchar("company_id", { length: 36 }), // Optional - suppliers may not have a company yet
   userId: varchar("user_id", { length: 36 }).notNull(),
   categories: text("categories").array(),
   regions: text("regions").array(),
