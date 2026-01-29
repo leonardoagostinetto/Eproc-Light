@@ -52,6 +52,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/hooks/use-auth";
+import { BudgetVisibility } from "@/components/budget/BudgetVisibility";
 
 const DEMO_ORG_ID = "f99cef50-e6e8-477f-8b92-964a9de1d705";
 const DEMO_USER_ID = "285b4b65-9f46-40c1-a86e-ae2579b52aaf";
@@ -74,7 +75,9 @@ export default function CreateRequestPage() {
     deadline: "",
     desiredDeliveryDate: "",
     deliveryFlexible: false,
-    evaluationTemplateId: ""
+    evaluationTemplateId: "",
+    costCenterId: "",
+    estimatedValue: 0
   });
 
   // Effect to fetch evaluation templates when authenticated
@@ -107,7 +110,9 @@ export default function CreateRequestPage() {
         objective: "Aquisição de 50 unidades de notebooks de alta performance para atender a expansão do time de engenharia, com garantia on-site de 36 meses.",
         itemName: "Notebook Workstation i9 32GB RAM",
         desiredDeliveryDate: "2026-03-01",
-        deliveryFlexible: true
+        deliveryFlexible: true,
+        costCenterId: "cc-it",
+        estimatedValue: 600000
       }));
     }
   }, [method]);
@@ -141,17 +146,6 @@ export default function CreateRequestPage() {
     
     return 'pending';
   };
-
-  // Mock Budget Logic (RF-66 to RF-73)
-  const budget = {
-    total: 50000,
-    used: 35000,
-    pending: 5000,
-    currentRequest: 8000,
-  };
-  const budgetUtilization = ((budget.used + budget.pending + budget.currentRequest) / budget.total) * 100;
-  const isOverBudget = budgetUtilization > 100;
-  const isWarningBudget = budgetUtilization > 80 && !isOverBudget;
 
   const [saving, setSaving] = useState(false);
 
@@ -351,7 +345,11 @@ export default function CreateRequestPage() {
                     </div>
                     <div className="grid gap-2">
                       <Label>Centro de Custo</Label>
-                      <Select defaultValue="cc-it">
+                      <Select 
+                        value={formData.costCenterId} 
+                        onValueChange={(value) => updateField('costCenterId', value)}
+                        data-testid="select-cost-center"
+                      >
                         <SelectTrigger>
                           <SelectValue placeholder="Selecione..." />
                         </SelectTrigger>
@@ -362,6 +360,32 @@ export default function CreateRequestPage() {
                       </Select>
                     </div>
                   </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="grid gap-2">
+                      <Label>Valor Estimado da Requisição</Label>
+                      <div className="relative">
+                        <DollarSign className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                        <Input 
+                          type="number" 
+                          className="pl-9"
+                          placeholder="0,00"
+                          value={formData.estimatedValue || ''}
+                          onChange={(e) => updateField('estimatedValue', parseFloat(e.target.value) || 0)}
+                          data-testid="input-estimated-value"
+                        />
+                      </div>
+                      <p className="text-xs text-muted-foreground">Valor estimado para cálculo de impacto orçamentário.</p>
+                    </div>
+                  </div>
+
+                  {formData.costCenterId && (
+                    <BudgetVisibility 
+                      costCenterId={formData.costCenterId}
+                      estimatedValue={formData.estimatedValue}
+                      currency="BRL"
+                    />
+                  )}
 
                   <div className="grid grid-cols-2 gap-4">
                      <div className="grid gap-2">
@@ -969,45 +993,37 @@ export default function CreateRequestPage() {
 
         {/* Sidebar Info (Budget & Helper) */}
         <div className="space-y-6">
-           {/* Budget Card */}
-           <Card className={`border-none shadow-md ${isOverBudget ? 'bg-red-50' : 'bg-[#003467] text-white'}`}>
+           {/* Budget Summary Card */}
+           <Card className="border-none shadow-md bg-[#003467] text-white">
               <CardHeader className="pb-2">
                  <CardTitle className="flex items-center gap-2 text-lg">
                     <Building className="h-5 w-5 opacity-80" /> Orçamento
                  </CardTitle>
-                 <CardDescription className={isOverBudget ? 'text-red-600' : 'text-white/70'}>
-                    CC-2026-TI (Tecnologia)
+                 <CardDescription className="text-white/70">
+                    {formData.costCenterId ? (formData.costCenterId === 'cc-it' ? 'CC-2026-TI (Tecnologia)' : 'CC-2026-MKT (Marketing)') : 'Selecione um centro de custo'}
                  </CardDescription>
               </CardHeader>
               <CardContent>
                  <div className="space-y-4">
-                    <div>
-                       <div className="flex justify-between text-sm mb-1">
-                          <span>Utilização</span>
-                          <span className="font-bold">{budgetUtilization.toFixed(1)}%</span>
-                       </div>
-                       <Progress 
-                          value={budgetUtilization} 
-                          className="h-2 bg-white/20" 
-                          indicatorClassName={isOverBudget ? 'bg-red-500' : isWarningBudget ? 'bg-amber-400' : 'bg-[#3DDE59]'} 
-                        />
-                    </div>
-                    
-                    <div className="grid grid-cols-2 gap-4 pt-2">
+                    <div className="grid grid-cols-2 gap-4">
                        <div>
-                          <p className={`text-xs ${isOverBudget ? 'text-red-500' : 'text-white/60'}`}>Disponível</p>
-                          <p className="font-bold text-lg">R$ 15.000,00</p>
+                          <p className="text-xs text-white/60">Valor Estimado</p>
+                          <p className="font-bold text-lg">
+                            {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(formData.estimatedValue)}
+                          </p>
                        </div>
                        <div>
-                          <p className={`text-xs ${isOverBudget ? 'text-red-500' : 'text-white/60'}`}>Impacto Atual</p>
-                          <p className="font-bold text-lg text-[#3DDE59]">R$ 8.000,00</p>
+                          <p className="text-xs text-white/60">Centro de Custo</p>
+                          <p className="font-bold text-sm mt-1">
+                            {formData.costCenterId ? (formData.costCenterId === 'cc-it' ? 'TI' : 'MKT') : '-'}
+                          </p>
                        </div>
                     </div>
 
-                    {isOverBudget && (
-                       <div className="flex items-center gap-2 text-red-600 text-xs bg-red-100 p-2 rounded">
-                          <AlertCircle className="h-4 w-4" />
-                          <span>Excede o orçamento disponível. Requer aprovação da diretoria.</span>
+                    {!formData.costCenterId && (
+                       <div className="flex items-center gap-2 text-white/80 text-xs bg-white/10 p-2 rounded">
+                          <Info className="h-4 w-4" />
+                          <span>Selecione um centro de custo para ver o impacto orçamentário.</span>
                        </div>
                     )}
                  </div>

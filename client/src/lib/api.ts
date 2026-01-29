@@ -737,6 +737,49 @@ export interface UpdateParticipantData {
   canMention?: boolean;
 }
 
+// ============ BUDGETS (RF-66 to RF-73) ============
+export interface BudgetCalculation {
+  currentAvailable: number;
+  afterRequest: number;
+  utilizationPercent: number;
+  exceedsBudget: boolean;
+  warningLevel: 'none' | 'warning' | 'critical';
+}
+
+export interface Budget {
+  id: string;
+  organizationId: string;
+  costCenterId: string | null;
+  department: string | null;
+  year: number;
+  month: number | null;
+  totalAmount: string;
+  committedAmount: string;
+  spentAmount: string;
+  currency: string;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const budgetsApi = {
+  calculate: (costCenterId: string, estimatedValue: number): Promise<BudgetCalculation> =>
+    apiJsonFetch(`${API_BASE}/budgets/calculate`, "POST", { costCenterId, estimatedValue }),
+  
+  list: (filters?: { costCenterId?: string; department?: string; year?: number; month?: number }): Promise<Budget[]> => {
+    const params = new URLSearchParams();
+    if (filters?.costCenterId) params.append("costCenterId", filters.costCenterId);
+    if (filters?.department) params.append("department", filters.department);
+    if (filters?.year) params.append("year", String(filters.year));
+    if (filters?.month !== undefined) params.append("month", String(filters.month));
+    const queryString = params.toString();
+    return apiFetch(`${API_BASE}/budgets${queryString ? `?${queryString}` : ""}`).then((res) => handleResponse<Budget[]>(res));
+  },
+  
+  get: (id: string): Promise<Budget> =>
+    apiFetch(`${API_BASE}/budgets/${id}`).then((res) => handleResponse<Budget>(res)),
+};
+
 export const chatApi = {
   getChannels: (requestId: string): Promise<ChatChannel[]> =>
     apiFetch(`${API_BASE}/requests/${requestId}/chat/channels`).then((res) => handleResponse<ChatChannel[]>(res)),
