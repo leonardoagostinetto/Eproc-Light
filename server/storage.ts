@@ -32,6 +32,9 @@ import {
   cartItems,
   orders,
   orderItems,
+  budgets,
+  projects,
+  budgetSettings,
   type User, 
   type InsertUser,
   type Organization,
@@ -96,6 +99,12 @@ import {
   type InsertOrder,
   type OrderItem,
   type InsertOrderItem,
+  type Budget,
+  type InsertBudget,
+  type Project,
+  type InsertProject,
+  type BudgetSettings,
+  type InsertBudgetSettings,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql, asc, ilike, gte, lte } from "drizzle-orm";
@@ -337,6 +346,27 @@ export interface IStorage {
   createSupplierAlertPreferences(prefs: InsertSupplierAlertPreferences): Promise<SupplierAlertPreferences>;
   updateSupplierAlertPreferences(id: string, updates: Partial<InsertSupplierAlertPreferences>): Promise<SupplierAlertPreferences | undefined>;
   getMatchingSupplierAlerts(request: Request): Promise<SupplierAlertPreferences[]>;
+  
+  // ============ BUDGETS (RF-66 to RF-73) ============
+  getBudget(id: string): Promise<Budget | undefined>;
+  getBudgetByCostCenter(costCenterId: string, year: number, month?: number): Promise<Budget | undefined>;
+  listBudgets(organizationId: string, filters?: { costCenterId?: string; department?: string; year?: number; month?: number }): Promise<Budget[]>;
+  createBudget(budget: InsertBudget): Promise<Budget>;
+  updateBudget(id: string, updates: Partial<InsertBudget>): Promise<Budget | undefined>;
+  deleteBudget(id: string): Promise<boolean>;
+  getBudgetSummary(organizationId: string, costCenterId?: string, year?: number): Promise<{ total: number; committed: number; spent: number; available: number; utilizationPercent: number }>;
+  calculateBudgetForRequest(organizationId: string, costCenterId: string, estimatedValue: number): Promise<{ currentAvailable: number; afterRequest: number; utilizationPercent: number; exceedsBudget: boolean; warningLevel: 'none' | 'warning' | 'critical' }>;
+  
+  // ============ PROJECTS (RF-72) ============
+  getProject(id: string): Promise<Project | undefined>;
+  listProjects(organizationId: string, filters?: { costCenterId?: string; status?: string; department?: string }): Promise<Project[]>;
+  createProject(project: InsertProject): Promise<Project>;
+  updateProject(id: string, updates: Partial<InsertProject>): Promise<Project | undefined>;
+  deleteProject(id: string): Promise<boolean>;
+  
+  // ============ BUDGET SETTINGS (RF-70) ============
+  getBudgetSettings(organizationId: string): Promise<BudgetSettings | undefined>;
+  createOrUpdateBudgetSettings(settings: InsertBudgetSettings): Promise<BudgetSettings>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1673,6 +1703,175 @@ export class DatabaseStorage implements IStorage {
     );
     const count = Number(countResult[0]?.count || 0) + 1;
     return `PED-${year}-${String(count).padStart(4, '0')}`;
+  }
+
+  // ============ BUDGETS (RF-66 to RF-73) ============
+  async getBudget(id: string): Promise<Budget | undefined> {
+    const [budget] = await db.select().from(budgets).where(eq(budgets.id, id));
+    return budget || undefined;
+  }
+
+  async getBudgetByCostCenter(costCenterId: string, year: number, month?: number): Promise<Budget | undefined> {
+    const conditions = [
+      eq(budgets.costCenterId, costCenterId),
+      eq(budgets.year, year)
+    ];
+    if (month !== undefined) {
+      conditions.push(eq(budgets.month, month));
+    } else {
+      conditions.push(sql`${budgets.month} IS NULL`);
+    }
+    const [budget] = await db.select().from(budgets).where(and(...conditions));
+    return budget || undefined;
+  }
+
+  async listBudgets(organizationId: string, filters?: { costCenterId?: string; department?: string; year?: number; month?: number }): Promise<Budget[]> {
+    const conditions: any[] = [eq(budgets.organizationId, organizationId)];
+    
+    if (filters?.costCenterId) {
+      conditions.push(eq(budgets.costCenterId, filters.costCenterId));
+    }
+    if (filters?.department) {
+      conditions.push(eq(budgets.department, filters.department));
+    }
+    if (filters?.year) {
+      conditions.push(eq(budgets.year, filters.year));
+    }
+    if (filters?.month !== undefined) {
+      conditions.push(eq(budgets.month, filters.month));
+    }
+    
+    return db.select().from(budgets).where(and(...conditions)).orderBy(desc(budgets.year), asc(budgets.month));
+  }
+
+  async createBudget(budget: InsertBudget): Promise<Budget> {
+    const [newBudget] = await db.insert(budgets).values(budget).returning();
+    return newBudget;
+  }
+
+  async updateBudget(id: string, updates: Partial<InsertBudget>): Promise<Budget | undefined> {
+    const [updated] = await db.update(budgets)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(budgets.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async deleteBudget(id: string): Promise<boolean> {
+    const result = await db.delete(budgets).where(eq(budgets.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  async getBudgetSummary(organizationId: string, costCenterId?: string, year?: number): Promise<{ total: number; committed: number; spent: number; available: number; utilizationPercent: number }> {
+    const conditions: any[] = [eq(budgets.organizationId, organizationId)];
+    
+    if (costCenterId) {
+      conditions.push(eq(budgets.costCenterId, costCenterId));
+    }
+    if (year) {
+      conditions.push(eq(budgets.year, year));
+    } else {
+      conditions.push(eq(budgets.year, new Date().getFullYear()));
+    }
+    
+    const result = await db.select({
+      total: sql<string>`COALESCE(SUM(CAST(${budgets.totalAmount} AS DECIMAL)), 0)`,
+      committed: sql<string>`COALESCE(SUM(CAST(${budgets.committedAmount} AS DECIMAL)), 0)`,
+      spent: sql<string>`COALESCE(SUM(CAST(${budgets.spentAmount} AS DECIMAL)), 0)`,
+    }).from(budgets).where(and(...conditions));
+    
+    const total = parseFloat(result[0]?.total || '0');
+    const committed = parseFloat(result[0]?.committed || '0');
+    const spent = parseFloat(result[0]?.spent || '0');
+    const available = total - committed - spent;
+    const utilizationPercent = total > 0 ? ((committed + spent) / total) * 100 : 0;
+    
+    return { total, committed, spent, available, utilizationPercent };
+  }
+
+  async calculateBudgetForRequest(organizationId: string, costCenterId: string, estimatedValue: number): Promise<{ currentAvailable: number; afterRequest: number; utilizationPercent: number; exceedsBudget: boolean; warningLevel: 'none' | 'warning' | 'critical' }> {
+    const year = new Date().getFullYear();
+    const summary = await this.getBudgetSummary(organizationId, costCenterId, year);
+    const settings = await this.getBudgetSettings(organizationId);
+    
+    const warningThreshold = settings?.warningThresholdPercent || 80;
+    const criticalThreshold = settings?.criticalThresholdPercent || 100;
+    
+    const currentAvailable = summary.available;
+    const afterRequest = currentAvailable - estimatedValue;
+    const newCommitted = summary.committed + estimatedValue;
+    const utilizationPercent = summary.total > 0 ? ((newCommitted + summary.spent) / summary.total) * 100 : 0;
+    const exceedsBudget = afterRequest < 0;
+    
+    let warningLevel: 'none' | 'warning' | 'critical' = 'none';
+    if (utilizationPercent >= criticalThreshold) {
+      warningLevel = 'critical';
+    } else if (utilizationPercent >= warningThreshold) {
+      warningLevel = 'warning';
+    }
+    
+    return { currentAvailable, afterRequest, utilizationPercent, exceedsBudget, warningLevel };
+  }
+
+  // ============ PROJECTS (RF-72) ============
+  async getProject(id: string): Promise<Project | undefined> {
+    const [project] = await db.select().from(projects).where(eq(projects.id, id));
+    return project || undefined;
+  }
+
+  async listProjects(organizationId: string, filters?: { costCenterId?: string; status?: string; department?: string }): Promise<Project[]> {
+    const conditions: any[] = [eq(projects.organizationId, organizationId)];
+    
+    if (filters?.costCenterId) {
+      conditions.push(eq(projects.costCenterId, filters.costCenterId));
+    }
+    if (filters?.status) {
+      conditions.push(eq(projects.status, filters.status));
+    }
+    if (filters?.department) {
+      conditions.push(eq(projects.department, filters.department));
+    }
+    
+    return db.select().from(projects).where(and(...conditions)).orderBy(desc(projects.createdAt));
+  }
+
+  async createProject(project: InsertProject): Promise<Project> {
+    const [newProject] = await db.insert(projects).values(project).returning();
+    return newProject;
+  }
+
+  async updateProject(id: string, updates: Partial<InsertProject>): Promise<Project | undefined> {
+    const [updated] = await db.update(projects)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(projects.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async deleteProject(id: string): Promise<boolean> {
+    const result = await db.delete(projects).where(eq(projects.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  // ============ BUDGET SETTINGS (RF-70) ============
+  async getBudgetSettings(organizationId: string): Promise<BudgetSettings | undefined> {
+    const [settings] = await db.select().from(budgetSettings).where(eq(budgetSettings.organizationId, organizationId));
+    return settings || undefined;
+  }
+
+  async createOrUpdateBudgetSettings(settings: InsertBudgetSettings): Promise<BudgetSettings> {
+    const existing = await this.getBudgetSettings(settings.organizationId);
+    
+    if (existing) {
+      const [updated] = await db.update(budgetSettings)
+        .set({ ...settings, updatedAt: new Date() })
+        .where(eq(budgetSettings.organizationId, settings.organizationId))
+        .returning();
+      return updated;
+    } else {
+      const [created] = await db.insert(budgetSettings).values(settings).returning();
+      return created;
+    }
   }
 }
 

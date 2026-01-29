@@ -89,6 +89,66 @@ export const insertCostCenterSchema = createInsertSchema(costCenters).omit({ id:
 export type InsertCostCenter = z.infer<typeof insertCostCenterSchema>;
 export type CostCenter = typeof costCenters.$inferSelect;
 
+// ============ BUDGETS (RF-66 to RF-73) ============
+export const budgets = pgTable("budgets", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id", { length: 36 }).notNull(),
+  costCenterId: varchar("cost_center_id", { length: 36 }),
+  department: varchar("department", { length: 100 }),
+  year: integer("year").notNull(),
+  month: integer("month"), // null = annual budget, 1-12 = monthly budget
+  totalAmount: decimal("total_amount", { precision: 15, scale: 2 }).notNull().default("0"),
+  committedAmount: decimal("committed_amount", { precision: 15, scale: 2 }).notNull().default("0"),
+  spentAmount: decimal("spent_amount", { precision: 15, scale: 2 }).notNull().default("0"),
+  currency: varchar("currency", { length: 3 }).notNull().default("BRL"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertBudgetSchema = createInsertSchema(budgets).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertBudget = z.infer<typeof insertBudgetSchema>;
+export type Budget = typeof budgets.$inferSelect;
+
+// ============ PROJECTS (RF-72) ============
+export const projects = pgTable("projects", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id", { length: 36 }).notNull(),
+  code: varchar("code", { length: 50 }).notNull(),
+  name: text("name").notNull(),
+  description: text("description"),
+  costCenterId: varchar("cost_center_id", { length: 36 }),
+  department: varchar("department", { length: 100 }),
+  budgetAmount: decimal("budget_amount", { precision: 15, scale: 2 }).default("0"),
+  spentAmount: decimal("spent_amount", { precision: 15, scale: 2 }).default("0"),
+  startDate: timestamp("start_date"),
+  endDate: timestamp("end_date"),
+  status: varchar("status", { length: 20 }).notNull().default("active"), // active, completed, cancelled, on_hold
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertProjectSchema = createInsertSchema(projects).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertProject = z.infer<typeof insertProjectSchema>;
+export type Project = typeof projects.$inferSelect;
+
+// ============ BUDGET SETTINGS (RF-70) ============
+export const budgetSettings = pgTable("budget_settings", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id", { length: 36 }).notNull().unique(),
+  blockOnBudgetExceeded: boolean("block_on_budget_exceeded").default(false),
+  warningThresholdPercent: integer("warning_threshold_percent").default(80), // Yellow alert threshold
+  criticalThresholdPercent: integer("critical_threshold_percent").default(100), // Red alert threshold
+  requireApprovalOnExceed: boolean("require_approval_on_exceed").default(true),
+  allowOverBudgetWithApproval: boolean("allow_over_budget_with_approval").default(true),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertBudgetSettingsSchema = createInsertSchema(budgetSettings).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertBudgetSettings = z.infer<typeof insertBudgetSettingsSchema>;
+export type BudgetSettings = typeof budgetSettings.$inferSelect;
+
 // ============ COMPANIES (Suppliers/Buyers) ============
 export const companies = pgTable("companies", {
   id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
@@ -131,6 +191,8 @@ export const requests = pgTable("requests", {
   description: text("description"),
   type: varchar("type", { length: 20 }).notNull().default("rfp"), // rfp, rfq, rfi
   costCenterId: varchar("cost_center_id", { length: 36 }),
+  projectId: varchar("project_id", { length: 36 }), // RF-72: Association with projects
+  estimatedValue: decimal("estimated_value", { precision: 15, scale: 2 }).default("0"), // For budget validation
   currency: varchar("currency", { length: 3 }).notNull().default("BRL"),
   deadline: timestamp("deadline"),
   desiredDeliveryDate: timestamp("desired_delivery_date"),

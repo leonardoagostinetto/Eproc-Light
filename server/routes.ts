@@ -27,6 +27,9 @@ import {
   insertCartItemSchema,
   insertOrderSchema,
   insertOrderItemSchema,
+  insertBudgetSchema,
+  insertProjectSchema,
+  insertBudgetSettingsSchema,
 } from "@shared/schema";
 import { wsServer } from "./websocket";
 import { hasPermission, type Permission } from "@shared/permissions";
@@ -999,24 +1002,24 @@ export async function registerRoutes(
             supplierId: proposal.companyId,
             supplierName: company?.name || "Fornecedor",
             status: "pending",
+            subtotal: totalAmount.toString(),
             totalAmount: totalAmount.toString(),
-            deliveryLocation: request.deliveryLocation || "Brasil",
-            sourceType: "proposal",
+            deliveryAddress: request.deliveryLocation || "Brasil",
             proposalId: proposal.id,
             requestId: request.id,
           });
 
           for (const item of proposalItems) {
             const requestItem = requestItemsMap.get(item.requestItemId);
+            const itemTotal = parseFloat(item.unitPrice) * item.quantity;
             await storage.createOrderItem({
               orderId: order.id,
               productName: requestItem?.name || "Produto",
               productCategory: requestItem?.category || null,
-              productNcmCode: item.ncmCode || requestItem?.ncmCode || null,
+              ncmCode: item.ncmCode || requestItem?.ncmCode || null,
               quantity: item.quantity,
               unitPrice: item.unitPrice,
-              supplierId: proposal.companyId,
-              supplierName: company?.name || "Fornecedor",
+              totalPrice: itemTotal.toString(),
             });
           }
 
@@ -1035,15 +1038,7 @@ export async function registerRoutes(
           });
           wsServer.broadcast(notification);
 
-          // Audit log: order created from proposal
-          try {
-            await auditService.logFromRequest(req, "create", "order", order.id, {
-              newData: order,
-              description: `Pedido ${order.code} criado automaticamente a partir da proposta ${proposal.code}`
-            });
-          } catch (auditError) {
-            console.error("Audit log error:", auditError);
-          }
+          console.log(`[RF-64] Order ${order.code} created successfully`);
           } // close else block
         } catch (orderError) {
           console.error("[RF-64] Error creating order from accepted proposal:", orderError);
@@ -4407,6 +4402,262 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
     } catch (error) {
       console.error("Error creating RFQ from cart:", error);
       res.status(500).json({ error: "Falha ao criar solicitação de cotação" });
+    }
+  });
+
+  // ============ BUDGET CONTROL (RF-66 to RF-73) ============
+  
+  // GET /api/budgets/summary - Get budget summary with KPIs (must come before :id route)
+  app.get("/api/budgets/summary", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { costCenterId, year } = req.query;
+      const summary = await storage.getBudgetSummary(
+        req.organizationId!,
+        costCenterId as string | undefined,
+        year ? parseInt(year as string) : undefined
+      );
+      res.json(summary);
+    } catch (error) {
+      console.error("Error fetching budget summary:", error);
+      res.status(500).json({ error: "Failed to fetch budget summary" });
+    }
+  });
+
+  // POST /api/budgets/calculate - Calculate budget impact for a request
+  app.post("/api/budgets/calculate", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { costCenterId, estimatedValue } = req.body;
+      
+      if (!costCenterId || estimatedValue === undefined) {
+        return res.status(400).json({ error: "costCenterId and estimatedValue are required" });
+      }
+      
+      const calculation = await storage.calculateBudgetForRequest(
+        req.organizationId!,
+        costCenterId,
+        parseFloat(estimatedValue)
+      );
+      res.json(calculation);
+    } catch (error) {
+      console.error("Error calculating budget:", error);
+      res.status(500).json({ error: "Failed to calculate budget impact" });
+    }
+  });
+
+  // GET /api/budgets - List budgets with filters
+  app.get("/api/budgets", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { costCenterId, department, year, month } = req.query;
+      const filters: any = {};
+      
+      if (costCenterId) filters.costCenterId = costCenterId;
+      if (department) filters.department = department;
+      if (year) filters.year = parseInt(year as string);
+      if (month !== undefined) filters.month = parseInt(month as string);
+      
+      const budgetsList = await storage.listBudgets(req.organizationId!, filters);
+      res.json(budgetsList);
+    } catch (error) {
+      console.error("Error fetching budgets:", error);
+      res.status(500).json({ error: "Failed to fetch budgets" });
+    }
+  });
+
+  // POST /api/budgets - Create budget
+  app.post("/api/budgets", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const validated = insertBudgetSchema.parse({
+        ...req.body,
+        organizationId: req.organizationId,
+      });
+      const budget = await storage.createBudget(validated);
+      res.status(201).json(budget);
+    } catch (error) {
+      console.error("Error creating budget:", error);
+      res.status(400).json({ error: "Invalid budget data" });
+    }
+  });
+
+  // GET /api/budgets/:id - Get single budget
+  app.get("/api/budgets/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const budget = await storage.getBudget(req.params.id as string);
+      if (!budget) {
+        return res.status(404).json({ error: "Budget not found" });
+      }
+      if (budget.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      res.json(budget);
+    } catch (error) {
+      console.error("Error fetching budget:", error);
+      res.status(500).json({ error: "Failed to fetch budget" });
+    }
+  });
+
+  // PUT /api/budgets/:id - Update budget
+  app.put("/api/budgets/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const existingBudget = await storage.getBudget(req.params.id as string);
+      if (!existingBudget) {
+        return res.status(404).json({ error: "Budget not found" });
+      }
+      if (existingBudget.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const partialSchema = insertBudgetSchema.partial();
+      const validated = partialSchema.parse(req.body);
+      const budget = await storage.updateBudget(req.params.id as string, validated);
+      res.json(budget);
+    } catch (error) {
+      console.error("Error updating budget:", error);
+      res.status(400).json({ error: "Invalid budget data" });
+    }
+  });
+
+  // DELETE /api/budgets/:id - Delete budget
+  app.delete("/api/budgets/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const existingBudget = await storage.getBudget(req.params.id as string);
+      if (!existingBudget) {
+        return res.status(404).json({ error: "Budget not found" });
+      }
+      if (existingBudget.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const deleted = await storage.deleteBudget(req.params.id as string);
+      res.json({ success: deleted });
+    } catch (error) {
+      console.error("Error deleting budget:", error);
+      res.status(500).json({ error: "Failed to delete budget" });
+    }
+  });
+
+  // GET /api/projects - List projects
+  app.get("/api/projects", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { costCenterId, status, department } = req.query;
+      const filters: any = {};
+      
+      if (costCenterId) filters.costCenterId = costCenterId;
+      if (status) filters.status = status;
+      if (department) filters.department = department;
+      
+      const projectsList = await storage.listProjects(req.organizationId!, filters);
+      res.json(projectsList);
+    } catch (error) {
+      console.error("Error fetching projects:", error);
+      res.status(500).json({ error: "Failed to fetch projects" });
+    }
+  });
+
+  // POST /api/projects - Create project
+  app.post("/api/projects", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const validated = insertProjectSchema.parse({
+        ...req.body,
+        organizationId: req.organizationId,
+      });
+      const project = await storage.createProject(validated);
+      res.status(201).json(project);
+    } catch (error) {
+      console.error("Error creating project:", error);
+      res.status(400).json({ error: "Invalid project data" });
+    }
+  });
+
+  // GET /api/projects/:id - Get single project
+  app.get("/api/projects/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const project = await storage.getProject(req.params.id as string);
+      if (!project) {
+        return res.status(404).json({ error: "Project not found" });
+      }
+      if (project.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      res.json(project);
+    } catch (error) {
+      console.error("Error fetching project:", error);
+      res.status(500).json({ error: "Failed to fetch project" });
+    }
+  });
+
+  // PUT /api/projects/:id - Update project
+  app.put("/api/projects/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const existingProject = await storage.getProject(req.params.id as string);
+      if (!existingProject) {
+        return res.status(404).json({ error: "Project not found" });
+      }
+      if (existingProject.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const partialSchema = insertProjectSchema.partial();
+      const validated = partialSchema.parse(req.body);
+      const project = await storage.updateProject(req.params.id as string, validated);
+      res.json(project);
+    } catch (error) {
+      console.error("Error updating project:", error);
+      res.status(400).json({ error: "Invalid project data" });
+    }
+  });
+
+  // DELETE /api/projects/:id - Delete project
+  app.delete("/api/projects/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const existingProject = await storage.getProject(req.params.id as string);
+      if (!existingProject) {
+        return res.status(404).json({ error: "Project not found" });
+      }
+      if (existingProject.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const deleted = await storage.deleteProject(req.params.id as string);
+      res.json({ success: deleted });
+    } catch (error) {
+      console.error("Error deleting project:", error);
+      res.status(500).json({ error: "Failed to delete project" });
+    }
+  });
+
+  // GET /api/budget-settings - Get budget settings
+  app.get("/api/budget-settings", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const settings = await storage.getBudgetSettings(req.organizationId!);
+      if (!settings) {
+        return res.json({
+          organizationId: req.organizationId,
+          blockOnBudgetExceeded: false,
+          warningThresholdPercent: 80,
+          criticalThresholdPercent: 100,
+          requireApprovalOnExceed: true,
+          allowOverBudgetWithApproval: true,
+        });
+      }
+      res.json(settings);
+    } catch (error) {
+      console.error("Error fetching budget settings:", error);
+      res.status(500).json({ error: "Failed to fetch budget settings" });
+    }
+  });
+
+  // PUT /api/budget-settings - Create or update budget settings
+  app.put("/api/budget-settings", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const validated = insertBudgetSettingsSchema.parse({
+        ...req.body,
+        organizationId: req.organizationId,
+      });
+      const settings = await storage.createOrUpdateBudgetSettings(validated);
+      res.json(settings);
+    } catch (error) {
+      console.error("Error updating budget settings:", error);
+      res.status(400).json({ error: "Invalid budget settings data" });
     }
   });
 
