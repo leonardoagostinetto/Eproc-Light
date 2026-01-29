@@ -4423,6 +4423,37 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
     }
   });
 
+  // GET /api/budgets/by-cost-center - Get budget breakdown by cost center (RF-71)
+  app.get("/api/budgets/by-cost-center", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { year } = req.query;
+      const budgetsByCostCenter = await storage.getBudgetsByCostCenter(
+        req.organizationId!,
+        year ? parseInt(year as string) : undefined
+      );
+      res.json(budgetsByCostCenter);
+    } catch (error) {
+      console.error("Error fetching budgets by cost center:", error);
+      res.status(500).json({ error: "Failed to fetch budgets by cost center" });
+    }
+  });
+
+  // GET /api/budgets/monthly-evolution - Get monthly budget evolution data (RF-73)
+  app.get("/api/budgets/monthly-evolution", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { year } = req.query;
+      const targetYear = year ? parseInt(year as string) : new Date().getFullYear();
+      const monthlyData = await storage.getMonthlyBudgetEvolution(
+        req.organizationId!,
+        targetYear
+      );
+      res.json(monthlyData);
+    } catch (error) {
+      console.error("Error fetching monthly budget evolution:", error);
+      res.status(500).json({ error: "Failed to fetch monthly budget evolution" });
+    }
+  });
+
   // POST /api/budgets/calculate - Calculate budget impact for a request
   app.post("/api/budgets/calculate", protectedRoute, async (req: Request, res: Response) => {
     try {

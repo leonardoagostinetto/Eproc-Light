@@ -774,6 +774,33 @@ export interface BudgetSettings {
   updatedAt: string;
 }
 
+export interface BudgetSummary {
+  total: number;
+  committed: number;
+  spent: number;
+  available: number;
+  utilizationPercent: number;
+}
+
+export interface BudgetByCostCenter {
+  costCenterId: string;
+  costCenterName: string;
+  costCenterCode: string;
+  total: number;
+  committed: number;
+  spent: number;
+  available: number;
+  utilizationPercent: number;
+}
+
+export interface MonthlyBudgetData {
+  month: number;
+  monthName: string;
+  total: number;
+  spent: number;
+  committed: number;
+}
+
 export const budgetsApi = {
   calculate: (costCenterId: string, estimatedValue: number): Promise<BudgetCalculation> =>
     apiJsonFetch(`${API_BASE}/budgets/calculate`, "POST", { costCenterId, estimatedValue }),
@@ -793,6 +820,24 @@ export const budgetsApi = {
   
   getSettings: (): Promise<BudgetSettings> =>
     apiFetch(`${API_BASE}/budget-settings`).then((res) => handleResponse<BudgetSettings>(res)),
+  
+  getSummary: (year?: number, costCenterId?: string): Promise<BudgetSummary> => {
+    const params = new URLSearchParams();
+    if (year) params.append("year", String(year));
+    if (costCenterId) params.append("costCenterId", costCenterId);
+    const queryString = params.toString();
+    return apiFetch(`${API_BASE}/budgets/summary${queryString ? `?${queryString}` : ""}`).then((res) => handleResponse<BudgetSummary>(res));
+  },
+  
+  getByCostCenter: (year?: number): Promise<BudgetByCostCenter[]> => {
+    const params = new URLSearchParams();
+    if (year) params.append("year", String(year));
+    const queryString = params.toString();
+    return apiFetch(`${API_BASE}/budgets/by-cost-center${queryString ? `?${queryString}` : ""}`).then((res) => handleResponse<BudgetByCostCenter[]>(res));
+  },
+  
+  getMonthlyEvolution: (year: number): Promise<MonthlyBudgetData[]> =>
+    apiFetch(`${API_BASE}/budgets/monthly-evolution?year=${year}`).then((res) => handleResponse<MonthlyBudgetData[]>(res)),
 };
 
 // ============ PROJECTS (RF-72) ============

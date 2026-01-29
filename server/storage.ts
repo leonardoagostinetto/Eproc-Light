@@ -367,6 +367,25 @@ export interface IStorage {
   // ============ BUDGET SETTINGS (RF-70) ============
   getBudgetSettings(organizationId: string): Promise<BudgetSettings | undefined>;
   createOrUpdateBudgetSettings(settings: InsertBudgetSettings): Promise<BudgetSettings>;
+  
+  // ============ BUDGET DASHBOARD (RF-71, RF-73) ============
+  getBudgetsByCostCenter(organizationId: string, year?: number): Promise<Array<{
+    costCenterId: string;
+    costCenterName: string;
+    costCenterCode: string;
+    total: number;
+    committed: number;
+    spent: number;
+    available: number;
+    utilizationPercent: number;
+  }>>;
+  getMonthlyBudgetEvolution(organizationId: string, year: number): Promise<Array<{
+    month: number;
+    monthName: string;
+    total: number;
+    spent: number;
+    committed: number;
+  }>>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1872,6 +1891,95 @@ export class DatabaseStorage implements IStorage {
       const [created] = await db.insert(budgetSettings).values(settings).returning();
       return created;
     }
+  }
+
+  // ============ BUDGET DASHBOARD (RF-71, RF-73) ============
+  async getBudgetsByCostCenter(organizationId: string, year?: number): Promise<Array<{
+    costCenterId: string;
+    costCenterName: string;
+    costCenterCode: string;
+    total: number;
+    committed: number;
+    spent: number;
+    available: number;
+    utilizationPercent: number;
+  }>> {
+    const targetYear = year || new Date().getFullYear();
+    
+    const result = await db.select({
+      costCenterId: budgets.costCenterId,
+      costCenterName: costCenters.name,
+      costCenterCode: costCenters.code,
+      total: sql<string>`COALESCE(SUM(CAST(${budgets.totalAmount} AS DECIMAL)), 0)`,
+      committed: sql<string>`COALESCE(SUM(CAST(${budgets.committedAmount} AS DECIMAL)), 0)`,
+      spent: sql<string>`COALESCE(SUM(CAST(${budgets.spentAmount} AS DECIMAL)), 0)`,
+    })
+    .from(budgets)
+    .leftJoin(costCenters, eq(budgets.costCenterId, costCenters.id))
+    .where(and(
+      eq(budgets.organizationId, organizationId),
+      eq(budgets.year, targetYear),
+      sql`${budgets.costCenterId} IS NOT NULL`
+    ))
+    .groupBy(budgets.costCenterId, costCenters.name, costCenters.code);
+    
+    return result.map(row => {
+      const total = parseFloat(row.total || '0');
+      const committed = parseFloat(row.committed || '0');
+      const spent = parseFloat(row.spent || '0');
+      const available = total - committed - spent;
+      const utilizationPercent = total > 0 ? ((committed + spent) / total) * 100 : 0;
+      
+      return {
+        costCenterId: row.costCenterId || '',
+        costCenterName: row.costCenterName || 'Sem Centro de Custo',
+        costCenterCode: row.costCenterCode || '',
+        total,
+        committed,
+        spent,
+        available,
+        utilizationPercent
+      };
+    });
+  }
+
+  async getMonthlyBudgetEvolution(organizationId: string, year: number): Promise<Array<{
+    month: number;
+    monthName: string;
+    total: number;
+    spent: number;
+    committed: number;
+  }>> {
+    const monthNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+    
+    const result = await db.select({
+      month: budgets.month,
+      total: sql<string>`COALESCE(SUM(CAST(${budgets.totalAmount} AS DECIMAL)), 0)`,
+      committed: sql<string>`COALESCE(SUM(CAST(${budgets.committedAmount} AS DECIMAL)), 0)`,
+      spent: sql<string>`COALESCE(SUM(CAST(${budgets.spentAmount} AS DECIMAL)), 0)`,
+    })
+    .from(budgets)
+    .where(and(
+      eq(budgets.organizationId, organizationId),
+      eq(budgets.year, year),
+      sql`${budgets.month} IS NOT NULL`
+    ))
+    .groupBy(budgets.month)
+    .orderBy(asc(budgets.month));
+    
+    const monthlyData = [];
+    for (let m = 1; m <= 12; m++) {
+      const row = result.find(r => r.month === m);
+      monthlyData.push({
+        month: m,
+        monthName: monthNames[m - 1],
+        total: row ? parseFloat(row.total || '0') : 0,
+        spent: row ? parseFloat(row.spent || '0') : 0,
+        committed: row ? parseFloat(row.committed || '0') : 0,
+      });
+    }
+    
+    return monthlyData;
   }
 }
 
