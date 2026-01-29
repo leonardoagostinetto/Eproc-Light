@@ -44,7 +44,7 @@ import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Badge } from "@/components/ui/badge";
-import { requestsApi, requestItemsApi, evaluationTemplatesApi, EvaluationCriteriaTemplate } from "@/lib/api";
+import { requestsApi, requestItemsApi, evaluationTemplatesApi, EvaluationCriteriaTemplate, budgetsApi, projectsApi, BudgetSettings, Project, BudgetCalculation } from "@/lib/api";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -67,6 +67,14 @@ export default function CreateRequestPage() {
   const [evaluationTemplates, setEvaluationTemplates] = useState<EvaluationCriteriaTemplate[]>([]);
   const [loadingTemplates, setLoadingTemplates] = useState(false);
 
+  // RF-70: Budget blocking state
+  const [budgetBlocked, setBudgetBlocked] = useState(false);
+  const [budgetSettings, setBudgetSettings] = useState<BudgetSettings | null>(null);
+
+  // RF-72: Projects state
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [loadingProjects, setLoadingProjects] = useState(false);
+
   // State for mandatory fields validation
   const [formData, setFormData] = useState({
     title: "",
@@ -77,7 +85,8 @@ export default function CreateRequestPage() {
     deliveryFlexible: false,
     evaluationTemplateId: "",
     costCenterId: "",
-    estimatedValue: 0
+    estimatedValue: 0,
+    projectId: ""
   });
 
   // Effect to fetch evaluation templates when authenticated
@@ -100,6 +109,54 @@ export default function CreateRequestPage() {
         });
     }
   }, [isAuthenticated]);
+
+  // RF-70: Fetch budget settings on mount
+  useEffect(() => {
+    if (isAuthenticated) {
+      budgetsApi.getSettings()
+        .then((settings) => {
+          setBudgetSettings(settings);
+        })
+        .catch((error) => {
+          console.error("Failed to fetch budget settings:", error);
+        });
+    }
+  }, [isAuthenticated]);
+
+  // RF-72: Fetch projects when cost center changes
+  useEffect(() => {
+    if (isAuthenticated) {
+      setLoadingProjects(true);
+      const filters = formData.costCenterId ? { costCenterId: formData.costCenterId, status: 'active' } : { status: 'active' };
+      projectsApi.list(filters)
+        .then((projectsList) => {
+          setProjects(projectsList);
+          // Clear project selection if it doesn't belong to the new cost center
+          if (formData.projectId) {
+            const projectStillValid = projectsList.some(p => p.id === formData.projectId);
+            if (!projectStillValid) {
+              setFormData(prev => ({ ...prev, projectId: "" }));
+            }
+          }
+        })
+        .catch((error) => {
+          console.error("Failed to fetch projects:", error);
+          setProjects([]);
+        })
+        .finally(() => {
+          setLoadingProjects(false);
+        });
+    }
+  }, [isAuthenticated, formData.costCenterId]);
+
+  // RF-70: Handle budget calculation result
+  const handleBudgetCalculated = (result: BudgetCalculation) => {
+    if (budgetSettings?.blockOnBudgetExceeded && result.exceedsBudget) {
+      setBudgetBlocked(true);
+    } else {
+      setBudgetBlocked(false);
+    }
+  };
 
   // Effect to pre-fill data when AI method is selected
   useEffect(() => {
@@ -175,6 +232,9 @@ export default function CreateRequestPage() {
           deliveryFlexible: formData.deliveryFlexible,
           visibility: "public",
           status: "published",
+          costCenterId: formData.costCenterId || null,
+          projectId: formData.projectId || null,
+          estimatedValue: formData.estimatedValue,
         };
 
         const createdRequest = await requestsApi.create(requestData) as any;
@@ -361,7 +421,33 @@ export default function CreateRequestPage() {
                     </div>
                   </div>
 
+                  {/* RF-72: Project Selection */}
                   <div className="grid grid-cols-2 gap-4">
+                    <div className="grid gap-2">
+                      <Label>Projeto (Opcional)</Label>
+                      <Select 
+                        value={formData.projectId} 
+                        onValueChange={(value) => updateField('projectId', value)}
+                        data-testid="select-project"
+                        disabled={loadingProjects}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder={loadingProjects ? "Carregando..." : "Selecione um projeto..."} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {projects.length === 0 ? (
+                            <SelectItem value="" disabled>Nenhum projeto disponível</SelectItem>
+                          ) : (
+                            projects.map((project) => (
+                              <SelectItem key={project.id} value={project.id}>
+                                {project.code} - {project.name}
+                              </SelectItem>
+                            ))
+                          )}
+                        </SelectContent>
+                      </Select>
+                      <p className="text-xs text-muted-foreground">Associe esta requisição a um projeto específico.</p>
+                    </div>
                     <div className="grid gap-2">
                       <Label>Valor Estimado da Requisição</Label>
                       <div className="relative">
@@ -384,6 +470,8 @@ export default function CreateRequestPage() {
                       costCenterId={formData.costCenterId}
                       estimatedValue={formData.estimatedValue}
                       currency="BRL"
+                      onBudgetCalculated={handleBudgetCalculated}
+                      isBlocked={budgetBlocked}
                     />
                   )}
 
@@ -978,12 +1066,13 @@ export default function CreateRequestPage() {
                   </Button>
                   <Button 
                     onClick={handleNext} 
-                    disabled={saving}
-                    className="gap-2 bg-[#003467] text-white hover:bg-[#002850] font-bold shadow-sm"
+                    disabled={saving || (step === 6 && budgetBlocked)}
+                    className="gap-2 bg-[#003467] text-white hover:bg-[#002850] font-bold shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                     data-testid="button-next"
+                    title={budgetBlocked && step === 6 ? 'Submissão bloqueada: orçamento excedido' : undefined}
                   >
-                    {saving ? 'Salvando...' : step === 6 ? 'Publicar RFP Agora' : 'Próximo Passo'} 
-                    {!saving && <ArrowRight className="h-4 w-4" />}
+                    {saving ? 'Salvando...' : budgetBlocked && step === 6 ? 'Bloqueado - Orçamento Excedido' : step === 6 ? 'Publicar RFP Agora' : 'Próximo Passo'} 
+                    {!saving && !budgetBlocked && <ArrowRight className="h-4 w-4" />}
                   </Button>
                 </>
               )}

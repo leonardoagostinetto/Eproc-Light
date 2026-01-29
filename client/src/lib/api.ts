@@ -762,6 +762,18 @@ export interface Budget {
   updatedAt: string;
 }
 
+export interface BudgetSettings {
+  id: string;
+  organizationId: string;
+  blockOnBudgetExceeded: boolean;
+  warningThresholdPercent: number;
+  criticalThresholdPercent: number;
+  requireApprovalOnExceed: boolean;
+  allowOverBudgetWithApproval: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export const budgetsApi = {
   calculate: (costCenterId: string, estimatedValue: number): Promise<BudgetCalculation> =>
     apiJsonFetch(`${API_BASE}/budgets/calculate`, "POST", { costCenterId, estimatedValue }),
@@ -778,6 +790,40 @@ export const budgetsApi = {
   
   get: (id: string): Promise<Budget> =>
     apiFetch(`${API_BASE}/budgets/${id}`).then((res) => handleResponse<Budget>(res)),
+  
+  getSettings: (): Promise<BudgetSettings> =>
+    apiFetch(`${API_BASE}/budget-settings`).then((res) => handleResponse<BudgetSettings>(res)),
+};
+
+// ============ PROJECTS (RF-72) ============
+export interface Project {
+  id: string;
+  organizationId: string;
+  code: string;
+  name: string;
+  description: string | null;
+  costCenterId: string | null;
+  department: string | null;
+  budgetAmount: string;
+  spentAmount: string;
+  startDate: string | null;
+  endDate: string | null;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const projectsApi = {
+  list: (filters?: { costCenterId?: string; status?: string }): Promise<Project[]> => {
+    const params = new URLSearchParams();
+    if (filters?.costCenterId) params.append("costCenterId", filters.costCenterId);
+    if (filters?.status) params.append("status", filters.status);
+    const queryString = params.toString();
+    return apiFetch(`${API_BASE}/projects${queryString ? `?${queryString}` : ""}`).then((res) => handleResponse<Project[]>(res));
+  },
+  
+  get: (id: string): Promise<Project> =>
+    apiFetch(`${API_BASE}/projects/${id}`).then((res) => handleResponse<Project>(res)),
 };
 
 export const chatApi = {

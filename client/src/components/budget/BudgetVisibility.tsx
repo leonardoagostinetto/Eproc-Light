@@ -3,16 +3,18 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
-import { AlertTriangle, AlertCircle, TrendingDown, Wallet, DollarSign, CheckCircle2 } from "lucide-react";
+import { AlertTriangle, AlertCircle, TrendingDown, Wallet, DollarSign, CheckCircle2, Ban } from "lucide-react";
 import { budgetsApi, BudgetCalculation } from "@/lib/api";
 
 interface BudgetVisibilityProps {
   costCenterId: string | null;
   estimatedValue: number;
   currency?: string;
+  onBudgetCalculated?: (result: BudgetCalculation) => void;
+  isBlocked?: boolean;
 }
 
-export function BudgetVisibility({ costCenterId, estimatedValue, currency = "BRL" }: BudgetVisibilityProps) {
+export function BudgetVisibility({ costCenterId, estimatedValue, currency = "BRL", onBudgetCalculated, isBlocked }: BudgetVisibilityProps) {
   const [calculation, setCalculation] = useState<BudgetCalculation | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,6 +38,7 @@ export function BudgetVisibility({ costCenterId, estimatedValue, currency = "BRL
       try {
         const result = await budgetsApi.calculate(costCenterId, estimatedValue || 0);
         setCalculation(result);
+        onBudgetCalculated?.(result);
       } catch (err) {
         console.error("Error calculating budget:", err);
         setError("Não foi possível calcular o impacto no orçamento");
@@ -195,7 +198,7 @@ export function BudgetVisibility({ costCenterId, estimatedValue, currency = "BRL
         </Alert>
       )}
 
-      {calculation.warningLevel === 'critical' && (
+      {calculation.warningLevel === 'critical' && !isBlocked && (
         <Alert className="border-red-300 bg-red-50" data-testid="budget-critical-alert">
           <AlertCircle className="h-4 w-4 text-red-600" />
           <AlertTitle className="text-red-800 font-bold">
@@ -206,6 +209,18 @@ export function BudgetVisibility({ costCenterId, estimatedValue, currency = "BRL
               ? `Esta requisição excede o orçamento disponível em ${formatCurrency(Math.abs(calculation.afterRequest))}. Será necessária aprovação especial.`
               : 'A utilização do orçamento atingiu o limite crítico. Novas requisições podem requerer aprovação extra.'
             }
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {isBlocked && calculation.exceedsBudget && (
+        <Alert className="border-red-500 bg-red-100" data-testid="budget-blocked-alert">
+          <Ban className="h-4 w-4 text-red-700" />
+          <AlertTitle className="text-red-900 font-bold">Submissão Bloqueada</AlertTitle>
+          <AlertDescription className="text-red-800">
+            Esta requisição não pode ser enviada porque excede o orçamento disponível em {formatCurrency(Math.abs(calculation.afterRequest))}.
+            O bloqueio automático está ativado nas configurações de orçamento da organização.
+            Reduza o valor estimado ou entre em contato com o administrador.
           </AlertDescription>
         </Alert>
       )}
