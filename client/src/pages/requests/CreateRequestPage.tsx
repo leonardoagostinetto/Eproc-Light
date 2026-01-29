@@ -75,6 +75,10 @@ export default function CreateRequestPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loadingProjects, setLoadingProjects] = useState(false);
 
+  // Cost centers state (loaded dynamically from API)
+  const [costCenters, setCostCenters] = useState<Array<{id: string, name: string, code: string}>>([]);
+  const [loadingCostCenters, setLoadingCostCenters] = useState(false);
+
   // State for mandatory fields validation
   const [formData, setFormData] = useState({
     title: "",
@@ -123,6 +127,27 @@ export default function CreateRequestPage() {
     }
   }, [isAuthenticated]);
 
+  // Load cost centers dynamically from API
+  useEffect(() => {
+    if (isAuthenticated) {
+      const fetchCostCenters = async () => {
+        setLoadingCostCenters(true);
+        try {
+          const response = await fetch('/api/cost-centers', { credentials: 'include' });
+          if (response.ok) {
+            const data = await response.json();
+            setCostCenters(data);
+          }
+        } catch (error) {
+          console.error('Failed to load cost centers:', error);
+        } finally {
+          setLoadingCostCenters(false);
+        }
+      };
+      fetchCostCenters();
+    }
+  }, [isAuthenticated]);
+
   // RF-72: Fetch projects when cost center changes
   useEffect(() => {
     if (isAuthenticated) {
@@ -168,11 +193,11 @@ export default function CreateRequestPage() {
         itemName: "Notebook Workstation i9 32GB RAM",
         desiredDeliveryDate: "2026-03-01",
         deliveryFlexible: true,
-        costCenterId: "cc-it",
+        costCenterId: costCenters.length > 0 ? costCenters[0].id : "",
         estimatedValue: 600000
       }));
     }
-  }, [method]);
+  }, [method, costCenters]);
 
   const updateField = (field: string, value: any) => {
     setFormData(prev => ({ ...prev, [field]: value }));
@@ -409,13 +434,20 @@ export default function CreateRequestPage() {
                         value={formData.costCenterId} 
                         onValueChange={(value) => updateField('costCenterId', value)}
                         data-testid="select-cost-center"
+                        disabled={loadingCostCenters}
                       >
                         <SelectTrigger>
-                          <SelectValue placeholder="Selecione..." />
+                          <SelectValue placeholder={loadingCostCenters ? "Carregando..." : "Selecione..."} />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="cc-it">CC-2026-TI (Tecnologia)</SelectItem>
-                          <SelectItem value="cc-mkt">CC-2026-MKT (Marketing)</SelectItem>
+                          {costCenters.length === 0 && !loadingCostCenters && (
+                            <SelectItem value="" disabled>Nenhum centro de custo disponível</SelectItem>
+                          )}
+                          {costCenters.map((cc) => (
+                            <SelectItem key={cc.id} value={cc.id}>
+                              {cc.code} - {cc.name}
+                            </SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                     </div>
@@ -1089,7 +1121,7 @@ export default function CreateRequestPage() {
                     <Building className="h-5 w-5 opacity-80" /> Orçamento
                  </CardTitle>
                  <CardDescription className="text-white/70">
-                    {formData.costCenterId ? (formData.costCenterId === 'cc-it' ? 'CC-2026-TI (Tecnologia)' : 'CC-2026-MKT (Marketing)') : 'Selecione um centro de custo'}
+                    {formData.costCenterId ? (costCenters.find(cc => cc.id === formData.costCenterId)?.code + ' - ' + costCenters.find(cc => cc.id === formData.costCenterId)?.name) || 'Centro de custo selecionado' : 'Selecione um centro de custo'}
                  </CardDescription>
               </CardHeader>
               <CardContent>
@@ -1104,7 +1136,7 @@ export default function CreateRequestPage() {
                        <div>
                           <p className="text-xs text-white/60">Centro de Custo</p>
                           <p className="font-bold text-sm mt-1">
-                            {formData.costCenterId ? (formData.costCenterId === 'cc-it' ? 'TI' : 'MKT') : '-'}
+                            {formData.costCenterId ? costCenters.find(cc => cc.id === formData.costCenterId)?.code || '-' : '-'}
                           </p>
                        </div>
                     </div>
