@@ -86,6 +86,17 @@ The platform is built with a multi-tenant design, ensuring organization-level is
     - API endpoints: GET/POST/PUT/DELETE /api/cart, PATCH /api/cart/mode, POST /api/cart/checkout, POST /api/cart/rfq
     - Database tables: cart_items (userId, productId, quantity, mode, hasContract, supplierId, metadata), orders (code, buyerId, supplierId, status, totalAmount, sourceType, proposalId, requestId), order_items
     - CatalogPage integration: "Adicionar" buttons with backend cart persistence and cart badge counter
+-   **Budget Control System (RF-66 to RF-73)**: Complete budget visibility and control module. Features include:
+    - **Real-time Budget Visibility (RF-66)**: BudgetVisibility component on request creation form displays current available balance, updates dynamically when cost center/value changes
+    - **Budget Summary (RF-67)**: Shows total budget, committed amount, spent amount, and available balance per cost center
+    - **Balance Preview (RF-68)**: Calculates and displays remaining balance after current request value before submission
+    - **Visual Alerts (RF-69)**: Yellow warning alert when utilization exceeds 80%, red critical alert when exceeds 100%
+    - **Configurable Blocking (RF-70)**: Automatic request submission blocking when budget is exceeded (configurable per organization via budget_settings)
+    - **Financial Dashboard (RF-71)**: Admin dashboard (/admin/budget-dashboard) with KPI cards (total budget, spent, committed, available, utilization %), year selector
+    - **Project Association (RF-72)**: Project selector on request creation form, filtered by selected cost center, links requests to specific projects
+    - **Monthly Evolution Charts (RF-73)**: Recharts-powered line chart for monthly budget evolution, bar chart for cost center comparison, sortable table of budgets by cost center
+    - API endpoints: GET/POST/PUT/DELETE /api/budgets, GET /api/budgets/summary, GET /api/budgets/by-cost-center, GET /api/budgets/monthly-evolution, POST /api/budgets/calculate, GET/PUT /api/budget-settings, GET/POST/PUT/DELETE /api/projects
+    - Database tables: budgets (costCenterId, year, month, totalAmount, committedAmount, spentAmount, periodType), projects (costCenterId, name, code, allocatedBudget, spentAmount), budget_settings (warningThreshold, criticalThreshold, blockOnBudgetExceeded)
 -   **Product Catalog & Suppliers Separation**: Dedicated pages for a product catalog with NCM codes and pricing, and a supplier directory displaying CNPJ, state codes, and fiscal regimes.
 -   **UI/UX**: Features a professional landing page, a dashboard for buyers, a portal for suppliers, and an "Admin God View." The visual identity uses Navy Blue (#003467) as primary and Green (#3DDE59) as accent.
 
