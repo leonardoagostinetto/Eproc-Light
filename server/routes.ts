@@ -4932,6 +4932,201 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
     }
   });
 
+  // ============ CSV/EXCEL IMPORT (RF-76, RF-77) ============
+
+  // GET /api/import/template - Download CSV template for bulk import (RF-77)
+  app.get("/api/import/template", protectedRoute, (req: Request, res: Response) => {
+    const csvTemplate = `nome,descricao,categoria,ncm_code,quantidade,unidade,especificacoes
+"Papel A4 500 folhas","Resma de papel sulfite A4 branco 75g/m²","Material de Escritório","4802.56.10",10,"pacote","Gramatura: 75g/m², Cor: Branco"
+"Caneta esferográfica azul","Caneta BIC Cristal ponta média","Material de Escritório","9608.10.00",100,"unidade","Cor: Azul, Ponta: Média"
+"Toner HP 85A","Cartucho de toner original HP LaserJet","Suprimentos de TI","8443.99.33",5,"unidade","Modelo: CE285A, Rendimento: 1600 páginas"`;
+    
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="template_importacao_itens.csv"');
+    res.send(csvTemplate);
+  });
+
+  // POST /api/import/items - Import items from CSV (RF-76)
+  app.post("/api/import/items", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { csvData, targetType, targetId } = req.body;
+      
+      if (!csvData || typeof csvData !== 'string') {
+        return res.status(400).json({ error: "CSV data is required" });
+      }
+      
+      const lines = csvData.trim().split('\n');
+      if (lines.length < 2) {
+        return res.status(400).json({ error: "CSV must have at least a header and one data row" });
+      }
+      
+      const headers = lines[0].split(',').map(h => h.trim().toLowerCase().replace(/"/g, ''));
+      const requiredHeaders = ['nome'];
+      const missingHeaders = requiredHeaders.filter(h => !headers.includes(h));
+      
+      if (missingHeaders.length > 0) {
+        return res.status(400).json({ 
+          error: `Missing required headers: ${missingHeaders.join(', ')}`,
+          validationErrors: [{ line: 1, error: `Missing required headers: ${missingHeaders.join(', ')}` }]
+        });
+      }
+      
+      const validationErrors: Array<{ line: number; error: string; data?: any }> = [];
+      const validItems: Array<{
+        name: string;
+        description: string | null;
+        category: string | null;
+        ncmCode: string | null;
+        quantity: number;
+        unit: string;
+        specifications: string | null;
+      }> = [];
+      
+      for (let i = 1; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) continue;
+        
+        const values = parseCSVLine(line);
+        const item: Record<string, string> = {};
+        
+        headers.forEach((header, index) => {
+          item[header] = values[index]?.replace(/^"|"$/g, '').trim() || '';
+        });
+        
+        if (!item.nome) {
+          validationErrors.push({ line: i + 1, error: 'Nome é obrigatório', data: item });
+          continue;
+        }
+        
+        const quantity = parseInt(item.quantidade || item.quantity || '1', 10);
+        if (isNaN(quantity) || quantity <= 0) {
+          validationErrors.push({ line: i + 1, error: 'Quantidade deve ser um número positivo', data: item });
+          continue;
+        }
+        
+        if (item.ncm_code && !/^\d{4}\.\d{2}\.\d{2}$/.test(item.ncm_code) && !/^\d{8}$/.test(item.ncm_code.replace(/\./g, ''))) {
+          validationErrors.push({ line: i + 1, error: 'Código NCM inválido (formato: 9999.99.99)', data: item });
+          continue;
+        }
+        
+        validItems.push({
+          name: item.nome,
+          description: item.descricao || null,
+          category: item.categoria || null,
+          ncmCode: item.ncm_code || null,
+          quantity: quantity,
+          unit: item.unidade || 'unidade',
+          specifications: item.especificacoes || null,
+        });
+      }
+      
+      let createdItems: any[] = [];
+      
+      if (targetType === 'request' && targetId) {
+        const request = await storage.getRequest(targetId);
+        if (!request || request.organizationId !== req.organizationId) {
+          return res.status(404).json({ error: "Request not found" });
+        }
+        
+        for (const item of validItems) {
+          const requestItem = await storage.createRequestItem({
+            requestId: targetId,
+            name: item.name,
+            description: item.description,
+            category: item.category,
+            ncmCode: item.ncmCode,
+            quantity: item.quantity,
+            unit: item.unit,
+            specifications: item.specifications ? { details: item.specifications } : undefined,
+          } as any);
+          createdItems.push(requestItem);
+        }
+      } else if (targetType === 'template' && targetId) {
+        const template = await storage.getRequestTemplate(targetId);
+        if (!template || template.organizationId !== req.organizationId) {
+          return res.status(404).json({ error: "Template not found" });
+        }
+        
+        for (const item of validItems) {
+          const templateItem = await storage.createRequestTemplateItem({
+            templateId: targetId,
+            name: item.name,
+            description: item.description,
+            category: item.category,
+            ncmCode: item.ncmCode,
+            defaultQuantity: item.quantity,
+            unit: item.unit,
+            specifications: item.specifications,
+          });
+          createdItems.push(templateItem);
+        }
+      } else if (targetType === 'favorite-list' && targetId) {
+        const list = await storage.getFavoriteList(targetId);
+        if (!list || list.organizationId !== req.organizationId) {
+          return res.status(404).json({ error: "Favorite list not found" });
+        }
+        
+        for (const item of validItems) {
+          const listItem = await storage.createFavoriteListItem({
+            listId: targetId,
+            productName: item.name,
+            productCategory: item.category,
+            ncmCode: item.ncmCode,
+            defaultQuantity: item.quantity,
+            unit: item.unit,
+            notes: item.specifications,
+          });
+          createdItems.push(listItem);
+        }
+        await storage.updateFavoriteListItemCount(targetId);
+      } else {
+        return res.json({
+          validItems,
+          validationErrors,
+          message: "Validation complete. Provide targetType and targetId to create items.",
+        });
+      }
+      
+      res.json({
+        success: true,
+        imported: createdItems.length,
+        errors: validationErrors.length,
+        validationErrors: validationErrors.length > 0 ? validationErrors : undefined,
+        items: createdItems,
+      });
+    } catch (error) {
+      console.error("Error importing items:", error);
+      res.status(500).json({ error: "Failed to import items" });
+    }
+  });
+
+  function parseCSVLine(line: string): string[] {
+    const result: string[] = [];
+    let current = '';
+    let inQuotes = false;
+    
+    for (let i = 0; i < line.length; i++) {
+      const char = line[i];
+      
+      if (char === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          current += '"';
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (char === ',' && !inQuotes) {
+        result.push(current);
+        current = '';
+      } else {
+        current += char;
+      }
+    }
+    
+    result.push(current);
+    return result;
+  }
+
   // ============ FAVORITE LISTS (RF-78, RF-79) ============
 
   // GET /api/favorite-lists - List user's favorite lists (owned + shared + public)
@@ -5251,6 +5446,205 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
     } catch (error) {
       console.error("Error adding favorite list items to cart:", error);
       res.status(500).json({ error: "Failed to add items to cart" });
+    }
+  });
+
+  // ============ REORDER WITH PRICE UPDATES AND SUPPLIER VALIDATION (RF-80, RF-81) ============
+
+  // POST /api/reorder/validate - Validate items with updated prices and supplier status
+  app.post("/api/reorder/validate", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { items } = req.body;
+      
+      if (!items || !Array.isArray(items)) {
+        return res.status(400).json({ error: "Items array is required" });
+      }
+      
+      const validationResults = [];
+      const supplierAlerts: Array<{ itemName: string; supplierId: string; supplierName: string; reason: string }> = [];
+      const priceUpdates: Array<{ itemName: string; oldPrice: string | null; newPrice: string; percentChange: number }> = [];
+      
+      for (const item of items) {
+        const result: any = {
+          itemName: item.name,
+          ncmCode: item.ncmCode,
+          originalPrice: item.lastKnownPrice || null,
+          updatedPrice: null,
+          supplierValid: true,
+          supplierAlert: null,
+          preferredSupplierId: item.preferredSupplierId,
+        };
+        
+        // RF-80: Update prices automatically
+        const latestPrice = await storage.getLatestPrice(req.organizationId!, item.name, item.ncmCode);
+        if (latestPrice) {
+          result.updatedPrice = latestPrice.price;
+          result.priceSource = latestPrice.companyName || 'Histórico de preços';
+          
+          if (item.lastKnownPrice && parseFloat(item.lastKnownPrice) > 0) {
+            const oldPrice = parseFloat(item.lastKnownPrice);
+            const newPrice = parseFloat(latestPrice.price);
+            const percentChange = ((newPrice - oldPrice) / oldPrice) * 100;
+            
+            if (Math.abs(percentChange) >= 5) {
+              priceUpdates.push({
+                itemName: item.name,
+                oldPrice: item.lastKnownPrice,
+                newPrice: latestPrice.price,
+                percentChange: Math.round(percentChange * 100) / 100,
+              });
+            }
+          }
+        }
+        
+        // RF-81: Validate suppliers
+        if (item.preferredSupplierId) {
+          const supplierValidation = await storage.validateSupplier(item.preferredSupplierId);
+          result.supplierValid = supplierValidation.valid;
+          
+          if (!supplierValidation.valid) {
+            result.supplierAlert = supplierValidation.reason;
+            supplierAlerts.push({
+              itemName: item.name,
+              supplierId: item.preferredSupplierId,
+              supplierName: item.preferredSupplierName || 'Desconhecido',
+              reason: supplierValidation.reason || 'Fornecedor não disponível',
+            });
+          }
+        }
+        
+        validationResults.push(result);
+      }
+      
+      res.json({
+        items: validationResults,
+        summary: {
+          totalItems: items.length,
+          priceChanges: priceUpdates.length,
+          supplierAlerts: supplierAlerts.length,
+        },
+        alerts: {
+          priceUpdates: priceUpdates.length > 0 ? priceUpdates : undefined,
+          supplierAlerts: supplierAlerts.length > 0 ? supplierAlerts : undefined,
+        },
+      });
+    } catch (error) {
+      console.error("Error validating reorder items:", error);
+      res.status(500).json({ error: "Failed to validate reorder items" });
+    }
+  });
+
+  // POST /api/reorder/from-request/:id - Reorder from previous request with price updates (RF-74, RF-80, RF-81)
+  app.post("/api/reorder/from-request/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const originalRequest = await storage.getRequest(req.params.id as string);
+      if (!originalRequest) {
+        return res.status(404).json({ error: "Request not found" });
+      }
+      if (originalRequest.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const originalItems = await storage.listRequestItems(originalRequest.id);
+      
+      // Validate all items for price updates and supplier validation
+      const validationResults = [];
+      const supplierAlerts: any[] = [];
+      const priceUpdates: any[] = [];
+      
+      for (const item of originalItems) {
+        const latestPrice = await storage.getLatestPrice(req.organizationId!, item.name, item.ncmCode);
+        const supplierValidation = item.preferredSupplierId 
+          ? await storage.validateSupplier(item.preferredSupplierId)
+          : null;
+        
+        validationResults.push({
+          ...item,
+          updatedPrice: latestPrice?.price || null,
+          priceSource: latestPrice?.companyName || null,
+          supplierValid: supplierValidation?.valid ?? true,
+          supplierAlert: supplierValidation?.reason || null,
+        });
+        
+        if (!supplierValidation?.valid && item.preferredSupplierId) {
+          supplierAlerts.push({
+            itemName: item.name,
+            supplierId: item.preferredSupplierId,
+            reason: supplierValidation?.reason,
+          });
+        }
+        
+        if (latestPrice && item.estimatedUnitPrice) {
+          const oldPrice = parseFloat(item.estimatedUnitPrice);
+          const newPrice = parseFloat(latestPrice.price);
+          const percentChange = oldPrice > 0 ? ((newPrice - oldPrice) / oldPrice) * 100 : 0;
+          if (Math.abs(percentChange) >= 5) {
+            priceUpdates.push({
+              itemName: item.name,
+              oldPrice: item.estimatedUnitPrice,
+              newPrice: latestPrice.price,
+              percentChange: Math.round(percentChange * 100) / 100,
+            });
+          }
+        }
+      }
+      
+      // Create new request
+      const year = new Date().getFullYear();
+      const existingRequests = await storage.listRequests(req.organizationId!);
+      const nextCode = `RFP-${year}-${String(existingRequests.length + 1).padStart(3, '0')}`;
+      
+      const newRequest = await storage.createRequest({
+        organizationId: req.organizationId!,
+        createdById: req.appUser!.id,
+        code: nextCode,
+        title: req.body.title || `Recompra: ${originalRequest.title}`,
+        description: req.body.description || originalRequest.description,
+        type: originalRequest.type,
+        deliveryLocation: originalRequest.deliveryLocation,
+        deadline: req.body.deadline || undefined,
+        visibility: 'private',
+        status: 'draft',
+        currency: originalRequest.currency,
+        costCenterId: req.body.costCenterId || originalRequest.costCenterId,
+        projectId: req.body.projectId || originalRequest.projectId,
+      } as any);
+      
+      // Create items with updated prices
+      const newItems = [];
+      for (const validatedItem of validationResults) {
+        const itemData = {
+          requestId: newRequest.id,
+          name: validatedItem.name,
+          description: validatedItem.description,
+          category: validatedItem.category,
+          ncmCode: validatedItem.ncmCode,
+          quantity: validatedItem.quantity,
+          unit: validatedItem.unit,
+          specifications: validatedItem.specifications,
+          estimatedUnitPrice: validatedItem.updatedPrice || validatedItem.estimatedUnitPrice,
+          preferredSupplierId: validatedItem.supplierValid ? validatedItem.preferredSupplierId : null,
+        };
+        const newItem = await storage.createRequestItem(itemData as any);
+        newItems.push(newItem);
+      }
+      
+      res.status(201).json({
+        request: { ...newRequest, items: newItems },
+        originalRequestId: originalRequest.id,
+        alerts: {
+          priceUpdates: priceUpdates.length > 0 ? priceUpdates : undefined,
+          supplierAlerts: supplierAlerts.length > 0 ? supplierAlerts : undefined,
+        },
+        summary: {
+          itemsCreated: newItems.length,
+          priceChanges: priceUpdates.length,
+          invalidSuppliers: supplierAlerts.length,
+        },
+      });
+    } catch (error) {
+      console.error("Error creating reorder from request:", error);
+      res.status(500).json({ error: "Failed to create reorder" });
     }
   });
 

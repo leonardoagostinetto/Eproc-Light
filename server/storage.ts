@@ -434,6 +434,10 @@ export interface IStorage {
   createFavoriteListShare(share: InsertFavoriteListShare): Promise<FavoriteListShare>;
   deleteFavoriteListShare(id: string): Promise<boolean>;
   getSharedListsForUser(userId: string): Promise<FavoriteList[]>;
+
+  // ============ PRICE UPDATES AND SUPPLIER VALIDATION (RF-80, RF-81) ============
+  getLatestPrice(organizationId: string, itemName: string, ncmCode?: string | null): Promise<{ price: string; companyId: string | null; companyName?: string } | null>;
+  validateSupplier(companyId: string): Promise<{ valid: boolean; reason?: string; company?: any }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2211,6 +2215,78 @@ export class DatabaseStorage implements IStorage {
     return db.select().from(favoriteLists)
       .where(sql`${favoriteLists.id} IN (${sql.join(listIds.map(id => sql`${id}`), sql`, `)})`)
       .orderBy(desc(favoriteLists.updatedAt));
+  }
+
+  // ============ PRICE UPDATES AND SUPPLIER VALIDATION (RF-80, RF-81) ============
+  async getLatestPrice(organizationId: string, itemName: string, ncmCode?: string | null): Promise<{ price: string; companyId: string | null; companyName?: string } | null> {
+    let query = db.select({
+      unitPrice: priceHistory.unitPrice,
+      companyId: priceHistory.companyId,
+      companyName: companies.tradeName,
+    })
+      .from(priceHistory)
+      .leftJoin(companies, eq(priceHistory.companyId, companies.id))
+      .where(eq(priceHistory.organizationId, organizationId))
+      .orderBy(desc(priceHistory.recordedAt))
+      .limit(1);
+
+    if (ncmCode) {
+      const [result] = await db.select({
+        unitPrice: priceHistory.unitPrice,
+        companyId: priceHistory.companyId,
+        companyName: companies.tradeName,
+      })
+        .from(priceHistory)
+        .leftJoin(companies, eq(priceHistory.companyId, companies.id))
+        .where(and(
+          eq(priceHistory.organizationId, organizationId),
+          eq(priceHistory.ncmCode, ncmCode)
+        ))
+        .orderBy(desc(priceHistory.recordedAt))
+        .limit(1);
+      
+      if (result) {
+        return { price: result.unitPrice, companyId: result.companyId, companyName: result.companyName || undefined };
+      }
+    }
+
+    const [result] = await db.select({
+      unitPrice: priceHistory.unitPrice,
+      companyId: priceHistory.companyId,
+      companyName: companies.tradeName,
+    })
+      .from(priceHistory)
+      .leftJoin(companies, eq(priceHistory.companyId, companies.id))
+      .where(and(
+        eq(priceHistory.organizationId, organizationId),
+        sql`LOWER(${priceHistory.itemName}) LIKE LOWER(${'%' + itemName + '%'})`
+      ))
+      .orderBy(desc(priceHistory.recordedAt))
+      .limit(1);
+
+    if (result) {
+      return { price: result.unitPrice, companyId: result.companyId, companyName: result.companyName || undefined };
+    }
+
+    return null;
+  }
+
+  async validateSupplier(companyId: string): Promise<{ valid: boolean; reason?: string; company?: any }> {
+    const [company] = await db.select().from(companies).where(eq(companies.id, companyId));
+    
+    if (!company) {
+      return { valid: false, reason: 'Fornecedor não encontrado no sistema' };
+    }
+
+    if (company.status === 'inactive' || company.status === 'blocked') {
+      return { valid: false, reason: `Fornecedor ${company.status === 'inactive' ? 'inativo' : 'bloqueado'}`, company };
+    }
+
+    if (company.qualificationStatus === 'Reprovado') {
+      return { valid: false, reason: 'Fornecedor reprovado na qualificação', company };
+    }
+
+    return { valid: true, company };
   }
 }
 
