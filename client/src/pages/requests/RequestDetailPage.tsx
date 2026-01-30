@@ -1,9 +1,20 @@
 import { useState, useEffect } from "react";
-import { useRoute, Link } from "wouter";
+import { useRoute, Link, useLocation } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   ArrowLeft,
   FileText,
@@ -14,9 +25,12 @@ import {
   Calendar,
   Building,
   Loader2,
+  BookmarkPlus,
+  RotateCcw,
 } from "lucide-react";
-import { requestsApi } from "@/lib/api";
+import { requestsApi, requestTemplatesApi } from "@/lib/api";
 import { useAuth } from "@/hooks/use-auth";
+import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import ChatPanel from "@/components/chat/ChatPanel";
 
@@ -72,11 +86,22 @@ export default function RequestDetailPage() {
   const [, params] = useRoute("/requests/:id");
   const requestId = params?.id || "";
   const { user } = useAuth();
+  const { toast } = useToast();
+  const [, navigate] = useLocation();
 
   const [request, setRequest] = useState<RequestDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState("details");
+  
+  const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const [templateData, setTemplateData] = useState({
+    name: "",
+    description: "",
+    category: "",
+  });
+  const [reordering, setReordering] = useState(false);
 
   useEffect(() => {
     async function fetchRequest() {
@@ -125,6 +150,65 @@ export default function RequestDetailPage() {
   const userRole = (user as any)?.role || "viewer";
   const companyId = (user as any)?.companyId;
 
+  async function handleSaveAsTemplate() {
+    if (!templateData.name.trim()) {
+      toast({
+        title: "Erro",
+        description: "O nome do modelo é obrigatório.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    try {
+      setSavingTemplate(true);
+      await requestTemplatesApi.saveFromRequest(requestId, templateData);
+      toast({
+        title: "Sucesso",
+        description: "Requisição salva como modelo.",
+      });
+      setSaveTemplateOpen(false);
+      setTemplateData({ name: "", description: "", category: "" });
+    } catch (err: any) {
+      console.error("Error saving as template:", err);
+      toast({
+        title: "Erro",
+        description: err.message || "Não foi possível salvar como modelo.",
+        variant: "destructive",
+      });
+    } finally {
+      setSavingTemplate(false);
+    }
+  }
+
+  async function handleReorder() {
+    try {
+      setReordering(true);
+      const result = await requestTemplatesApi.saveFromRequest(requestId, {
+        name: `Reordenação - ${request?.title}`,
+        description: `Reordenação automática da requisição ${request?.code}`,
+      });
+      
+      const useResult = await requestTemplatesApi.use(result.id);
+      toast({
+        title: "Sucesso",
+        description: `Nova requisição ${useResult.request.code} criada.`,
+      });
+      navigate(`/requests/${useResult.request.id}`);
+    } catch (err: any) {
+      console.error("Error reordering:", err);
+      toast({
+        title: "Erro",
+        description: err.message || "Não foi possível reordenar.",
+        variant: "destructive",
+      });
+    } finally {
+      setReordering(false);
+    }
+  }
+
+  const isCompleted = request?.status === "closed" || request?.status === "approved";
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -146,6 +230,36 @@ export default function RequestDetailPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {isCompleted && (
+            <Button
+              variant="outline"
+              onClick={handleReorder}
+              disabled={reordering}
+              data-testid="button-reorder"
+            >
+              {reordering ? (
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              ) : (
+                <RotateCcw className="h-4 w-4 mr-2" />
+              )}
+              Reordenar
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            onClick={() => {
+              setTemplateData({
+                name: request.title,
+                description: request.description || "",
+                category: "",
+              });
+              setSaveTemplateOpen(true);
+            }}
+            data-testid="button-save-as-template"
+          >
+            <BookmarkPlus className="h-4 w-4 mr-2" />
+            Salvar como Modelo
+          </Button>
           <Badge variant="secondary" className="uppercase text-xs">
             {request.type}
           </Badge>
@@ -275,6 +389,66 @@ export default function RequestDetailPage() {
           />
         </TabsContent>
       </Tabs>
+
+      <Dialog open={saveTemplateOpen} onOpenChange={setSaveTemplateOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Salvar como Modelo</DialogTitle>
+            <DialogDescription>
+              Salve esta requisição como um modelo para usar novamente no futuro.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="template-name">Nome do Modelo *</Label>
+              <Input
+                id="template-name"
+                placeholder="Ex: Notebook Padrão Funcionário"
+                value={templateData.name}
+                onChange={(e) => setTemplateData({ ...templateData, name: e.target.value })}
+                data-testid="input-template-name"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="template-description">Descrição</Label>
+              <Textarea
+                id="template-description"
+                placeholder="Descreva o uso deste modelo..."
+                value={templateData.description}
+                onChange={(e) => setTemplateData({ ...templateData, description: e.target.value })}
+                data-testid="input-template-description"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="template-category">Categoria</Label>
+              <Input
+                id="template-category"
+                placeholder="Ex: Hardware TI, Serviços, Consumíveis"
+                value={templateData.category}
+                onChange={(e) => setTemplateData({ ...templateData, category: e.target.value })}
+                data-testid="input-template-category"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button 
+              variant="outline" 
+              onClick={() => setSaveTemplateOpen(false)}
+              data-testid="button-cancel-template"
+            >
+              Cancelar
+            </Button>
+            <Button 
+              onClick={handleSaveAsTemplate}
+              disabled={savingTemplate || !templateData.name.trim()}
+              data-testid="button-confirm-template"
+            >
+              {savingTemplate ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+              Salvar Modelo
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -20,6 +20,8 @@ import CompareProposalsPage from "@/pages/requests/CompareProposalsPage";
 import RequestDetailPage from "@/pages/requests/RequestDetailPage";
 import BudgetPage from "@/pages/budget/BudgetPage";
 import TemplatesPage from "@/pages/templates/TemplatesPage";
+import FavoriteListsPage from "@/pages/favorites/FavoriteListsPage";
+import FavoriteListDetailPage from "@/pages/favorites/FavoriteListDetailPage";
 import SearchPage from "@/pages/search/SearchPage";
 import CatalogPage from "@/pages/catalog/CatalogPage";
 import CartPage from "@/pages/cart/CartPage";
@@ -153,6 +155,18 @@ function Router() {
       <Route path="/templates">
         <MainLayout>
           <TemplatesPage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/favorites/:id">
+        <MainLayout>
+          <FavoriteListDetailPage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/favorites">
+        <MainLayout>
+          <FavoriteListsPage />
         </MainLayout>
       </Route>
 

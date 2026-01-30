@@ -871,6 +871,183 @@ export const projectsApi = {
     apiFetch(`${API_BASE}/projects/${id}`).then((res) => handleResponse<Project>(res)),
 };
 
+// ============ REQUEST TEMPLATES (RF-74 to RF-79) ============
+export interface RequestTemplate {
+  id: string;
+  organizationId: string;
+  name: string;
+  description?: string;
+  category?: string;
+  type: string;
+  usageCount: number;
+  lastUsedAt?: string;
+  items: RequestTemplateItem[];
+  createdById: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RequestTemplateItem {
+  id: string;
+  templateId: string;
+  name: string;
+  description?: string;
+  category?: string;
+  ncmCode?: string;
+  quantity: number;
+  unit: string;
+  targetPrice?: string;
+  specifications?: any;
+}
+
+export const requestTemplatesApi = {
+  list: (filters?: { category?: string }): Promise<RequestTemplate[]> => {
+    const params = new URLSearchParams();
+    if (filters?.category) params.append("category", filters.category);
+    const queryString = params.toString();
+    return apiFetch(`${API_BASE}/request-templates${queryString ? `?${queryString}` : ""}`).then((res) => handleResponse<RequestTemplate[]>(res));
+  },
+  
+  get: (id: string): Promise<RequestTemplate> =>
+    apiFetch(`${API_BASE}/request-templates/${id}`).then((res) => handleResponse<RequestTemplate>(res)),
+  
+  create: (data: { name: string; description?: string; category?: string; type?: string; items?: any[] }): Promise<RequestTemplate> =>
+    apiJsonFetch(`${API_BASE}/request-templates`, "POST", data),
+  
+  update: (id: string, data: Partial<RequestTemplate>): Promise<RequestTemplate> =>
+    apiJsonFetch(`${API_BASE}/request-templates/${id}`, "PUT", data),
+  
+  delete: (id: string): Promise<{ success: boolean }> =>
+    apiFetch(`${API_BASE}/request-templates/${id}`, { method: "DELETE" }).then((res) => handleResponse<{ success: boolean }>(res)),
+  
+  use: (id: string): Promise<{ success: boolean; request: { id: string; code: string } }> =>
+    apiFetch(`${API_BASE}/request-templates/${id}/use`, { method: "POST" }).then((res) => handleResponse<{ success: boolean; request: { id: string; code: string } }>(res)),
+  
+  saveFromRequest: (requestId: string, data: { name: string; description?: string; category?: string }): Promise<RequestTemplate> =>
+    apiJsonFetch(`${API_BASE}/requests/${requestId}/save-as-template`, "POST", data),
+};
+
+// ============ FAVORITE LISTS (RF-74 to RF-79) ============
+export interface FavoriteList {
+  id: string;
+  organizationId: string;
+  name: string;
+  description?: string;
+  isPublic: boolean;
+  itemCount: number;
+  ownerId: string;
+  ownerName?: string;
+  isOwner?: boolean;
+  permission?: string;
+  shares?: FavoriteListShare[];
+  items?: FavoriteListItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FavoriteListItem {
+  id: string;
+  listId: string;
+  name: string;
+  description?: string;
+  category?: string;
+  ncmCode?: string;
+  quantity: number;
+  unit: string;
+  targetPrice?: string;
+  specifications?: any;
+  createdAt: string;
+}
+
+export interface FavoriteListShare {
+  id: string;
+  listId: string;
+  userId: string;
+  userName?: string;
+  userEmail?: string;
+  permission: "view" | "edit";
+  createdAt: string;
+}
+
+export const favoriteListsApi = {
+  list: (): Promise<FavoriteList[]> =>
+    apiFetch(`${API_BASE}/favorite-lists`).then((res) => handleResponse<FavoriteList[]>(res)),
+  
+  get: (id: string): Promise<FavoriteList> =>
+    apiFetch(`${API_BASE}/favorite-lists/${id}`).then((res) => handleResponse<FavoriteList>(res)),
+  
+  create: (data: { name: string; description?: string; isPublic?: boolean }): Promise<FavoriteList> =>
+    apiJsonFetch(`${API_BASE}/favorite-lists`, "POST", data),
+  
+  update: (id: string, data: Partial<FavoriteList>): Promise<FavoriteList> =>
+    apiJsonFetch(`${API_BASE}/favorite-lists/${id}`, "PUT", data),
+  
+  delete: (id: string): Promise<{ success: boolean }> =>
+    apiFetch(`${API_BASE}/favorite-lists/${id}`, { method: "DELETE" }).then((res) => handleResponse<{ success: boolean }>(res)),
+  
+  addItem: (listId: string, data: Partial<FavoriteListItem>): Promise<FavoriteListItem> =>
+    apiJsonFetch(`${API_BASE}/favorite-lists/${listId}/items`, "POST", data),
+  
+  updateItem: (listId: string, itemId: string, data: Partial<FavoriteListItem>): Promise<FavoriteListItem> =>
+    apiJsonFetch(`${API_BASE}/favorite-lists/${listId}/items/${itemId}`, "PUT", data),
+  
+  deleteItem: (listId: string, itemId: string): Promise<{ success: boolean }> =>
+    apiFetch(`${API_BASE}/favorite-lists/${listId}/items/${itemId}`, { method: "DELETE" }).then((res) => handleResponse<{ success: boolean }>(res)),
+  
+  share: (listId: string, data: { email: string; permission: "view" | "edit" }): Promise<FavoriteListShare> =>
+    apiJsonFetch(`${API_BASE}/favorite-lists/${listId}/share`, "POST", data),
+  
+  removeShare: (listId: string, shareId: string): Promise<{ success: boolean }> =>
+    apiFetch(`${API_BASE}/favorite-lists/${listId}/share/${shareId}`, { method: "DELETE" }).then((res) => handleResponse<{ success: boolean }>(res)),
+  
+  addToCart: (listId: string): Promise<{ success: boolean; itemsAdded: number }> =>
+    apiFetch(`${API_BASE}/favorite-lists/${listId}/add-to-cart`, { method: "POST" }).then((res) => handleResponse<{ success: boolean; itemsAdded: number }>(res)),
+};
+
+// ============ IMPORT (RF-76) ============
+export interface ImportValidationResult {
+  line: number;
+  valid: boolean;
+  errors?: string[];
+  data?: any;
+}
+
+export interface ImportResult {
+  success: boolean;
+  totalLines: number;
+  validLines: number;
+  invalidLines: number;
+  validationResults: ImportValidationResult[];
+  importedCount?: number;
+}
+
+export const importApi = {
+  downloadTemplate: (): Promise<Blob> =>
+    apiFetch(`${API_BASE}/import/template`).then((res) => res.blob()),
+  
+  validateItems: (file: File, target: { type: "request" | "template" | "favorite_list"; id?: string }): Promise<ImportResult> => {
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("targetType", target.type);
+    if (target.id) formData.append("targetId", target.id);
+    return apiFetch(`${API_BASE}/import/validate`, {
+      method: "POST",
+      body: formData,
+    }).then((res) => handleResponse<ImportResult>(res));
+  },
+  
+  importItems: (file: File, target: { type: "request" | "template" | "favorite_list"; id?: string }): Promise<ImportResult> => {
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("targetType", target.type);
+    if (target.id) formData.append("targetId", target.id);
+    return apiFetch(`${API_BASE}/import/items`, {
+      method: "POST",
+      body: formData,
+    }).then((res) => handleResponse<ImportResult>(res));
+  },
+};
+
 export const chatApi = {
   getChannels: (requestId: string): Promise<ChatChannel[]> =>
     apiFetch(`${API_BASE}/requests/${requestId}/chat/channels`).then((res) => handleResponse<ChatChannel[]>(res)),
