@@ -43,8 +43,9 @@ export function AppSidebar() {
   const [location] = useLocation();
   const { can, canAccessAdmin, isAdmin, isManager, isSupplier, isBuyer, role } = usePermissions();
 
-  // Show Supplier Menu if user is a supplier role OR on supplier routes
-  const isSupplierMode = isSupplier || location.startsWith("/supplier");
+  // Show Supplier Menu if user is a supplier role OR on supplier portal routes
+  // Note: /suppliers is the buyer's supplier list, /supplier/* is the supplier portal
+  const isSupplierMode = isSupplier || (location.startsWith("/supplier/") || location === "/supplier");
   const isAdminMode = location.startsWith("/admin") && canAccessAdmin;
 
   const supplierMenu = [
