@@ -39,6 +39,14 @@ import {
   insertUnitApprovalPolicySchema,
   insertRequestTransferSchema,
   insertUserBusinessUnitSchema,
+  insertProductCatalogSchema,
+  insertAccountCatalogSchema,
+  insertNegotiatedPriceSchema,
+  insertPriceTierSchema,
+  insertAutoDiscountSchema,
+  insertSupplierContractSchema,
+  insertContractProductSchema,
+  insertContractAlertSchema,
 } from "@shared/schema";
 import { wsServer } from "./websocket";
 import { hasPermission, type Permission } from "@shared/permissions";
@@ -3393,7 +3401,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
   // Get single channel details
   app.get("/api/chat/channels/:channelId", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const channelId = parseInt(req.params.channelId, 10);
+      const channelId = parseInt(req.params.channelId as string, 10);
       if (isNaN(channelId)) {
         return res.status(400).json({ error: "ID do canal inválido" });
       }
@@ -3427,7 +3435,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
   // Get messages for a channel
   app.get("/api/chat/channels/:channelId/messages", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const channelId = parseInt(req.params.channelId, 10);
+      const channelId = parseInt(req.params.channelId as string, 10);
       if (isNaN(channelId)) {
         return res.status(400).json({ error: "ID do canal inválido" });
       }
@@ -3458,7 +3466,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
   // Send a message
   app.post("/api/chat/channels/:channelId/messages", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const channelId = parseInt(req.params.channelId, 10);
+      const channelId = parseInt(req.params.channelId as string, 10);
       if (isNaN(channelId)) {
         return res.status(400).json({ error: "ID do canal inválido" });
       }
@@ -3546,7 +3554,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
   // Edit a message
   app.patch("/api/chat/messages/:messageId", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const messageId = parseInt(req.params.messageId, 10);
+      const messageId = parseInt(req.params.messageId as string, 10);
       if (isNaN(messageId)) {
         return res.status(400).json({ error: "ID da mensagem inválido" });
       }
@@ -3588,7 +3596,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
   // Delete a message (soft)
   app.delete("/api/chat/messages/:messageId", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const messageId = parseInt(req.params.messageId, 10);
+      const messageId = parseInt(req.params.messageId as string, 10);
       if (isNaN(messageId)) {
         return res.status(400).json({ error: "ID da mensagem inválido" });
       }
@@ -3625,7 +3633,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
   // Get participants
   app.get("/api/chat/channels/:channelId/participants", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const channelId = parseInt(req.params.channelId, 10);
+      const channelId = parseInt(req.params.channelId as string, 10);
       if (isNaN(channelId)) {
         return res.status(400).json({ error: "ID do canal inválido" });
       }
@@ -3652,7 +3660,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
   // Add participant
   app.post("/api/chat/channels/:channelId/participants", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const channelId = parseInt(req.params.channelId, 10);
+      const channelId = parseInt(req.params.channelId as string, 10);
       if (isNaN(channelId)) {
         return res.status(400).json({ error: "ID do canal inválido" });
       }
@@ -3702,7 +3710,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
   // Update participant
   app.patch("/api/chat/participants/:participantId", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const participantId = parseInt(req.params.participantId, 10);
+      const participantId = parseInt(req.params.participantId as string, 10);
       if (isNaN(participantId)) {
         return res.status(400).json({ error: "ID do participante inválido" });
       }
@@ -3744,7 +3752,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
   // Remove participant
   app.delete("/api/chat/participants/:participantId", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const participantId = parseInt(req.params.participantId, 10);
+      const participantId = parseInt(req.params.participantId as string, 10);
       if (isNaN(participantId)) {
         return res.status(400).json({ error: "ID do participante inválido" });
       }
@@ -3781,7 +3789,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
   // Mark channel as read
   app.post("/api/chat/channels/:channelId/read", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const channelId = parseInt(req.params.channelId, 10);
+      const channelId = parseInt(req.params.channelId as string, 10);
       if (isNaN(channelId)) {
         return res.status(400).json({ error: "ID do canal inválido" });
       }
@@ -3908,7 +3916,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
         opportunities.map(async (opp) => {
           const items = await storage.listRequestItems(opp.id);
           const totalVolume = items.reduce((sum, item) => sum + (item.quantity || 0), 0);
-          const categories = [...new Set(items.map(item => item.category).filter(Boolean))];
+          const categories = Array.from(new Set(items.map(item => item.category).filter(Boolean)));
           
           // Get organization name
           const org = await storage.getOrganization(opp.organizationId);
@@ -3938,7 +3946,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
   // Get single opportunity details for suppliers
   app.get("/api/supplier/opportunities/:id", isAuthenticated, extractUserId, async (req: Request, res: Response) => {
     try {
-      const { id } = req.params;
+      const id = req.params.id as string;
       const request = await storage.getRequest(id);
       
       if (!request) {
@@ -4168,7 +4176,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
     try {
       const userId = req.appUser!.id;
       const organizationId = req.organizationId!;
-      const { id } = req.params;
+      const id = req.params.id as string;
       
       const existingItem = await storage.getCartItem(id);
       if (!existingItem) {
@@ -4217,7 +4225,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
     try {
       const userId = req.appUser!.id;
       const organizationId = req.organizationId!;
-      const { id } = req.params;
+      const id = req.params.id as string;
       
       const existingItem = await storage.getCartItem(id);
       if (!existingItem) {
@@ -5551,41 +5559,27 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
       
       const originalItems = await storage.listRequestItems(originalRequest.id);
       
-      // Validate all items for price updates and supplier validation
+      // Validate all items for price updates
       const validationResults = [];
-      const supplierAlerts: any[] = [];
       const priceUpdates: any[] = [];
       
       for (const item of originalItems) {
         const latestPrice = await storage.getLatestPrice(req.organizationId!, item.name, item.ncmCode);
-        const supplierValidation = item.preferredSupplierId 
-          ? await storage.validateSupplier(item.preferredSupplierId)
-          : null;
         
         validationResults.push({
           ...item,
           updatedPrice: latestPrice?.price || null,
           priceSource: latestPrice?.companyName || null,
-          supplierValid: supplierValidation?.valid ?? true,
-          supplierAlert: supplierValidation?.reason || null,
         });
         
-        if (!supplierValidation?.valid && item.preferredSupplierId) {
-          supplierAlerts.push({
-            itemName: item.name,
-            supplierId: item.preferredSupplierId,
-            reason: supplierValidation?.reason,
-          });
-        }
-        
-        if (latestPrice && item.estimatedUnitPrice) {
-          const oldPrice = parseFloat(item.estimatedUnitPrice);
+        if (latestPrice && item.targetPrice) {
+          const oldPrice = parseFloat(item.targetPrice);
           const newPrice = parseFloat(latestPrice.price);
           const percentChange = oldPrice > 0 ? ((newPrice - oldPrice) / oldPrice) * 100 : 0;
           if (Math.abs(percentChange) >= 5) {
             priceUpdates.push({
               itemName: item.name,
-              oldPrice: item.estimatedUnitPrice,
+              oldPrice: item.targetPrice,
               newPrice: latestPrice.price,
               percentChange: Math.round(percentChange * 100) / 100,
             });
@@ -5626,8 +5620,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
           quantity: validatedItem.quantity,
           unit: validatedItem.unit,
           specifications: validatedItem.specifications,
-          estimatedUnitPrice: validatedItem.updatedPrice || validatedItem.estimatedUnitPrice,
-          preferredSupplierId: validatedItem.supplierValid ? validatedItem.preferredSupplierId : null,
+          targetPrice: validatedItem.updatedPrice || validatedItem.targetPrice,
         };
         const newItem = await storage.createRequestItem(itemData as any);
         newItems.push(newItem);
@@ -5638,12 +5631,10 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
         originalRequestId: originalRequest.id,
         alerts: {
           priceUpdates: priceUpdates.length > 0 ? priceUpdates : undefined,
-          supplierAlerts: supplierAlerts.length > 0 ? supplierAlerts : undefined,
         },
         summary: {
           itemsCreated: newItems.length,
           priceChanges: priceUpdates.length,
-          invalidSuppliers: supplierAlerts.length,
         },
       });
     } catch (error) {
@@ -6000,7 +5991,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
   });
 
   // POST /api/request-transfers/:id/approve - Approve transfer
-  app.post("/api/request-transfers/:id/approve", [...protectedRoute, requireAnyPermission('approvals:approve', 'admin:access')], async (req: Request, res: Response) => {
+  app.post("/api/request-transfers/:id/approve", [...protectedRoute, requireAnyPermission('requests:approve', 'admin:access')], async (req: Request, res: Response) => {
     try {
       const transfer = await storage.getRequestTransfer(req.params.id as string);
       if (!transfer) {
@@ -6025,7 +6016,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
   });
 
   // POST /api/request-transfers/:id/reject - Reject transfer
-  app.post("/api/request-transfers/:id/reject", [...protectedRoute, requireAnyPermission('approvals:approve', 'admin:access')], async (req: Request, res: Response) => {
+  app.post("/api/request-transfers/:id/reject", [...protectedRoute, requireAnyPermission('requests:approve', 'admin:access')], async (req: Request, res: Response) => {
     try {
       const transfer = await storage.getRequestTransfer(req.params.id as string);
       if (!transfer) {
@@ -6243,6 +6234,596 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
     } catch (error) {
       console.error("Error fetching visible business units:", error);
       res.status(500).json({ error: "Failed to fetch visible business units" });
+    }
+  });
+
+  // ============ PRODUCT CATALOG (RF-89 to RF-96) ============
+
+  // GET /api/catalog/products - List products
+  app.get("/api/catalog/products", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { category, supplierId, search, isActive } = req.query;
+      const filters: { category?: string; supplierId?: string; search?: string; isActive?: boolean } = {};
+      if (category) filters.category = category as string;
+      if (supplierId) filters.supplierId = supplierId as string;
+      if (search) filters.search = search as string;
+      if (isActive !== undefined) filters.isActive = isActive === 'true';
+      
+      const products = await storage.listProductCatalog(req.organizationId!, filters);
+      res.json(products);
+    } catch (error) {
+      console.error("Error fetching product catalog:", error);
+      res.status(500).json({ error: "Failed to fetch product catalog" });
+    }
+  });
+
+  // GET /api/catalog/products/:id - Get product by ID
+  app.get("/api/catalog/products/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const product = await storage.getProductCatalogItem(req.params.id as string);
+      if (!product) {
+        return res.status(404).json({ error: "Product not found" });
+      }
+      if (product.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      res.json(product);
+    } catch (error) {
+      console.error("Error fetching product:", error);
+      res.status(500).json({ error: "Failed to fetch product" });
+    }
+  });
+
+  // POST /api/catalog/products - Create product (admin only)
+  app.post("/api/catalog/products", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const validated = insertProductCatalogSchema.parse({
+        ...req.body,
+        organizationId: req.organizationId,
+      });
+      const product = await storage.createProductCatalogItem(validated);
+      res.status(201).json(product);
+    } catch (error) {
+      console.error("Error creating product:", error);
+      res.status(400).json({ error: "Invalid product data" });
+    }
+  });
+
+  // PUT /api/catalog/products/:id - Update product (admin only)
+  app.put("/api/catalog/products/:id", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const existing = await storage.getProductCatalogItem(req.params.id as string);
+      if (!existing || existing.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Product not found" });
+      }
+      
+      const partialSchema = insertProductCatalogSchema.partial();
+      const validated = partialSchema.parse(req.body);
+      const product = await storage.updateProductCatalogItem(req.params.id as string, validated);
+      res.json(product);
+    } catch (error) {
+      console.error("Error updating product:", error);
+      res.status(400).json({ error: "Invalid product data" });
+    }
+  });
+
+  // DELETE /api/catalog/products/:id - Soft delete product (admin only)
+  app.delete("/api/catalog/products/:id", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const existing = await storage.getProductCatalogItem(req.params.id as string);
+      if (!existing || existing.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Product not found" });
+      }
+      
+      const product = await storage.updateProductCatalogItem(req.params.id as string, { isActive: false });
+      res.json({ success: true, product });
+    } catch (error) {
+      console.error("Error deleting product:", error);
+      res.status(500).json({ error: "Failed to delete product" });
+    }
+  });
+
+  // ============ ACCOUNT CATALOGS (RF-89/90) ============
+
+  // GET /api/catalog/accounts/:accountId/products - Get account's approved products
+  app.get("/api/catalog/accounts/:accountId/products", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const accountCatalog = await storage.getAccountCatalog(req.params.accountId as string);
+      res.json(accountCatalog);
+    } catch (error) {
+      console.error("Error fetching account catalog:", error);
+      res.status(500).json({ error: "Failed to fetch account catalog" });
+    }
+  });
+
+  // POST /api/catalog/accounts/:accountId/products - Add product to account catalog (admin only)
+  app.post("/api/catalog/accounts/:accountId/products", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const validated = insertAccountCatalogSchema.parse({
+        ...req.body,
+        organizationId: req.organizationId,
+        accountId: req.params.accountId,
+        approvedById: req.appUser!.id,
+        approvedAt: new Date(),
+      });
+      const catalogEntry = await storage.addToAccountCatalog(validated);
+      res.status(201).json(catalogEntry);
+    } catch (error) {
+      console.error("Error adding product to account catalog:", error);
+      res.status(400).json({ error: "Invalid catalog entry data" });
+    }
+  });
+
+  // DELETE /api/catalog/accounts/:accountId/products/:catalogId - Remove from catalog (admin only)
+  app.delete("/api/catalog/accounts/:accountId/products/:catalogId", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const success = await storage.removeFromAccountCatalog(req.params.catalogId as string);
+      res.json({ success });
+    } catch (error) {
+      console.error("Error removing product from account catalog:", error);
+      res.status(500).json({ error: "Failed to remove product from account catalog" });
+    }
+  });
+
+  // PUT /api/catalog/accounts/:accountId/products/:catalogId/exclusive - Toggle exclusive (admin only)
+  app.put("/api/catalog/accounts/:accountId/products/:catalogId/exclusive", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const { isExclusive } = req.body;
+      if (typeof isExclusive !== 'boolean') {
+        return res.status(400).json({ error: "isExclusive must be a boolean" });
+      }
+      
+      const catalogEntry = await storage.setProductExclusive(req.params.catalogId as string, isExclusive);
+      if (!catalogEntry) {
+        return res.status(404).json({ error: "Catalog entry not found" });
+      }
+      res.json(catalogEntry);
+    } catch (error) {
+      console.error("Error toggling product exclusivity:", error);
+      res.status(500).json({ error: "Failed to toggle product exclusivity" });
+    }
+  });
+
+  // ============ NEGOTIATED PRICES (RF-91) ============
+
+  // GET /api/catalog/products/:productId/prices - List negotiated prices for product
+  app.get("/api/catalog/products/:productId/prices", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const prices = await storage.listNegotiatedPrices(req.organizationId!, { productId: req.params.productId as string });
+      res.json(prices);
+    } catch (error) {
+      console.error("Error fetching negotiated prices:", error);
+      res.status(500).json({ error: "Failed to fetch negotiated prices" });
+    }
+  });
+
+  // POST /api/catalog/products/:productId/prices - Create negotiated price (admin only)
+  app.post("/api/catalog/products/:productId/prices", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const validated = insertNegotiatedPriceSchema.parse({
+        ...req.body,
+        organizationId: req.organizationId,
+        productId: req.params.productId,
+      });
+      const price = await storage.createNegotiatedPrice(validated);
+      res.status(201).json(price);
+    } catch (error) {
+      console.error("Error creating negotiated price:", error);
+      res.status(400).json({ error: "Invalid negotiated price data" });
+    }
+  });
+
+  // PUT /api/catalog/prices/:id - Update negotiated price (admin only)
+  app.put("/api/catalog/prices/:id", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const partialSchema = insertNegotiatedPriceSchema.partial();
+      const validated = partialSchema.parse(req.body);
+      const price = await storage.updateNegotiatedPrice(req.params.id as string, validated);
+      if (!price) {
+        return res.status(404).json({ error: "Negotiated price not found" });
+      }
+      res.json(price);
+    } catch (error) {
+      console.error("Error updating negotiated price:", error);
+      res.status(400).json({ error: "Invalid negotiated price data" });
+    }
+  });
+
+  // DELETE /api/catalog/prices/:id - Delete negotiated price (admin only)
+  app.delete("/api/catalog/prices/:id", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const success = await storage.deleteNegotiatedPrice(req.params.id as string);
+      res.json({ success });
+    } catch (error) {
+      console.error("Error deleting negotiated price:", error);
+      res.status(500).json({ error: "Failed to delete negotiated price" });
+    }
+  });
+
+  // ============ PRICE TIERS (RF-92) ============
+
+  // GET /api/catalog/products/:productId/tiers - List price tiers
+  app.get("/api/catalog/products/:productId/tiers", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { accountId } = req.query;
+      const tiers = await storage.listPriceTiers(req.params.productId as string, accountId as string | undefined);
+      res.json(tiers);
+    } catch (error) {
+      console.error("Error fetching price tiers:", error);
+      res.status(500).json({ error: "Failed to fetch price tiers" });
+    }
+  });
+
+  // POST /api/catalog/products/:productId/tiers - Create tier (admin only)
+  app.post("/api/catalog/products/:productId/tiers", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const validated = insertPriceTierSchema.parse({
+        ...req.body,
+        organizationId: req.organizationId,
+        productId: req.params.productId,
+      });
+      const tier = await storage.createPriceTier(validated);
+      res.status(201).json(tier);
+    } catch (error) {
+      console.error("Error creating price tier:", error);
+      res.status(400).json({ error: "Invalid price tier data" });
+    }
+  });
+
+  // PUT /api/catalog/tiers/:id - Update tier (admin only)
+  app.put("/api/catalog/tiers/:id", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const partialSchema = insertPriceTierSchema.partial();
+      const validated = partialSchema.parse(req.body);
+      const tier = await storage.updatePriceTier(req.params.id as string, validated);
+      if (!tier) {
+        return res.status(404).json({ error: "Price tier not found" });
+      }
+      res.json(tier);
+    } catch (error) {
+      console.error("Error updating price tier:", error);
+      res.status(400).json({ error: "Invalid price tier data" });
+    }
+  });
+
+  // DELETE /api/catalog/tiers/:id - Delete tier (admin only)
+  app.delete("/api/catalog/tiers/:id", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const success = await storage.deletePriceTier(req.params.id as string);
+      res.json({ success });
+    } catch (error) {
+      console.error("Error deleting price tier:", error);
+      res.status(500).json({ error: "Failed to delete price tier" });
+    }
+  });
+
+  // GET /api/catalog/calculate-price - Calculate tiered price
+  app.get("/api/catalog/calculate-price", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { productId, quantity, accountId } = req.query;
+      if (!productId || !quantity) {
+        return res.status(400).json({ error: "productId and quantity are required" });
+      }
+      
+      const result = await storage.calculateTieredPrice(
+        productId as string,
+        parseInt(quantity as string, 10),
+        accountId as string | undefined
+      );
+      res.json(result);
+    } catch (error) {
+      console.error("Error calculating tiered price:", error);
+      res.status(500).json({ error: "Failed to calculate tiered price" });
+    }
+  });
+
+  // ============ AUTO DISCOUNTS (RF-93) ============
+
+  // GET /api/catalog/discounts - List auto discounts
+  app.get("/api/catalog/discounts", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { discountType, isActive } = req.query;
+      const filters: { discountType?: string; isActive?: boolean } = {};
+      if (discountType) filters.discountType = discountType as string;
+      if (isActive !== undefined) filters.isActive = isActive === 'true';
+      
+      const discounts = await storage.listAutoDiscounts(req.organizationId!, filters);
+      res.json(discounts);
+    } catch (error) {
+      console.error("Error fetching auto discounts:", error);
+      res.status(500).json({ error: "Failed to fetch auto discounts" });
+    }
+  });
+
+  // POST /api/catalog/discounts - Create discount (admin only)
+  app.post("/api/catalog/discounts", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const validated = insertAutoDiscountSchema.parse({
+        ...req.body,
+        organizationId: req.organizationId,
+      });
+      const discount = await storage.createAutoDiscount(validated);
+      res.status(201).json(discount);
+    } catch (error) {
+      console.error("Error creating auto discount:", error);
+      res.status(400).json({ error: "Invalid auto discount data" });
+    }
+  });
+
+  // PUT /api/catalog/discounts/:id - Update discount (admin only)
+  app.put("/api/catalog/discounts/:id", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const partialSchema = insertAutoDiscountSchema.partial();
+      const validated = partialSchema.parse(req.body);
+      const discount = await storage.updateAutoDiscount(req.params.id as string, validated);
+      if (!discount) {
+        return res.status(404).json({ error: "Auto discount not found" });
+      }
+      res.json(discount);
+    } catch (error) {
+      console.error("Error updating auto discount:", error);
+      res.status(400).json({ error: "Invalid auto discount data" });
+    }
+  });
+
+  // DELETE /api/catalog/discounts/:id - Delete discount (admin only)
+  app.delete("/api/catalog/discounts/:id", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const success = await storage.deleteAutoDiscount(req.params.id as string);
+      res.json({ success });
+    } catch (error) {
+      console.error("Error deleting auto discount:", error);
+      res.status(500).json({ error: "Failed to delete auto discount" });
+    }
+  });
+
+  // GET /api/catalog/discounts/applicable - Get applicable discounts
+  app.get("/api/catalog/discounts/applicable", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { orderTotal, category, accountId } = req.query;
+      if (!orderTotal) {
+        return res.status(400).json({ error: "orderTotal is required" });
+      }
+      
+      const discounts = await storage.getApplicableDiscounts(
+        req.organizationId!,
+        parseFloat(orderTotal as string),
+        category as string | undefined,
+        accountId as string | undefined
+      );
+      res.json(discounts);
+    } catch (error) {
+      console.error("Error fetching applicable discounts:", error);
+      res.status(500).json({ error: "Failed to fetch applicable discounts" });
+    }
+  });
+
+  // ============ SUPPLIER CONTRACTS (RF-94) ============
+
+  // GET /api/contracts - List contracts
+  app.get("/api/contracts", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { status, supplierId } = req.query;
+      const filters: { status?: string; supplierId?: string } = {};
+      if (status) filters.status = status as string;
+      if (supplierId) filters.supplierId = supplierId as string;
+      
+      const contracts = await storage.listSupplierContracts(req.organizationId!, filters);
+      res.json(contracts);
+    } catch (error) {
+      console.error("Error fetching contracts:", error);
+      res.status(500).json({ error: "Failed to fetch contracts" });
+    }
+  });
+
+  // GET /api/contracts/alerts - List all alerts (must be before :id route)
+  app.get("/api/contracts/alerts", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const alerts = await storage.listContractAlerts();
+      res.json(alerts);
+    } catch (error) {
+      console.error("Error fetching contract alerts:", error);
+      res.status(500).json({ error: "Failed to fetch contract alerts" });
+    }
+  });
+
+  // GET /api/contracts/expiring - Get expiring contracts (must be before :id route)
+  app.get("/api/contracts/expiring", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { daysAhead } = req.query;
+      const days = daysAhead ? parseInt(daysAhead as string, 10) : 30;
+      const contracts = await storage.getExpiringContracts(req.organizationId!, days);
+      res.json(contracts);
+    } catch (error) {
+      console.error("Error fetching expiring contracts:", error);
+      res.status(500).json({ error: "Failed to fetch expiring contracts" });
+    }
+  });
+
+  // GET /api/contracts/:id - Get contract by ID
+  app.get("/api/contracts/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const contract = await storage.getSupplierContract(req.params.id as string);
+      if (!contract) {
+        return res.status(404).json({ error: "Contract not found" });
+      }
+      if (contract.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      res.json(contract);
+    } catch (error) {
+      console.error("Error fetching contract:", error);
+      res.status(500).json({ error: "Failed to fetch contract" });
+    }
+  });
+
+  // POST /api/contracts - Create contract (admin only)
+  app.post("/api/contracts", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const validated = insertSupplierContractSchema.parse({
+        ...req.body,
+        organizationId: req.organizationId,
+      });
+      const contract = await storage.createSupplierContract(validated);
+      res.status(201).json(contract);
+    } catch (error) {
+      console.error("Error creating contract:", error);
+      res.status(400).json({ error: "Invalid contract data" });
+    }
+  });
+
+  // PUT /api/contracts/:id - Update contract (admin only)
+  app.put("/api/contracts/:id", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const existing = await storage.getSupplierContract(req.params.id as string);
+      if (!existing || existing.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Contract not found" });
+      }
+      
+      const partialSchema = insertSupplierContractSchema.partial();
+      const validated = partialSchema.parse(req.body);
+      const contract = await storage.updateSupplierContract(req.params.id as string, validated);
+      res.json(contract);
+    } catch (error) {
+      console.error("Error updating contract:", error);
+      res.status(400).json({ error: "Invalid contract data" });
+    }
+  });
+
+  // DELETE /api/contracts/:id - Delete contract (admin only)
+  app.delete("/api/contracts/:id", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const existing = await storage.getSupplierContract(req.params.id as string);
+      if (!existing || existing.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Contract not found" });
+      }
+      
+      const success = await storage.deleteSupplierContract(req.params.id as string);
+      res.json({ success });
+    } catch (error) {
+      console.error("Error deleting contract:", error);
+      res.status(500).json({ error: "Failed to delete contract" });
+    }
+  });
+
+  // ============ CONTRACT PRODUCTS ============
+
+  // GET /api/contracts/:id/products - List products in contract
+  app.get("/api/contracts/:id/products", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const contract = await storage.getSupplierContract(req.params.id as string);
+      if (!contract) {
+        return res.status(404).json({ error: "Contract not found" });
+      }
+      if (contract.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const products = await storage.listContractProducts(req.params.id as string);
+      res.json(products);
+    } catch (error) {
+      console.error("Error fetching contract products:", error);
+      res.status(500).json({ error: "Failed to fetch contract products" });
+    }
+  });
+
+  // POST /api/contracts/:id/products - Add product to contract (admin only)
+  app.post("/api/contracts/:id/products", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const contract = await storage.getSupplierContract(req.params.id as string);
+      if (!contract || contract.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Contract not found" });
+      }
+      
+      const validated = insertContractProductSchema.parse({
+        ...req.body,
+        contractId: req.params.id,
+      });
+      const product = await storage.addContractProduct(validated);
+      res.status(201).json(product);
+    } catch (error) {
+      console.error("Error adding product to contract:", error);
+      res.status(400).json({ error: "Invalid contract product data" });
+    }
+  });
+
+  // PUT /api/contracts/:id/products/:productId - Update contract product (admin only)
+  app.put("/api/contracts/:id/products/:productId", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const contract = await storage.getSupplierContract(req.params.id as string);
+      if (!contract || contract.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Contract not found" });
+      }
+      
+      const partialSchema = insertContractProductSchema.partial();
+      const validated = partialSchema.parse(req.body);
+      const product = await storage.updateContractProduct(req.params.productId as string, validated);
+      if (!product) {
+        return res.status(404).json({ error: "Contract product not found" });
+      }
+      res.json(product);
+    } catch (error) {
+      console.error("Error updating contract product:", error);
+      res.status(400).json({ error: "Invalid contract product data" });
+    }
+  });
+
+  // DELETE /api/contracts/:id/products/:productId - Remove from contract (admin only)
+  app.delete("/api/contracts/:id/products/:productId", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const contract = await storage.getSupplierContract(req.params.id as string);
+      if (!contract || contract.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Contract not found" });
+      }
+      
+      const success = await storage.removeContractProduct(req.params.productId as string);
+      res.json({ success });
+    } catch (error) {
+      console.error("Error removing product from contract:", error);
+      res.status(500).json({ error: "Failed to remove product from contract" });
+    }
+  });
+
+  // ============ CONTRACT ALERTS (RF-95) ============
+
+  // GET /api/contracts/:id/alerts - List alerts for contract
+  app.get("/api/contracts/:id/alerts", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const contract = await storage.getSupplierContract(req.params.id as string);
+      if (!contract) {
+        return res.status(404).json({ error: "Contract not found" });
+      }
+      if (contract.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const alerts = await storage.listContractAlerts(req.params.id as string);
+      res.json(alerts);
+    } catch (error) {
+      console.error("Error fetching contract alerts:", error);
+      res.status(500).json({ error: "Failed to fetch contract alerts" });
+    }
+  });
+
+  // POST /api/contracts/:id/alerts/:alertId/acknowledge - Acknowledge alert
+  app.post("/api/contracts/:id/alerts/:alertId/acknowledge", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const contract = await storage.getSupplierContract(req.params.id as string);
+      if (!contract) {
+        return res.status(404).json({ error: "Contract not found" });
+      }
+      if (contract.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const alert = await storage.acknowledgeContractAlert(req.params.alertId as string, req.appUser!.id);
+      if (!alert) {
+        return res.status(404).json({ error: "Alert not found" });
+      }
+      res.json(alert);
+    } catch (error) {
+      console.error("Error acknowledging contract alert:", error);
+      res.status(500).json({ error: "Failed to acknowledge contract alert" });
     }
   });
 

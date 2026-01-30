@@ -44,6 +44,14 @@ import {
   unitApprovalPolicies,
   requestTransfers,
   userBusinessUnits,
+  productCatalog,
+  accountCatalogs,
+  negotiatedPrices,
+  priceTiers,
+  autoDiscounts,
+  supplierContracts,
+  contractProducts,
+  contractAlerts,
   type User, 
   type InsertUser,
   type Organization,
@@ -132,9 +140,25 @@ import {
   type InsertRequestTransfer,
   type UserBusinessUnit,
   type InsertUserBusinessUnit,
+  type ProductCatalog,
+  type InsertProductCatalog,
+  type AccountCatalog,
+  type InsertAccountCatalog,
+  type NegotiatedPrice,
+  type InsertNegotiatedPrice,
+  type PriceTier,
+  type InsertPriceTier,
+  type AutoDiscount,
+  type InsertAutoDiscount,
+  type SupplierContract,
+  type InsertSupplierContract,
+  type ContractProduct,
+  type InsertContractProduct,
+  type ContractAlert,
+  type InsertContractAlert,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc, sql, asc, ilike, gte, lte } from "drizzle-orm";
+import { eq, and, desc, sql, asc, ilike, gte, lte, or } from "drizzle-orm";
 
 export interface IStorage {
   // ============ USERS ============
@@ -490,6 +514,58 @@ export interface IStorage {
   // ============ VISIBILITY CONTROL (RF-85, RF-88) ============
   getVisibleBusinessUnits(userId: string): Promise<BusinessUnit[]>;
   canUserAccessUnit(userId: string, businessUnitId: string): Promise<boolean>;
+
+  // ============ PRODUCT CATALOG (RF-89 to RF-96) ============
+  listProductCatalog(organizationId: string, filters?: { category?: string; supplierId?: string; search?: string; isActive?: boolean }): Promise<ProductCatalog[]>;
+  getProductCatalogItem(id: string): Promise<ProductCatalog | undefined>;
+  createProductCatalogItem(data: InsertProductCatalog): Promise<ProductCatalog>;
+  updateProductCatalogItem(id: string, data: Partial<InsertProductCatalog>): Promise<ProductCatalog | undefined>;
+  deleteProductCatalogItem(id: string): Promise<boolean>;
+
+  // ============ ACCOUNT CATALOGS (RF-89) ============
+  getAccountCatalog(accountId: string): Promise<AccountCatalog[]>;
+  addToAccountCatalog(data: InsertAccountCatalog): Promise<AccountCatalog>;
+  removeFromAccountCatalog(id: string): Promise<boolean>;
+  setProductExclusive(accountCatalogId: string, isExclusive: boolean): Promise<AccountCatalog | undefined>;
+
+  // ============ NEGOTIATED PRICES (RF-91) ============
+  listNegotiatedPrices(organizationId: string, filters?: { productId?: string; accountId?: string }): Promise<NegotiatedPrice[]>;
+  createNegotiatedPrice(data: InsertNegotiatedPrice): Promise<NegotiatedPrice>;
+  updateNegotiatedPrice(id: string, data: Partial<InsertNegotiatedPrice>): Promise<NegotiatedPrice | undefined>;
+  deleteNegotiatedPrice(id: string): Promise<boolean>;
+
+  // ============ PRICE TIERS (RF-92) ============
+  listPriceTiers(productId: string, accountId?: string): Promise<PriceTier[]>;
+  createPriceTier(data: InsertPriceTier): Promise<PriceTier>;
+  updatePriceTier(id: string, data: Partial<InsertPriceTier>): Promise<PriceTier | undefined>;
+  deletePriceTier(id: string): Promise<boolean>;
+  calculateTieredPrice(productId: string, quantity: number, accountId?: string): Promise<{ price: number; tierApplied: PriceTier | null }>;
+
+  // ============ AUTO DISCOUNTS (RF-93) ============
+  listAutoDiscounts(organizationId: string, filters?: { discountType?: string; isActive?: boolean }): Promise<AutoDiscount[]>;
+  createAutoDiscount(data: InsertAutoDiscount): Promise<AutoDiscount>;
+  updateAutoDiscount(id: string, data: Partial<InsertAutoDiscount>): Promise<AutoDiscount | undefined>;
+  deleteAutoDiscount(id: string): Promise<boolean>;
+  getApplicableDiscounts(organizationId: string, orderTotal: number, category?: string, accountId?: string): Promise<AutoDiscount[]>;
+
+  // ============ SUPPLIER CONTRACTS (RF-94) ============
+  listSupplierContracts(organizationId: string, filters?: { status?: string; supplierId?: string }): Promise<SupplierContract[]>;
+  getSupplierContract(id: string): Promise<SupplierContract | undefined>;
+  createSupplierContract(data: InsertSupplierContract): Promise<SupplierContract>;
+  updateSupplierContract(id: string, data: Partial<InsertSupplierContract>): Promise<SupplierContract | undefined>;
+  deleteSupplierContract(id: string): Promise<boolean>;
+
+  // ============ CONTRACT PRODUCTS ============
+  listContractProducts(contractId: string): Promise<ContractProduct[]>;
+  addContractProduct(data: InsertContractProduct): Promise<ContractProduct>;
+  updateContractProduct(id: string, data: Partial<InsertContractProduct>): Promise<ContractProduct | undefined>;
+  removeContractProduct(id: string): Promise<boolean>;
+
+  // ============ CONTRACT ALERTS (RF-95) ============
+  listContractAlerts(contractId?: string): Promise<ContractAlert[]>;
+  createContractAlert(data: InsertContractAlert): Promise<ContractAlert>;
+  acknowledgeContractAlert(id: string, userId: string): Promise<ContractAlert | undefined>;
+  getExpiringContracts(organizationId: string, daysAhead: number): Promise<SupplierContract[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2683,6 +2759,356 @@ export class DatabaseStorage implements IStorage {
   async canUserAccessUnit(userId: string, businessUnitId: string): Promise<boolean> {
     const visibleUnits = await this.getVisibleBusinessUnits(userId);
     return visibleUnits.some(u => u.id === businessUnitId);
+  }
+
+  // ============ PRODUCT CATALOG (RF-89 to RF-96) ============
+  async listProductCatalog(organizationId: string, filters?: { category?: string; supplierId?: string; search?: string; isActive?: boolean }): Promise<ProductCatalog[]> {
+    const conditions: any[] = [eq(productCatalog.organizationId, organizationId)];
+    
+    if (filters?.category) {
+      conditions.push(eq(productCatalog.category, filters.category));
+    }
+    if (filters?.supplierId) {
+      conditions.push(eq(productCatalog.supplierId, filters.supplierId));
+    }
+    if (filters?.search) {
+      conditions.push(
+        or(
+          ilike(productCatalog.name, `%${filters.search}%`),
+          ilike(productCatalog.sku, `%${filters.search}%`),
+          ilike(productCatalog.description, `%${filters.search}%`)
+        )
+      );
+    }
+    if (filters?.isActive !== undefined) {
+      conditions.push(eq(productCatalog.isActive, filters.isActive));
+    }
+    
+    return db.select().from(productCatalog)
+      .where(and(...conditions))
+      .orderBy(asc(productCatalog.name));
+  }
+
+  async getProductCatalogItem(id: string): Promise<ProductCatalog | undefined> {
+    const [item] = await db.select().from(productCatalog).where(eq(productCatalog.id, id));
+    return item || undefined;
+  }
+
+  async createProductCatalogItem(data: InsertProductCatalog): Promise<ProductCatalog> {
+    const [created] = await db.insert(productCatalog).values(data).returning();
+    return created;
+  }
+
+  async updateProductCatalogItem(id: string, data: Partial<InsertProductCatalog>): Promise<ProductCatalog | undefined> {
+    const [updated] = await db.update(productCatalog)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(productCatalog.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async deleteProductCatalogItem(id: string): Promise<boolean> {
+    const [updated] = await db.update(productCatalog)
+      .set({ isActive: false, updatedAt: new Date() })
+      .where(eq(productCatalog.id, id))
+      .returning();
+    return !!updated;
+  }
+
+  // ============ ACCOUNT CATALOGS (RF-89) ============
+  async getAccountCatalog(accountId: string): Promise<AccountCatalog[]> {
+    return db.select().from(accountCatalogs)
+      .where(and(
+        eq(accountCatalogs.accountId, accountId),
+        eq(accountCatalogs.isApproved, true)
+      ))
+      .orderBy(desc(accountCatalogs.createdAt));
+  }
+
+  async addToAccountCatalog(data: InsertAccountCatalog): Promise<AccountCatalog> {
+    const [created] = await db.insert(accountCatalogs).values(data).returning();
+    return created;
+  }
+
+  async removeFromAccountCatalog(id: string): Promise<boolean> {
+    const result = await db.delete(accountCatalogs).where(eq(accountCatalogs.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  async setProductExclusive(accountCatalogId: string, isExclusive: boolean): Promise<AccountCatalog | undefined> {
+    const [updated] = await db.update(accountCatalogs)
+      .set({ isExclusive })
+      .where(eq(accountCatalogs.id, accountCatalogId))
+      .returning();
+    return updated || undefined;
+  }
+
+  // ============ NEGOTIATED PRICES (RF-91) ============
+  async listNegotiatedPrices(organizationId: string, filters?: { productId?: string; accountId?: string }): Promise<NegotiatedPrice[]> {
+    const conditions: any[] = [eq(negotiatedPrices.organizationId, organizationId)];
+    
+    if (filters?.productId) {
+      conditions.push(eq(negotiatedPrices.productId, filters.productId));
+    }
+    if (filters?.accountId) {
+      conditions.push(eq(negotiatedPrices.accountId, filters.accountId));
+    }
+    
+    return db.select().from(negotiatedPrices)
+      .where(and(...conditions))
+      .orderBy(desc(negotiatedPrices.createdAt));
+  }
+
+  async createNegotiatedPrice(data: InsertNegotiatedPrice): Promise<NegotiatedPrice> {
+    const [created] = await db.insert(negotiatedPrices).values(data).returning();
+    return created;
+  }
+
+  async updateNegotiatedPrice(id: string, data: Partial<InsertNegotiatedPrice>): Promise<NegotiatedPrice | undefined> {
+    const [updated] = await db.update(negotiatedPrices)
+      .set(data)
+      .where(eq(negotiatedPrices.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async deleteNegotiatedPrice(id: string): Promise<boolean> {
+    const result = await db.delete(negotiatedPrices).where(eq(negotiatedPrices.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  // ============ PRICE TIERS (RF-92) ============
+  async listPriceTiers(productId: string, accountId?: string): Promise<PriceTier[]> {
+    const conditions: any[] = [
+      eq(priceTiers.productId, productId),
+      eq(priceTiers.isActive, true)
+    ];
+    
+    if (accountId) {
+      conditions.push(or(
+        eq(priceTiers.accountId, accountId),
+        sql`${priceTiers.accountId} IS NULL`
+      ));
+    }
+    
+    return db.select().from(priceTiers)
+      .where(and(...conditions))
+      .orderBy(asc(priceTiers.minQuantity));
+  }
+
+  async createPriceTier(data: InsertPriceTier): Promise<PriceTier> {
+    const [created] = await db.insert(priceTiers).values(data).returning();
+    return created;
+  }
+
+  async updatePriceTier(id: string, data: Partial<InsertPriceTier>): Promise<PriceTier | undefined> {
+    const [updated] = await db.update(priceTiers)
+      .set(data)
+      .where(eq(priceTiers.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async deletePriceTier(id: string): Promise<boolean> {
+    const result = await db.delete(priceTiers).where(eq(priceTiers.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  async calculateTieredPrice(productId: string, quantity: number, accountId?: string): Promise<{ price: number; tierApplied: PriceTier | null }> {
+    const product = await this.getProductCatalogItem(productId);
+    if (!product) {
+      return { price: 0, tierApplied: null };
+    }
+    
+    const tiers = await this.listPriceTiers(productId, accountId);
+    
+    let applicableTier: PriceTier | null = null;
+    for (const tier of tiers) {
+      if (quantity >= tier.minQuantity && (tier.maxQuantity === null || quantity <= tier.maxQuantity)) {
+        if (accountId && tier.accountId === accountId) {
+          applicableTier = tier;
+          break;
+        }
+        if (!tier.accountId && !applicableTier) {
+          applicableTier = tier;
+        }
+      }
+    }
+    
+    if (applicableTier) {
+      return { price: parseFloat(applicableTier.tierPrice), tierApplied: applicableTier };
+    }
+    
+    return { price: parseFloat(product.basePrice), tierApplied: null };
+  }
+
+  // ============ AUTO DISCOUNTS (RF-93) ============
+  async listAutoDiscounts(organizationId: string, filters?: { discountType?: string; isActive?: boolean }): Promise<AutoDiscount[]> {
+    const conditions: any[] = [eq(autoDiscounts.organizationId, organizationId)];
+    
+    if (filters?.discountType) {
+      conditions.push(eq(autoDiscounts.discountType, filters.discountType));
+    }
+    if (filters?.isActive !== undefined) {
+      conditions.push(eq(autoDiscounts.isActive, filters.isActive));
+    }
+    
+    return db.select().from(autoDiscounts)
+      .where(and(...conditions))
+      .orderBy(desc(autoDiscounts.priority), desc(autoDiscounts.createdAt));
+  }
+
+  async createAutoDiscount(data: InsertAutoDiscount): Promise<AutoDiscount> {
+    const [created] = await db.insert(autoDiscounts).values(data).returning();
+    return created;
+  }
+
+  async updateAutoDiscount(id: string, data: Partial<InsertAutoDiscount>): Promise<AutoDiscount | undefined> {
+    const [updated] = await db.update(autoDiscounts)
+      .set(data)
+      .where(eq(autoDiscounts.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async deleteAutoDiscount(id: string): Promise<boolean> {
+    const result = await db.delete(autoDiscounts).where(eq(autoDiscounts.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  async getApplicableDiscounts(organizationId: string, orderTotal: number, category?: string, accountId?: string): Promise<AutoDiscount[]> {
+    const now = new Date();
+    const conditions: any[] = [
+      eq(autoDiscounts.organizationId, organizationId),
+      eq(autoDiscounts.isActive, true),
+      lte(autoDiscounts.validFrom, now),
+      or(
+        sql`${autoDiscounts.validUntil} IS NULL`,
+        gte(autoDiscounts.validUntil, now)
+      )
+    ];
+    
+    const allDiscounts = await db.select().from(autoDiscounts)
+      .where(and(...conditions))
+      .orderBy(desc(autoDiscounts.priority));
+    
+    return allDiscounts.filter(discount => {
+      if (discount.minOrderTotal && orderTotal < parseFloat(discount.minOrderTotal)) {
+        return false;
+      }
+      if (category && discount.categoryFilter && discount.categoryFilter !== category) {
+        return false;
+      }
+      if (discount.accountId && discount.accountId !== accountId) {
+        return false;
+      }
+      return true;
+    });
+  }
+
+  // ============ SUPPLIER CONTRACTS (RF-94) ============
+  async listSupplierContracts(organizationId: string, filters?: { status?: string; supplierId?: string }): Promise<SupplierContract[]> {
+    const conditions: any[] = [eq(supplierContracts.organizationId, organizationId)];
+    
+    if (filters?.status) {
+      conditions.push(eq(supplierContracts.status, filters.status));
+    }
+    if (filters?.supplierId) {
+      conditions.push(eq(supplierContracts.supplierId, filters.supplierId));
+    }
+    
+    return db.select().from(supplierContracts)
+      .where(and(...conditions))
+      .orderBy(desc(supplierContracts.endDate));
+  }
+
+  async getSupplierContract(id: string): Promise<SupplierContract | undefined> {
+    const [contract] = await db.select().from(supplierContracts).where(eq(supplierContracts.id, id));
+    return contract || undefined;
+  }
+
+  async createSupplierContract(data: InsertSupplierContract): Promise<SupplierContract> {
+    const [created] = await db.insert(supplierContracts).values(data).returning();
+    return created;
+  }
+
+  async updateSupplierContract(id: string, data: Partial<InsertSupplierContract>): Promise<SupplierContract | undefined> {
+    const [updated] = await db.update(supplierContracts)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(supplierContracts.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async deleteSupplierContract(id: string): Promise<boolean> {
+    await db.delete(contractProducts).where(eq(contractProducts.contractId, id));
+    await db.delete(contractAlerts).where(eq(contractAlerts.contractId, id));
+    const result = await db.delete(supplierContracts).where(eq(supplierContracts.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  // ============ CONTRACT PRODUCTS ============
+  async listContractProducts(contractId: string): Promise<ContractProduct[]> {
+    return db.select().from(contractProducts)
+      .where(eq(contractProducts.contractId, contractId))
+      .orderBy(desc(contractProducts.createdAt));
+  }
+
+  async addContractProduct(data: InsertContractProduct): Promise<ContractProduct> {
+    const [created] = await db.insert(contractProducts).values(data).returning();
+    return created;
+  }
+
+  async updateContractProduct(id: string, data: Partial<InsertContractProduct>): Promise<ContractProduct | undefined> {
+    const [updated] = await db.update(contractProducts)
+      .set(data)
+      .where(eq(contractProducts.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async removeContractProduct(id: string): Promise<boolean> {
+    const result = await db.delete(contractProducts).where(eq(contractProducts.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  // ============ CONTRACT ALERTS (RF-95) ============
+  async listContractAlerts(contractId?: string): Promise<ContractAlert[]> {
+    if (contractId) {
+      return db.select().from(contractAlerts)
+        .where(eq(contractAlerts.contractId, contractId))
+        .orderBy(desc(contractAlerts.createdAt));
+    }
+    return db.select().from(contractAlerts)
+      .orderBy(desc(contractAlerts.createdAt));
+  }
+
+  async createContractAlert(data: InsertContractAlert): Promise<ContractAlert> {
+    const [created] = await db.insert(contractAlerts).values(data).returning();
+    return created;
+  }
+
+  async acknowledgeContractAlert(id: string, userId: string): Promise<ContractAlert | undefined> {
+    const [updated] = await db.update(contractAlerts)
+      .set({ acknowledgedById: userId, acknowledgedAt: new Date() })
+      .where(eq(contractAlerts.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async getExpiringContracts(organizationId: string, daysAhead: number): Promise<SupplierContract[]> {
+    const now = new Date();
+    const futureDate = new Date();
+    futureDate.setDate(now.getDate() + daysAhead);
+    
+    return db.select().from(supplierContracts)
+      .where(and(
+        eq(supplierContracts.organizationId, organizationId),
+        eq(supplierContracts.status, 'active'),
+        gte(supplierContracts.endDate, now),
+        lte(supplierContracts.endDate, futureDate)
+      ))
+      .orderBy(asc(supplierContracts.endDate));
   }
 }
 
