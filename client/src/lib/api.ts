@@ -1231,3 +1231,233 @@ export const requestTransfersApi = {
   reject: (id: string, notes?: string): Promise<RequestTransfer> =>
     apiJsonFetch(`${API_BASE}/request-transfers/${id}/reject`, "POST", { notes }),
 };
+
+// ============ CATALOG (RF-89 to RF-96) ============
+export interface CatalogProduct {
+  id: string;
+  organizationId?: string;
+  sku: string | null;
+  name: string;
+  description?: string | null;
+  category: string | null;
+  subcategory?: string | null;
+  supplierId?: string | null;
+  supplierName?: string | null;
+  imageUrl?: string | null;
+  basePrice: string | number;
+  negotiatedPrice?: string | number | null;
+  marketPrice?: string | number | null;
+  unit: string;
+  minQuantity?: number;
+  isExclusive?: boolean;
+  isActive: boolean | null;
+  hasContract?: boolean;
+  contractId?: string | null;
+  ncmCode?: string | null;
+  currency?: string;
+  specifications?: Record<string, string> | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface PriceTier {
+  id: string;
+  productId: string;
+  organizationId?: string;
+  accountId?: string;
+  minQuantity: number;
+  maxQuantity?: number | null;
+  tierPrice: string; // Decimal from database
+  discountPercent?: string | null;
+  isActive?: boolean;
+  createdAt?: string;
+}
+
+export interface NegotiatedPrice {
+  id: string;
+  organizationId: string;
+  productId: string;
+  accountId?: string | null;
+  contractId?: string | null;
+  negotiatedPrice: string; // Decimal from database
+  discountPercent?: string | null;
+  validFrom: string;
+  validUntil?: string | null;
+  isActive?: boolean;
+  createdAt?: string;
+}
+
+export interface ApplicableDiscount {
+  id: string;
+  name: string;
+  type: "volume" | "contract" | "automatic" | "promotional";
+  value: number;
+  valueType: "percentage" | "fixed";
+  minOrderTotal?: number;
+  description?: string;
+}
+
+export interface CatalogFilters {
+  search?: string;
+  category?: string;
+  supplierId?: string;
+  isActive?: boolean;
+  isExclusive?: boolean;
+  hasContract?: boolean;
+  page?: number;
+  limit?: number;
+}
+
+export interface CatalogProductsResponse {
+  products: CatalogProduct[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface CalculatePriceResponse {
+  productId: string;
+  quantity: number;
+  basePrice: number;
+  tierPrice: number;
+  finalPrice: number;
+  totalPrice: number;
+  appliedTier?: PriceTier;
+  savings: number;
+}
+
+// ============ CONTRACTS (RF-94, RF-95) ============
+export interface Contract {
+  id: string;
+  organizationId: string;
+  contractNumber: string;
+  title: string;
+  description?: string;
+  supplierId: string;
+  supplierName?: string;
+  startDate: string;
+  endDate: string;
+  paymentTerms?: string;
+  deliveryTerms?: string;
+  minimumOrderValue?: string;
+  status: "draft" | "active" | "expiring" | "expired" | "cancelled";
+  alertDays?: number[];
+  blockOnExpiry?: boolean;
+  documentUrl?: string;
+  signedById?: string;
+  signedAt?: string;
+  productCount?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ContractAlert {
+  id: string;
+  contractId: string;
+  alertType: "expiring_30" | "expiring_15" | "expiring_7" | "expired";
+  daysUntilExpiry: number | null;
+  sentAt?: string;
+  acknowledgedById?: string;
+  acknowledgedAt?: string;
+  createdAt: string;
+  contract?: Contract;
+}
+
+export interface ContractProduct {
+  id: string;
+  contractId: string;
+  productId: string;
+  contractPrice: string;
+  maxQuantity?: number;
+  usedQuantity?: number;
+  createdAt: string;
+  product?: CatalogProduct;
+}
+
+export const contractsApi = {
+  list: (filters?: { status?: string; supplierId?: string }): Promise<Contract[]> => {
+    const params = new URLSearchParams();
+    if (filters?.status) params.append("status", filters.status);
+    if (filters?.supplierId) params.append("supplierId", filters.supplierId);
+    const queryString = params.toString();
+    return apiFetch(`${API_BASE}/contracts${queryString ? `?${queryString}` : ""}`).then((res) =>
+      handleResponse<Contract[]>(res)
+    );
+  },
+
+  get: (id: string): Promise<Contract> =>
+    apiFetch(`${API_BASE}/contracts/${id}`).then((res) => handleResponse<Contract>(res)),
+
+  create: (data: Partial<Contract>): Promise<Contract> =>
+    apiJsonFetch(`${API_BASE}/contracts`, "POST", data),
+
+  update: (id: string, data: Partial<Contract>): Promise<Contract> =>
+    apiJsonFetch(`${API_BASE}/contracts/${id}`, "PUT", data),
+
+  delete: (id: string): Promise<{ success: boolean }> =>
+    apiFetch(`${API_BASE}/contracts/${id}`, { method: "DELETE" }).then((res) =>
+      handleResponse<{ success: boolean }>(res)
+    ),
+
+  getProducts: (contractId: string): Promise<ContractProduct[]> =>
+    apiFetch(`${API_BASE}/contracts/${contractId}/products`).then((res) =>
+      handleResponse<ContractProduct[]>(res)
+    ),
+
+  addProduct: (contractId: string, data: Partial<ContractProduct>): Promise<ContractProduct> =>
+    apiJsonFetch(`${API_BASE}/contracts/${contractId}/products`, "POST", data),
+
+  removeProduct: (contractId: string, productId: string): Promise<{ success: boolean }> =>
+    apiFetch(`${API_BASE}/contracts/${contractId}/products/${productId}`, { method: "DELETE" }).then((res) =>
+      handleResponse<{ success: boolean }>(res)
+    ),
+
+  listAlerts: (): Promise<ContractAlert[]> =>
+    apiFetch(`${API_BASE}/contracts/alerts`).then((res) => handleResponse<ContractAlert[]>(res)),
+
+  acknowledgeAlert: (contractId: string, alertId: string): Promise<{ success: boolean }> =>
+    apiFetch(`${API_BASE}/contracts/${contractId}/alerts/${alertId}/acknowledge`, { method: "POST" }).then((res) =>
+      handleResponse<{ success: boolean }>(res)
+    ),
+
+  getExpiring: (daysAhead: number): Promise<Contract[]> =>
+    apiFetch(`${API_BASE}/contracts/expiring?daysAhead=${daysAhead}`).then((res) =>
+      handleResponse<Contract[]>(res)
+    ),
+};
+
+export const catalogApi = {
+  listProducts: (filters?: CatalogFilters): Promise<CatalogProduct[]> => {
+    const params = new URLSearchParams();
+    if (filters?.search) params.append("search", filters.search);
+    if (filters?.category) params.append("category", filters.category);
+    if (filters?.supplierId) params.append("supplierId", filters.supplierId);
+    if (filters?.isActive !== undefined) params.append("isActive", String(filters.isActive));
+    if (filters?.isExclusive !== undefined) params.append("isExclusive", String(filters.isExclusive));
+    if (filters?.hasContract !== undefined) params.append("hasContract", String(filters.hasContract));
+    const queryString = params.toString();
+    return apiFetch(`${API_BASE}/catalog/products${queryString ? `?${queryString}` : ""}`).then((res) => 
+      handleResponse<CatalogProduct[]>(res)
+    );
+  },
+  
+  getProduct: (productId: string): Promise<CatalogProduct> =>
+    apiFetch(`${API_BASE}/catalog/products/${productId}`).then((res) => handleResponse<CatalogProduct>(res)),
+  
+  getProductPrices: (productId: string): Promise<NegotiatedPrice[]> =>
+    apiFetch(`${API_BASE}/catalog/products/${productId}/prices`).then((res) => handleResponse<NegotiatedPrice[]>(res)),
+  
+  getProductTiers: (productId: string): Promise<PriceTier[]> =>
+    apiFetch(`${API_BASE}/catalog/products/${productId}/tiers`).then((res) => handleResponse<PriceTier[]>(res)),
+  
+  calculatePrice: (productId: string, quantity: number): Promise<CalculatePriceResponse> =>
+    apiFetch(`${API_BASE}/catalog/calculate-price?productId=${productId}&quantity=${quantity}`).then((res) => 
+      handleResponse<CalculatePriceResponse>(res)
+    ),
+  
+  getApplicableDiscounts: (orderTotal: number): Promise<ApplicableDiscount[]> =>
+    apiFetch(`${API_BASE}/catalog/discounts/applicable?orderTotal=${orderTotal}`).then((res) => 
+      handleResponse<ApplicableDiscount[]>(res)
+    ),
+};

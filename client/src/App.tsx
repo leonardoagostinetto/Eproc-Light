@@ -23,7 +23,7 @@ import TemplatesPage from "@/pages/templates/TemplatesPage";
 import FavoriteListsPage from "@/pages/favorites/FavoriteListsPage";
 import FavoriteListDetailPage from "@/pages/favorites/FavoriteListDetailPage";
 import SearchPage from "@/pages/search/SearchPage";
-import CatalogPage from "@/pages/catalog/CatalogPage";
+import ProductCatalogPage from "@/pages/catalog/ProductCatalogPage";
 import CartPage from "@/pages/cart/CartPage";
 import SuppliersPage from "@/pages/suppliers/SuppliersPage";
 import SupplierDashboardPage from "@/pages/supplier/SupplierDashboardPage";
@@ -55,6 +55,7 @@ import BudgetDashboardPage from "@/pages/admin/BudgetDashboardPage";
 import BusinessUnitsPage from "@/pages/admin/BusinessUnitsPage";
 import BusinessUnitDetailPage from "@/pages/admin/BusinessUnitDetailPage";
 import ApprovalsPage from "@/pages/approvals/ApprovalsPage";
+import ContractsPage from "@/pages/contracts/ContractsPage";
 
 function Router() {
   return (
@@ -72,7 +73,7 @@ function Router() {
 
       <Route path="/catalog">
         <MainLayout>
-          <CatalogPage />
+          <ProductCatalogPage />
         </MainLayout>
       </Route>
 
@@ -271,6 +272,11 @@ function Router() {
       <Route path="/admin/business-units">
         <MainLayout>
           <BusinessUnitsPage />
+        </MainLayout>
+      </Route>
+      <Route path="/admin/contracts">
+        <MainLayout>
+          <ContractsPage />
         </MainLayout>
       </Route>
 
