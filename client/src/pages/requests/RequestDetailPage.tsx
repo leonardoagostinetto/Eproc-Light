@@ -27,8 +27,10 @@ import {
   Loader2,
   BookmarkPlus,
   RotateCcw,
+  ArrowRightLeft,
 } from "lucide-react";
 import { requestsApi, requestTemplatesApi } from "@/lib/api";
+import RequestTransferDialog from "@/components/business-units/RequestTransferDialog";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
@@ -102,6 +104,7 @@ export default function RequestDetailPage() {
     category: "",
   });
   const [reordering, setReordering] = useState(false);
+  const [transferDialogOpen, setTransferDialogOpen] = useState(false);
 
   useEffect(() => {
     async function fetchRequest() {
@@ -230,6 +233,16 @@ export default function RequestDetailPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {!isCompleted && (
+            <Button
+              variant="outline"
+              onClick={() => setTransferDialogOpen(true)}
+              data-testid="button-transfer"
+            >
+              <ArrowRightLeft className="h-4 w-4 mr-2" />
+              Transferir
+            </Button>
+          )}
           {isCompleted && (
             <Button
               variant="outline"
@@ -449,6 +462,20 @@ export default function RequestDetailPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <RequestTransferDialog
+        open={transferDialogOpen}
+        onOpenChange={setTransferDialogOpen}
+        requestId={requestId}
+        requestCode={request.code}
+        currentUnitId={(request as any).businessUnitId}
+        onSuccess={() => {
+          toast({
+            title: "Sucesso",
+            description: "Solicitação de transferência enviada com sucesso.",
+          });
+        }}
+      />
     </div>
   );
 }

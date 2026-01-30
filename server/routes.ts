@@ -5804,6 +5804,40 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
     }
   });
 
+  // POST /api/business-units/:id/users - Assign user to unit
+  app.post("/api/business-units/:id/users", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const existing = await storage.getBusinessUnit(req.params.id as string);
+      if (!existing || existing.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Business unit not found" });
+      }
+      const validated = insertUserBusinessUnitSchema.parse({
+        ...req.body,
+        businessUnitId: req.params.id,
+      });
+      const assignment = await storage.createUserBusinessUnit(validated);
+      res.status(201).json(assignment);
+    } catch (error) {
+      console.error("Error assigning user to business unit:", error);
+      res.status(400).json({ error: "Failed to assign user to business unit" });
+    }
+  });
+
+  // DELETE /api/business-units/:id/users/:assignmentId - Remove user assignment
+  app.delete("/api/business-units/:id/users/:assignmentId", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const existing = await storage.getBusinessUnit(req.params.id as string);
+      if (!existing || existing.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Business unit not found" });
+      }
+      const deleted = await storage.deleteUserBusinessUnit(req.params.assignmentId as string);
+      res.json({ success: deleted });
+    } catch (error) {
+      console.error("Error removing user from business unit:", error);
+      res.status(500).json({ error: "Failed to remove user from business unit" });
+    }
+  });
+
   // ============ UNIT APPROVAL POLICIES (RF-84) ============
 
   // GET /api/business-units/:id/approval-policies - List policies for unit

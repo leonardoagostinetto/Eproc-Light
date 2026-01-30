@@ -186,6 +186,7 @@ export const requests = pgTable("requests", {
   id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
   organizationId: varchar("organization_id", { length: 36 }).notNull(),
   createdById: varchar("created_by_id", { length: 36 }).notNull(),
+  businessUnitId: varchar("business_unit_id", { length: 36 }), // RF-82: Business unit hierarchy
   code: varchar("code", { length: 50 }).notNull().unique(), // RFP-2026-001
   title: text("title").notNull(),
   description: text("description"),

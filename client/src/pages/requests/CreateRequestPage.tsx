@@ -44,7 +44,7 @@ import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Badge } from "@/components/ui/badge";
-import { requestsApi, requestItemsApi, evaluationTemplatesApi, EvaluationCriteriaTemplate, budgetsApi, projectsApi, BudgetSettings, Project, BudgetCalculation } from "@/lib/api";
+import { requestsApi, requestItemsApi, evaluationTemplatesApi, EvaluationCriteriaTemplate, budgetsApi, projectsApi, BudgetSettings, Project, BudgetCalculation, businessUnitsApi, BusinessUnit } from "@/lib/api";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -79,6 +79,10 @@ export default function CreateRequestPage() {
   const [costCenters, setCostCenters] = useState<Array<{id: string, name: string, code: string}>>([]);
   const [loadingCostCenters, setLoadingCostCenters] = useState(false);
 
+  // Business units state (RF-82)
+  const [businessUnits, setBusinessUnits] = useState<BusinessUnit[]>([]);
+  const [loadingBusinessUnits, setLoadingBusinessUnits] = useState(false);
+
   // State for mandatory fields validation
   const [formData, setFormData] = useState({
     title: "",
@@ -90,7 +94,8 @@ export default function CreateRequestPage() {
     evaluationTemplateId: "",
     costCenterId: "",
     estimatedValue: 0,
-    projectId: ""
+    projectId: "",
+    businessUnitId: ""
   });
 
   // Effect to fetch evaluation templates when authenticated
@@ -145,6 +150,24 @@ export default function CreateRequestPage() {
         }
       };
       fetchCostCenters();
+    }
+  }, [isAuthenticated]);
+
+  // RF-82: Load business units
+  useEffect(() => {
+    if (isAuthenticated) {
+      const fetchBusinessUnits = async () => {
+        setLoadingBusinessUnits(true);
+        try {
+          const units = await businessUnitsApi.list();
+          setBusinessUnits(units);
+        } catch (error) {
+          console.error('Failed to load business units:', error);
+        } finally {
+          setLoadingBusinessUnits(false);
+        }
+      };
+      fetchBusinessUnits();
     }
   }, [isAuthenticated]);
 
@@ -259,6 +282,7 @@ export default function CreateRequestPage() {
           status: "published",
           costCenterId: formData.costCenterId || null,
           projectId: formData.projectId || null,
+          businessUnitId: formData.businessUnitId || null,
           estimatedValue: formData.estimatedValue,
         };
 
@@ -429,6 +453,32 @@ export default function CreateRequestPage() {
                       </Select>
                     </div>
                     <div className="grid gap-2">
+                      <Label>Unidade de Negócio</Label>
+                      <Select 
+                        value={formData.businessUnitId} 
+                        onValueChange={(value) => updateField('businessUnitId', value)}
+                        data-testid="select-business-unit"
+                        disabled={loadingBusinessUnits}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder={loadingBusinessUnits ? "Carregando..." : "Selecione a unidade..."} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {businessUnits.length === 0 && !loadingBusinessUnits && (
+                            <SelectItem value="" disabled>Nenhuma unidade disponível</SelectItem>
+                          )}
+                          {businessUnits.map((unit) => (
+                            <SelectItem key={unit.id} value={unit.id}>
+                              {unit.code} - {unit.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="grid gap-2">
                       <Label>Centro de Custo</Label>
                       <Select 
                         value={formData.costCenterId} 
@@ -451,10 +501,6 @@ export default function CreateRequestPage() {
                         </SelectContent>
                       </Select>
                     </div>
-                  </div>
-
-                  {/* RF-72: Project Selection */}
-                  <div className="grid grid-cols-2 gap-4">
                     <div className="grid gap-2">
                       <Label>Projeto (Opcional)</Label>
                       <Select 
@@ -478,8 +524,10 @@ export default function CreateRequestPage() {
                           )}
                         </SelectContent>
                       </Select>
-                      <p className="text-xs text-muted-foreground">Associe esta requisição a um projeto específico.</p>
                     </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
                     <div className="grid gap-2">
                       <Label>Valor Estimado da Requisição</Label>
                       <div className="relative">
@@ -495,6 +543,7 @@ export default function CreateRequestPage() {
                       </div>
                       <p className="text-xs text-muted-foreground">Valor estimado para cálculo de impacto orçamentário.</p>
                     </div>
+                    <div></div>
                   </div>
 
                   {formData.costCenterId && (

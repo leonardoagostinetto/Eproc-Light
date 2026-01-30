@@ -1090,3 +1090,144 @@ export const chatApi = {
   markAsRead: (channelId: number): Promise<{ success: boolean; lastReadAt?: string }> =>
     apiFetch(`${API_BASE}/chat/channels/${channelId}/read`, { method: "POST" }).then((res) => handleResponse<{ success: boolean; lastReadAt?: string }>(res)),
 };
+
+// ============ BUSINESS UNITS (RF-82 to RF-88) ============
+export interface BusinessUnit {
+  id: string;
+  organizationId: string;
+  parentId: string | null;
+  name: string;
+  code: string;
+  type: "matriz" | "filial" | "departamento" | "projeto";
+  address?: string;
+  managerId?: string;
+  manager?: { id: string; name: string; email: string };
+  budgetTotal: string;
+  budgetAllocated: string;
+  budgetSpent: string;
+  settings?: Record<string, any>;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+  children?: BusinessUnit[];
+}
+
+export interface BusinessUnitBudgetSummary {
+  unitId: string;
+  unitName: string;
+  total: number;
+  allocated: number;
+  spent: number;
+  available: number;
+  utilizationPercent: number;
+  childrenBudget?: BusinessUnitBudgetSummary[];
+}
+
+export interface UnitApprovalPolicy {
+  id: string;
+  unitId: string;
+  name: string;
+  description?: string;
+  minAmount?: string;
+  maxAmount?: string;
+  approverType: "user" | "role" | "manager";
+  approverUserId?: string;
+  approverRole?: string;
+  requireAllApprovers: boolean;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface RequestTransfer {
+  id: string;
+  requestId: string;
+  fromUnitId: string;
+  toUnitId: string;
+  reason: string;
+  status: "pending" | "approved" | "rejected";
+  requestedById: string;
+  reviewedById?: string;
+  reviewedAt?: string;
+  reviewNotes?: string;
+  createdAt: string;
+  request?: { id: string; code: string; title: string };
+  fromUnit?: { id: string; name: string; code: string };
+  toUnit?: { id: string; name: string; code: string };
+  requestedBy?: { id: string; name: string };
+}
+
+export const businessUnitsApi = {
+  list: (filters?: { type?: string }): Promise<BusinessUnit[]> => {
+    const params = new URLSearchParams();
+    if (filters?.type) params.append("type", filters.type);
+    const queryString = params.toString();
+    return apiFetch(`${API_BASE}/business-units${queryString ? `?${queryString}` : ""}`).then((res) => handleResponse<BusinessUnit[]>(res));
+  },
+  
+  getHierarchy: (): Promise<BusinessUnit[]> =>
+    apiFetch(`${API_BASE}/business-units/hierarchy`).then((res) => handleResponse<BusinessUnit[]>(res)),
+  
+  get: (id: string): Promise<BusinessUnit> =>
+    apiFetch(`${API_BASE}/business-units/${id}`).then((res) => handleResponse<BusinessUnit>(res)),
+  
+  create: (data: Partial<BusinessUnit>): Promise<BusinessUnit> =>
+    apiJsonFetch(`${API_BASE}/business-units`, "POST", data),
+  
+  update: (id: string, data: Partial<BusinessUnit>): Promise<BusinessUnit> =>
+    apiJsonFetch(`${API_BASE}/business-units/${id}`, "PUT", data),
+  
+  delete: (id: string): Promise<{ success: boolean }> =>
+    apiFetch(`${API_BASE}/business-units/${id}`, { method: "DELETE" }).then((res) => handleResponse<{ success: boolean }>(res)),
+  
+  getChildren: (id: string): Promise<BusinessUnit[]> =>
+    apiFetch(`${API_BASE}/business-units/${id}/children`).then((res) => handleResponse<BusinessUnit[]>(res)),
+  
+  getDescendants: (id: string): Promise<BusinessUnit[]> =>
+    apiFetch(`${API_BASE}/business-units/${id}/descendants`).then((res) => handleResponse<BusinessUnit[]>(res)),
+  
+  getUsers: (id: string): Promise<any[]> =>
+    apiFetch(`${API_BASE}/business-units/${id}/users`).then((res) => handleResponse<any[]>(res)),
+  
+  addUser: (unitId: string, data: { userId: string; role?: string }): Promise<{ success: boolean }> =>
+    apiJsonFetch(`${API_BASE}/business-units/${unitId}/users`, "POST", data),
+  
+  removeUser: (unitId: string, userId: string): Promise<{ success: boolean }> =>
+    apiFetch(`${API_BASE}/business-units/${unitId}/users/${userId}`, { method: "DELETE" }).then((res) => handleResponse<{ success: boolean }>(res)),
+  
+  getDashboard: (id: string): Promise<any> =>
+    apiFetch(`${API_BASE}/business-units/${id}/dashboard`).then((res) => handleResponse<any>(res)),
+  
+  getBudgetSummary: (id: string): Promise<BusinessUnitBudgetSummary> =>
+    apiFetch(`${API_BASE}/business-units/${id}/budget-summary`).then((res) => handleResponse<BusinessUnitBudgetSummary>(res)),
+  
+  getApprovalPolicies: (id: string): Promise<UnitApprovalPolicy[]> =>
+    apiFetch(`${API_BASE}/business-units/${id}/approval-policies`).then((res) => handleResponse<UnitApprovalPolicy[]>(res)),
+  
+  createApprovalPolicy: (unitId: string, data: Partial<UnitApprovalPolicy>): Promise<UnitApprovalPolicy> =>
+    apiJsonFetch(`${API_BASE}/business-units/${unitId}/approval-policies`, "POST", data),
+  
+  updateApprovalPolicy: (unitId: string, policyId: string, data: Partial<UnitApprovalPolicy>): Promise<UnitApprovalPolicy> =>
+    apiJsonFetch(`${API_BASE}/business-units/${unitId}/approval-policies/${policyId}`, "PUT", data),
+  
+  deleteApprovalPolicy: (unitId: string, policyId: string): Promise<{ success: boolean }> =>
+    apiFetch(`${API_BASE}/business-units/${unitId}/approval-policies/${policyId}`, { method: "DELETE" }).then((res) => handleResponse<{ success: boolean }>(res)),
+};
+
+export const requestTransfersApi = {
+  list: (filters?: { unitId?: string; status?: string }): Promise<RequestTransfer[]> => {
+    const params = new URLSearchParams();
+    if (filters?.unitId) params.append("unitId", filters.unitId);
+    if (filters?.status) params.append("status", filters.status);
+    const queryString = params.toString();
+    return apiFetch(`${API_BASE}/request-transfers${queryString ? `?${queryString}` : ""}`).then((res) => handleResponse<RequestTransfer[]>(res));
+  },
+  
+  create: (data: { requestId: string; toUnitId: string; reason: string }): Promise<RequestTransfer> =>
+    apiJsonFetch(`${API_BASE}/request-transfers`, "POST", data),
+  
+  approve: (id: string, notes?: string): Promise<RequestTransfer> =>
+    apiJsonFetch(`${API_BASE}/request-transfers/${id}/approve`, "POST", { notes }),
+  
+  reject: (id: string, notes?: string): Promise<RequestTransfer> =>
+    apiJsonFetch(`${API_BASE}/request-transfers/${id}/reject`, "POST", { notes }),
+};

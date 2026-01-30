@@ -52,6 +52,8 @@ import AdminQuestionnairesPage from "@/pages/admin/AdminQuestionnairesPage";
 import AdminEvaluationCriteriaPage from "@/pages/admin/AdminEvaluationCriteriaPage";
 import AdminAuditPage from "@/pages/admin/AdminAuditPage";
 import BudgetDashboardPage from "@/pages/admin/BudgetDashboardPage";
+import BusinessUnitsPage from "@/pages/admin/BusinessUnitsPage";
+import BusinessUnitDetailPage from "@/pages/admin/BusinessUnitDetailPage";
 import ApprovalsPage from "@/pages/approvals/ApprovalsPage";
 
 function Router() {
@@ -259,6 +261,16 @@ function Router() {
       <Route path="/admin/budget-dashboard">
         <MainLayout>
           <BudgetDashboardPage />
+        </MainLayout>
+      </Route>
+      <Route path="/admin/business-units/:id">
+        <MainLayout>
+          <BusinessUnitDetailPage />
+        </MainLayout>
+      </Route>
+      <Route path="/admin/business-units">
+        <MainLayout>
+          <BusinessUnitsPage />
         </MainLayout>
       </Route>
 
