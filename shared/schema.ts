@@ -1365,3 +1365,175 @@ export const userBusinessUnitsRelations = relations(userBusinessUnits, ({ one })
 export const insertUserBusinessUnitSchema = createInsertSchema(userBusinessUnits).omit({ id: true, createdAt: true });
 export type InsertUserBusinessUnit = z.infer<typeof insertUserBusinessUnitSchema>;
 export type UserBusinessUnit = typeof userBusinessUnits.$inferSelect;
+
+// ============ PRODUCT CATALOG (RF-89 to RF-96) ============
+
+// Product catalog - master list of products
+export const productCatalog = pgTable("product_catalog", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id", { length: 36 }).notNull(),
+  supplierId: varchar("supplier_id", { length: 36 }), // Company ID of supplier
+  sku: varchar("sku", { length: 100 }),
+  name: text("name").notNull(),
+  description: text("description"),
+  category: varchar("category", { length: 100 }),
+  subcategory: varchar("subcategory", { length: 100 }),
+  ncmCode: varchar("ncm_code", { length: 10 }), // Brazilian fiscal code
+  unit: varchar("unit", { length: 20 }).notNull().default("UN"),
+  basePrice: decimal("base_price", { precision: 15, scale: 2 }).notNull(),
+  marketPrice: decimal("market_price", { precision: 15, scale: 2 }), // RF-96: For comparison
+  currency: varchar("currency", { length: 3 }).notNull().default("BRL"),
+  imageUrl: text("image_url"),
+  specifications: jsonb("specifications").$type<Record<string, string>>(),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertProductCatalogSchema = createInsertSchema(productCatalog).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertProductCatalog = z.infer<typeof insertProductCatalogSchema>;
+export type ProductCatalog = typeof productCatalog.$inferSelect;
+
+// Account catalogs - products approved for specific accounts (RF-89)
+export const accountCatalogs = pgTable("account_catalogs", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id", { length: 36 }).notNull(),
+  accountId: varchar("account_id", { length: 36 }).notNull(), // Company ID of buyer account
+  productId: varchar("product_id", { length: 36 }).notNull(),
+  isExclusive: boolean("is_exclusive").default(false), // RF-90: Product exclusive to this account
+  isApproved: boolean("is_approved").default(true),
+  approvedById: varchar("approved_by_id", { length: 36 }),
+  approvedAt: timestamp("approved_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertAccountCatalogSchema = createInsertSchema(accountCatalogs).omit({ id: true, createdAt: true });
+export type InsertAccountCatalog = z.infer<typeof insertAccountCatalogSchema>;
+export type AccountCatalog = typeof accountCatalogs.$inferSelect;
+
+// Negotiated prices - special prices for accounts (RF-91)
+export const negotiatedPrices = pgTable("negotiated_prices", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id", { length: 36 }).notNull(),
+  productId: varchar("product_id", { length: 36 }).notNull(),
+  accountId: varchar("account_id", { length: 36 }), // If null, applies to all
+  contractId: varchar("contract_id", { length: 36 }), // Optional contract reference
+  negotiatedPrice: decimal("negotiated_price", { precision: 15, scale: 2 }).notNull(),
+  discountPercent: decimal("discount_percent", { precision: 5, scale: 2 }),
+  validFrom: timestamp("valid_from").defaultNow().notNull(),
+  validUntil: timestamp("valid_until"),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertNegotiatedPriceSchema = createInsertSchema(negotiatedPrices).omit({ id: true, createdAt: true });
+export type InsertNegotiatedPrice = z.infer<typeof insertNegotiatedPriceSchema>;
+export type NegotiatedPrice = typeof negotiatedPrices.$inferSelect;
+
+// Price tiers - quantity-based pricing (RF-92)
+export const priceTiers = pgTable("price_tiers", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id", { length: 36 }).notNull(),
+  productId: varchar("product_id", { length: 36 }).notNull(),
+  accountId: varchar("account_id", { length: 36 }), // If null, applies to all
+  minQuantity: integer("min_quantity").notNull(),
+  maxQuantity: integer("max_quantity"), // Null = unlimited
+  tierPrice: decimal("tier_price", { precision: 15, scale: 2 }).notNull(),
+  discountPercent: decimal("discount_percent", { precision: 5, scale: 2 }),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertPriceTierSchema = createInsertSchema(priceTiers).omit({ id: true, createdAt: true });
+export type InsertPriceTier = z.infer<typeof insertPriceTierSchema>;
+export type PriceTier = typeof priceTiers.$inferSelect;
+
+// Auto discounts - volume, category or contract based (RF-93)
+export const autoDiscounts = pgTable("auto_discounts", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id", { length: 36 }).notNull(),
+  name: varchar("name", { length: 200 }).notNull(),
+  description: text("description"),
+  discountType: varchar("discount_type", { length: 20 }).notNull(), // volume, category, contract, order_total
+  discountMethod: varchar("discount_method", { length: 20 }).notNull(), // percent, fixed
+  discountValue: decimal("discount_value", { precision: 15, scale: 2 }).notNull(),
+  // Conditions
+  minOrderTotal: decimal("min_order_total", { precision: 15, scale: 2 }),
+  minQuantity: integer("min_quantity"),
+  categoryFilter: varchar("category_filter", { length: 100 }),
+  accountId: varchar("account_id", { length: 36 }), // Specific account or null for all
+  contractId: varchar("contract_id", { length: 36 }), // Contract-based discount
+  // Validity
+  validFrom: timestamp("valid_from").defaultNow().notNull(),
+  validUntil: timestamp("valid_until"),
+  isActive: boolean("is_active").default(true),
+  priority: integer("priority").default(0), // Higher = applied first
+  isStackable: boolean("is_stackable").default(false), // Can combine with other discounts
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertAutoDiscountSchema = createInsertSchema(autoDiscounts).omit({ id: true, createdAt: true });
+export type InsertAutoDiscount = z.infer<typeof insertAutoDiscountSchema>;
+export type AutoDiscount = typeof autoDiscounts.$inferSelect;
+
+// Supplier contracts (RF-94)
+export const supplierContracts = pgTable("supplier_contracts", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id", { length: 36 }).notNull(),
+  supplierId: varchar("supplier_id", { length: 36 }).notNull(), // Company ID
+  contractNumber: varchar("contract_number", { length: 100 }).notNull(),
+  title: varchar("title", { length: 300 }).notNull(),
+  description: text("description"),
+  // Terms
+  paymentTerms: varchar("payment_terms", { length: 100 }),
+  deliveryTerms: varchar("delivery_terms", { length: 200 }),
+  minimumOrderValue: decimal("minimum_order_value", { precision: 15, scale: 2 }),
+  // Validity
+  startDate: timestamp("start_date").notNull(),
+  endDate: timestamp("end_date").notNull(),
+  status: varchar("status", { length: 20 }).notNull().default("active"), // draft, active, expiring, expired, cancelled
+  // Alert settings (RF-95)
+  alertDays: jsonb("alert_days").$type<number[]>().default([30, 15, 7]),
+  blockOnExpiry: boolean("block_on_expiry").default(true),
+  // Metadata
+  documentUrl: text("document_url"),
+  signedById: varchar("signed_by_id", { length: 36 }),
+  signedAt: timestamp("signed_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertSupplierContractSchema = createInsertSchema(supplierContracts).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertSupplierContract = z.infer<typeof insertSupplierContractSchema>;
+export type SupplierContract = typeof supplierContracts.$inferSelect;
+
+// Contract products - products covered by contract (RF-94)
+export const contractProducts = pgTable("contract_products", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  contractId: varchar("contract_id", { length: 36 }).notNull(),
+  productId: varchar("product_id", { length: 36 }).notNull(),
+  contractPrice: decimal("contract_price", { precision: 15, scale: 2 }).notNull(),
+  maxQuantity: integer("max_quantity"), // Optional quantity limit
+  usedQuantity: integer("used_quantity").default(0),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertContractProductSchema = createInsertSchema(contractProducts).omit({ id: true, createdAt: true });
+export type InsertContractProduct = z.infer<typeof insertContractProductSchema>;
+export type ContractProduct = typeof contractProducts.$inferSelect;
+
+// Contract alerts (RF-95)
+export const contractAlerts = pgTable("contract_alerts", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  contractId: varchar("contract_id", { length: 36 }).notNull(),
+  alertType: varchar("alert_type", { length: 20 }).notNull(), // expiring_30, expiring_15, expiring_7, expired
+  daysUntilExpiry: integer("days_until_expiry"),
+  sentAt: timestamp("sent_at"),
+  acknowledgedById: varchar("acknowledged_by_id", { length: 36 }),
+  acknowledgedAt: timestamp("acknowledged_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertContractAlertSchema = createInsertSchema(contractAlerts).omit({ id: true, createdAt: true });
+export type InsertContractAlert = z.infer<typeof insertContractAlertSchema>;
+export type ContractAlert = typeof contractAlerts.$inferSelect;
