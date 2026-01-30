@@ -40,6 +40,10 @@ import {
   favoriteLists,
   favoriteListItems,
   favoriteListShares,
+  businessUnits,
+  unitApprovalPolicies,
+  requestTransfers,
+  userBusinessUnits,
   type User, 
   type InsertUser,
   type Organization,
@@ -120,6 +124,14 @@ import {
   type InsertFavoriteListItem,
   type FavoriteListShare,
   type InsertFavoriteListShare,
+  type BusinessUnit,
+  type InsertBusinessUnit,
+  type UnitApprovalPolicy,
+  type InsertUnitApprovalPolicy,
+  type RequestTransfer,
+  type InsertRequestTransfer,
+  type UserBusinessUnit,
+  type InsertUserBusinessUnit,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql, asc, ilike, gte, lte } from "drizzle-orm";
@@ -438,6 +450,46 @@ export interface IStorage {
   // ============ PRICE UPDATES AND SUPPLIER VALIDATION (RF-80, RF-81) ============
   getLatestPrice(organizationId: string, itemName: string, ncmCode?: string | null): Promise<{ price: string; companyId: string | null; companyName?: string } | null>;
   validateSupplier(companyId: string): Promise<{ valid: boolean; reason?: string; company?: any }>;
+
+  // ============ BUSINESS UNITS HIERARCHY (RF-82 to RF-88) ============
+  getBusinessUnit(id: string): Promise<BusinessUnit | undefined>;
+  listBusinessUnits(organizationId: string, parentId?: string | null): Promise<BusinessUnit[]>;
+  getBusinessUnitHierarchy(organizationId: string): Promise<BusinessUnit[]>;
+  getBusinessUnitChildren(unitId: string): Promise<BusinessUnit[]>;
+  getBusinessUnitDescendants(unitId: string): Promise<BusinessUnit[]>;
+  getBusinessUnitAncestors(unitId: string): Promise<BusinessUnit[]>;
+  createBusinessUnit(unit: InsertBusinessUnit): Promise<BusinessUnit>;
+  updateBusinessUnit(id: string, updates: Partial<InsertBusinessUnit>): Promise<BusinessUnit | undefined>;
+  deleteBusinessUnit(id: string): Promise<boolean>;
+  updateBusinessUnitPath(id: string): Promise<void>;
+
+  // ============ UNIT APPROVAL POLICIES (RF-84) ============
+  getUnitApprovalPolicy(id: string): Promise<UnitApprovalPolicy | undefined>;
+  listUnitApprovalPolicies(businessUnitId: string): Promise<UnitApprovalPolicy[]>;
+  getApplicableApprovalPolicy(businessUnitId: string, amount: number): Promise<UnitApprovalPolicy | null>;
+  createUnitApprovalPolicy(policy: InsertUnitApprovalPolicy): Promise<UnitApprovalPolicy>;
+  updateUnitApprovalPolicy(id: string, updates: Partial<InsertUnitApprovalPolicy>): Promise<UnitApprovalPolicy | undefined>;
+  deleteUnitApprovalPolicy(id: string): Promise<boolean>;
+
+  // ============ REQUEST TRANSFERS (RF-87) ============
+  getRequestTransfer(id: string): Promise<RequestTransfer | undefined>;
+  listRequestTransfers(organizationId: string, filters?: { status?: string; fromUnitId?: string; toUnitId?: string }): Promise<RequestTransfer[]>;
+  createRequestTransfer(transfer: InsertRequestTransfer): Promise<RequestTransfer>;
+  updateRequestTransfer(id: string, updates: Partial<InsertRequestTransfer>): Promise<RequestTransfer | undefined>;
+  approveRequestTransfer(id: string, approvedById: string): Promise<RequestTransfer | undefined>;
+  rejectRequestTransfer(id: string, approvedById: string, reason?: string): Promise<RequestTransfer | undefined>;
+
+  // ============ USER BUSINESS UNIT ASSIGNMENTS ============
+  getUserBusinessUnits(userId: string): Promise<UserBusinessUnit[]>;
+  getUserPrimaryUnit(userId: string): Promise<UserBusinessUnit | undefined>;
+  getBusinessUnitUsers(businessUnitId: string): Promise<UserBusinessUnit[]>;
+  createUserBusinessUnit(assignment: InsertUserBusinessUnit): Promise<UserBusinessUnit>;
+  updateUserBusinessUnit(id: string, updates: Partial<InsertUserBusinessUnit>): Promise<UserBusinessUnit | undefined>;
+  deleteUserBusinessUnit(id: string): Promise<boolean>;
+
+  // ============ VISIBILITY CONTROL (RF-85, RF-88) ============
+  getVisibleBusinessUnits(userId: string): Promise<BusinessUnit[]>;
+  canUserAccessUnit(userId: string, businessUnitId: string): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2282,11 +2334,355 @@ export class DatabaseStorage implements IStorage {
       return { valid: false, reason: `Fornecedor ${company.status === 'inactive' ? 'inativo' : 'bloqueado'}`, company };
     }
 
-    if (company.qualificationStatus === 'Reprovado') {
+    if ((company as any).qualificationStatus === 'Reprovado') {
       return { valid: false, reason: 'Fornecedor reprovado na qualificação', company };
     }
 
     return { valid: true, company };
+  }
+
+  // ============ BUSINESS UNITS HIERARCHY (RF-82 to RF-88) ============
+  async getBusinessUnit(id: string): Promise<BusinessUnit | undefined> {
+    const [unit] = await db.select().from(businessUnits).where(eq(businessUnits.id, id));
+    return unit || undefined;
+  }
+
+  async listBusinessUnits(organizationId: string, parentId?: string | null): Promise<BusinessUnit[]> {
+    const conditions = [eq(businessUnits.organizationId, organizationId)];
+    if (parentId !== undefined) {
+      if (parentId === null) {
+        conditions.push(sql`${businessUnits.parentId} IS NULL`);
+      } else {
+        conditions.push(eq(businessUnits.parentId, parentId));
+      }
+    }
+    return db.select().from(businessUnits).where(and(...conditions)).orderBy(asc(businessUnits.level), asc(businessUnits.name));
+  }
+
+  async getBusinessUnitHierarchy(organizationId: string): Promise<BusinessUnit[]> {
+    return db.select().from(businessUnits)
+      .where(eq(businessUnits.organizationId, organizationId))
+      .orderBy(asc(businessUnits.path), asc(businessUnits.level), asc(businessUnits.name));
+  }
+
+  async getBusinessUnitChildren(unitId: string): Promise<BusinessUnit[]> {
+    return db.select().from(businessUnits)
+      .where(eq(businessUnits.parentId, unitId))
+      .orderBy(asc(businessUnits.name));
+  }
+
+  async getBusinessUnitDescendants(unitId: string): Promise<BusinessUnit[]> {
+    const unit = await this.getBusinessUnit(unitId);
+    if (!unit) return [];
+    
+    const pathPrefix = unit.path || `/${unit.id}`;
+    return db.select().from(businessUnits)
+      .where(and(
+        eq(businessUnits.organizationId, unit.organizationId),
+        sql`${businessUnits.path} LIKE ${pathPrefix + '/%'}`
+      ))
+      .orderBy(asc(businessUnits.level), asc(businessUnits.name));
+  }
+
+  async getBusinessUnitAncestors(unitId: string): Promise<BusinessUnit[]> {
+    const unit = await this.getBusinessUnit(unitId);
+    if (!unit || !unit.path) return [];
+    
+    const pathParts = unit.path.split('/').filter(Boolean);
+    if (pathParts.length === 0) return [];
+    
+    const ancestorIds = pathParts.slice(0, -1);
+    if (ancestorIds.length === 0) return [];
+    
+    return db.select().from(businessUnits)
+      .where(sql`${businessUnits.id} IN (${sql.join(ancestorIds.map(id => sql`${id}`), sql`, `)})`)
+      .orderBy(asc(businessUnits.level));
+  }
+
+  async createBusinessUnit(unit: InsertBusinessUnit): Promise<BusinessUnit> {
+    const [created] = await db.insert(businessUnits).values(unit).returning();
+    await this.updateBusinessUnitPath(created.id);
+    const [updated] = await db.select().from(businessUnits).where(eq(businessUnits.id, created.id));
+    return updated;
+  }
+
+  async updateBusinessUnit(id: string, updates: Partial<InsertBusinessUnit>): Promise<BusinessUnit | undefined> {
+    const [updated] = await db.update(businessUnits)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(businessUnits.id, id))
+      .returning();
+    
+    if (updated && updates.parentId !== undefined) {
+      await this.updateBusinessUnitPath(id);
+      const descendants = await this.getBusinessUnitDescendants(id);
+      for (const descendant of descendants) {
+        await this.updateBusinessUnitPath(descendant.id);
+      }
+      const [refreshed] = await db.select().from(businessUnits).where(eq(businessUnits.id, id));
+      return refreshed;
+    }
+    
+    return updated || undefined;
+  }
+
+  async deleteBusinessUnit(id: string): Promise<boolean> {
+    const children = await this.getBusinessUnitChildren(id);
+    if (children.length > 0) {
+      for (const child of children) {
+        await db.update(businessUnits)
+          .set({ parentId: null, updatedAt: new Date() })
+          .where(eq(businessUnits.id, child.id));
+        await this.updateBusinessUnitPath(child.id);
+      }
+    }
+    
+    await db.delete(userBusinessUnits).where(eq(userBusinessUnits.businessUnitId, id));
+    await db.delete(unitApprovalPolicies).where(eq(unitApprovalPolicies.businessUnitId, id));
+    
+    const result = await db.delete(businessUnits).where(eq(businessUnits.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  async updateBusinessUnitPath(id: string): Promise<void> {
+    const unit = await this.getBusinessUnit(id);
+    if (!unit) return;
+    
+    let path = '';
+    if (unit.parentId) {
+      const parent = await this.getBusinessUnit(unit.parentId);
+      if (parent) {
+        path = `${parent.path || '/' + parent.id}/${unit.id}`;
+      } else {
+        path = `/${unit.id}`;
+      }
+    } else {
+      path = `/${unit.id}`;
+    }
+    
+    const level = path.split('/').filter(Boolean).length - 1;
+    
+    await db.update(businessUnits)
+      .set({ path, level, updatedAt: new Date() })
+      .where(eq(businessUnits.id, id));
+  }
+
+  // ============ UNIT APPROVAL POLICIES (RF-84) ============
+  async getUnitApprovalPolicy(id: string): Promise<UnitApprovalPolicy | undefined> {
+    const [policy] = await db.select().from(unitApprovalPolicies).where(eq(unitApprovalPolicies.id, id));
+    return policy || undefined;
+  }
+
+  async listUnitApprovalPolicies(businessUnitId: string): Promise<UnitApprovalPolicy[]> {
+    return db.select().from(unitApprovalPolicies)
+      .where(eq(unitApprovalPolicies.businessUnitId, businessUnitId))
+      .orderBy(desc(unitApprovalPolicies.priority), asc(unitApprovalPolicies.minAmount));
+  }
+
+  async getApplicableApprovalPolicy(businessUnitId: string, amount: number): Promise<UnitApprovalPolicy | null> {
+    const policies = await db.select().from(unitApprovalPolicies)
+      .where(and(
+        eq(unitApprovalPolicies.businessUnitId, businessUnitId),
+        eq(unitApprovalPolicies.isActive, true),
+        sql`CAST(${unitApprovalPolicies.minAmount} AS DECIMAL) <= ${amount}`,
+        sql`(${unitApprovalPolicies.maxAmount} IS NULL OR CAST(${unitApprovalPolicies.maxAmount} AS DECIMAL) >= ${amount})`
+      ))
+      .orderBy(desc(unitApprovalPolicies.priority))
+      .limit(1);
+    
+    if (policies.length > 0) {
+      return policies[0];
+    }
+    
+    const unit = await this.getBusinessUnit(businessUnitId);
+    if (unit?.inheritParentApprovalPolicy && unit.parentId) {
+      return this.getApplicableApprovalPolicy(unit.parentId, amount);
+    }
+    
+    return null;
+  }
+
+  async createUnitApprovalPolicy(policy: InsertUnitApprovalPolicy): Promise<UnitApprovalPolicy> {
+    const [created] = await db.insert(unitApprovalPolicies).values(policy).returning();
+    return created;
+  }
+
+  async updateUnitApprovalPolicy(id: string, updates: Partial<InsertUnitApprovalPolicy>): Promise<UnitApprovalPolicy | undefined> {
+    const [updated] = await db.update(unitApprovalPolicies)
+      .set(updates)
+      .where(eq(unitApprovalPolicies.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async deleteUnitApprovalPolicy(id: string): Promise<boolean> {
+    const result = await db.delete(unitApprovalPolicies).where(eq(unitApprovalPolicies.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  // ============ REQUEST TRANSFERS (RF-87) ============
+  async getRequestTransfer(id: string): Promise<RequestTransfer | undefined> {
+    const [transfer] = await db.select().from(requestTransfers).where(eq(requestTransfers.id, id));
+    return transfer || undefined;
+  }
+
+  async listRequestTransfers(organizationId: string, filters?: { status?: string; fromUnitId?: string; toUnitId?: string }): Promise<RequestTransfer[]> {
+    const fromUnits = await this.listBusinessUnits(organizationId);
+    const unitIds = fromUnits.map(u => u.id);
+    
+    if (unitIds.length === 0) return [];
+    
+    let conditions: any[] = [
+      sql`(${requestTransfers.fromUnitId} IN (${sql.join(unitIds.map(id => sql`${id}`), sql`, `)}) OR ${requestTransfers.toUnitId} IN (${sql.join(unitIds.map(id => sql`${id}`), sql`, `)}))`
+    ];
+    
+    if (filters?.status) {
+      conditions.push(eq(requestTransfers.status, filters.status));
+    }
+    if (filters?.fromUnitId) {
+      conditions.push(eq(requestTransfers.fromUnitId, filters.fromUnitId));
+    }
+    if (filters?.toUnitId) {
+      conditions.push(eq(requestTransfers.toUnitId, filters.toUnitId));
+    }
+    
+    return db.select().from(requestTransfers)
+      .where(and(...conditions))
+      .orderBy(desc(requestTransfers.createdAt));
+  }
+
+  async createRequestTransfer(transfer: InsertRequestTransfer): Promise<RequestTransfer> {
+    const [created] = await db.insert(requestTransfers).values(transfer).returning();
+    return created;
+  }
+
+  async updateRequestTransfer(id: string, updates: Partial<InsertRequestTransfer>): Promise<RequestTransfer | undefined> {
+    const [updated] = await db.update(requestTransfers)
+      .set(updates)
+      .where(eq(requestTransfers.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async approveRequestTransfer(id: string, approvedById: string): Promise<RequestTransfer | undefined> {
+    const [updated] = await db.update(requestTransfers)
+      .set({ 
+        status: 'approved', 
+        approvedById, 
+        approvedAt: new Date() 
+      })
+      .where(eq(requestTransfers.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async rejectRequestTransfer(id: string, approvedById: string, reason?: string): Promise<RequestTransfer | undefined> {
+    const [updated] = await db.update(requestTransfers)
+      .set({ 
+        status: 'rejected', 
+        approvedById, 
+        approvedAt: new Date(),
+        notes: reason || null
+      })
+      .where(eq(requestTransfers.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  // ============ USER BUSINESS UNIT ASSIGNMENTS ============
+  async getUserBusinessUnits(userId: string): Promise<UserBusinessUnit[]> {
+    return db.select().from(userBusinessUnits)
+      .where(eq(userBusinessUnits.userId, userId))
+      .orderBy(desc(userBusinessUnits.isPrimary), asc(userBusinessUnits.createdAt));
+  }
+
+  async getUserPrimaryUnit(userId: string): Promise<UserBusinessUnit | undefined> {
+    const [assignment] = await db.select().from(userBusinessUnits)
+      .where(and(
+        eq(userBusinessUnits.userId, userId),
+        eq(userBusinessUnits.isPrimary, true)
+      ));
+    return assignment || undefined;
+  }
+
+  async getBusinessUnitUsers(businessUnitId: string): Promise<UserBusinessUnit[]> {
+    return db.select().from(userBusinessUnits)
+      .where(eq(userBusinessUnits.businessUnitId, businessUnitId))
+      .orderBy(asc(userBusinessUnits.role), asc(userBusinessUnits.createdAt));
+  }
+
+  async createUserBusinessUnit(assignment: InsertUserBusinessUnit): Promise<UserBusinessUnit> {
+    if (assignment.isPrimary) {
+      await db.update(userBusinessUnits)
+        .set({ isPrimary: false })
+        .where(eq(userBusinessUnits.userId, assignment.userId));
+    }
+    const [created] = await db.insert(userBusinessUnits).values(assignment).returning();
+    return created;
+  }
+
+  async updateUserBusinessUnit(id: string, updates: Partial<InsertUserBusinessUnit>): Promise<UserBusinessUnit | undefined> {
+    if (updates.isPrimary) {
+      const existing = await db.select().from(userBusinessUnits).where(eq(userBusinessUnits.id, id));
+      if (existing.length > 0) {
+        await db.update(userBusinessUnits)
+          .set({ isPrimary: false })
+          .where(eq(userBusinessUnits.userId, existing[0].userId));
+      }
+    }
+    const [updated] = await db.update(userBusinessUnits)
+      .set(updates)
+      .where(eq(userBusinessUnits.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async deleteUserBusinessUnit(id: string): Promise<boolean> {
+    const result = await db.delete(userBusinessUnits).where(eq(userBusinessUnits.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  // ============ VISIBILITY CONTROL (RF-85, RF-88) ============
+  async getVisibleBusinessUnits(userId: string): Promise<BusinessUnit[]> {
+    const userAssignments = await this.getUserBusinessUnits(userId);
+    
+    if (userAssignments.length === 0) return [];
+    
+    const canViewAll = userAssignments.some(a => a.canViewAll);
+    if (canViewAll && userAssignments.length > 0) {
+      const firstAssignment = userAssignments[0];
+      const unit = await this.getBusinessUnit(firstAssignment.businessUnitId);
+      if (unit) {
+        return this.listBusinessUnits(unit.organizationId);
+      }
+    }
+    
+    const visibleUnits: BusinessUnit[] = [];
+    const visitedIds = new Set<string>();
+    
+    for (const assignment of userAssignments) {
+      const unit = await this.getBusinessUnit(assignment.businessUnitId);
+      if (unit && !visitedIds.has(unit.id)) {
+        visibleUnits.push(unit);
+        visitedIds.add(unit.id);
+      }
+      
+      if (assignment.canViewSubordinates) {
+        const descendants = await this.getBusinessUnitDescendants(assignment.businessUnitId);
+        for (const desc of descendants) {
+          if (!visitedIds.has(desc.id)) {
+            visibleUnits.push(desc);
+            visitedIds.add(desc.id);
+          }
+        }
+      }
+    }
+    
+    return visibleUnits.sort((a, b) => (a.level ?? 0) - (b.level ?? 0) || a.name.localeCompare(b.name));
+  }
+
+  async canUserAccessUnit(userId: string, businessUnitId: string): Promise<boolean> {
+    const visibleUnits = await this.getVisibleBusinessUnits(userId);
+    return visibleUnits.some(u => u.id === businessUnitId);
   }
 }
 

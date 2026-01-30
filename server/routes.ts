@@ -35,6 +35,10 @@ import {
   insertFavoriteListSchema,
   insertFavoriteListItemSchema,
   insertFavoriteListShareSchema,
+  insertBusinessUnitSchema,
+  insertUnitApprovalPolicySchema,
+  insertRequestTransferSchema,
+  insertUserBusinessUnitSchema,
 } from "@shared/schema";
 import { wsServer } from "./websocket";
 import { hasPermission, type Permission } from "@shared/permissions";
@@ -5645,6 +5649,566 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
     } catch (error) {
       console.error("Error creating reorder from request:", error);
       res.status(500).json({ error: "Failed to create reorder" });
+    }
+  });
+
+  // ============ BUSINESS UNITS HIERARCHY (RF-82 to RF-88) ============
+  
+  // GET /api/business-units - List all units (with hierarchy info)
+  app.get("/api/business-units", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { parentId } = req.query;
+      const units = await storage.listBusinessUnits(
+        req.organizationId!, 
+        parentId === 'null' ? null : parentId as string | undefined
+      );
+      res.json(units);
+    } catch (error) {
+      console.error("Error listing business units:", error);
+      res.status(500).json({ error: "Failed to list business units" });
+    }
+  });
+
+  // GET /api/business-units/hierarchy - Get full hierarchy
+  app.get("/api/business-units/hierarchy", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const units = await storage.getBusinessUnitHierarchy(req.organizationId!);
+      res.json(units);
+    } catch (error) {
+      console.error("Error getting business unit hierarchy:", error);
+      res.status(500).json({ error: "Failed to get business unit hierarchy" });
+    }
+  });
+
+  // POST /api/business-units - Create new unit
+  app.post("/api/business-units", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const validated = insertBusinessUnitSchema.parse({
+        ...req.body,
+        organizationId: req.organizationId,
+      });
+      const unit = await storage.createBusinessUnit(validated);
+      res.status(201).json(unit);
+    } catch (error) {
+      console.error("Error creating business unit:", error);
+      res.status(400).json({ error: "Invalid business unit data" });
+    }
+  });
+
+  // GET /api/business-units/:id - Get unit details
+  app.get("/api/business-units/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const unit = await storage.getBusinessUnit(req.params.id as string);
+      if (!unit) {
+        return res.status(404).json({ error: "Business unit not found" });
+      }
+      if (unit.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      res.json(unit);
+    } catch (error) {
+      console.error("Error fetching business unit:", error);
+      res.status(500).json({ error: "Failed to fetch business unit" });
+    }
+  });
+
+  // PUT /api/business-units/:id - Update unit
+  app.put("/api/business-units/:id", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const existing = await storage.getBusinessUnit(req.params.id as string);
+      if (!existing || existing.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Business unit not found" });
+      }
+      const partialSchema = insertBusinessUnitSchema.partial();
+      const validated = partialSchema.parse(req.body);
+      const unit = await storage.updateBusinessUnit(req.params.id as string, validated);
+      res.json(unit);
+    } catch (error) {
+      console.error("Error updating business unit:", error);
+      res.status(400).json({ error: "Invalid business unit data" });
+    }
+  });
+
+  // DELETE /api/business-units/:id - Delete unit
+  app.delete("/api/business-units/:id", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const existing = await storage.getBusinessUnit(req.params.id as string);
+      if (!existing || existing.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Business unit not found" });
+      }
+      const success = await storage.deleteBusinessUnit(req.params.id as string);
+      res.json({ success });
+    } catch (error) {
+      console.error("Error deleting business unit:", error);
+      res.status(500).json({ error: "Failed to delete business unit" });
+    }
+  });
+
+  // GET /api/business-units/:id/children - Get direct children
+  app.get("/api/business-units/:id/children", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const existing = await storage.getBusinessUnit(req.params.id as string);
+      if (!existing || existing.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Business unit not found" });
+      }
+      const children = await storage.getBusinessUnitChildren(req.params.id as string);
+      res.json(children);
+    } catch (error) {
+      console.error("Error fetching business unit children:", error);
+      res.status(500).json({ error: "Failed to fetch business unit children" });
+    }
+  });
+
+  // GET /api/business-units/:id/descendants - Get all descendants
+  app.get("/api/business-units/:id/descendants", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const existing = await storage.getBusinessUnit(req.params.id as string);
+      if (!existing || existing.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Business unit not found" });
+      }
+      const descendants = await storage.getBusinessUnitDescendants(req.params.id as string);
+      res.json(descendants);
+    } catch (error) {
+      console.error("Error fetching business unit descendants:", error);
+      res.status(500).json({ error: "Failed to fetch business unit descendants" });
+    }
+  });
+
+  // GET /api/business-units/:id/ancestors - Get ancestors (path to root)
+  app.get("/api/business-units/:id/ancestors", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const existing = await storage.getBusinessUnit(req.params.id as string);
+      if (!existing || existing.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Business unit not found" });
+      }
+      const ancestors = await storage.getBusinessUnitAncestors(req.params.id as string);
+      res.json(ancestors);
+    } catch (error) {
+      console.error("Error fetching business unit ancestors:", error);
+      res.status(500).json({ error: "Failed to fetch business unit ancestors" });
+    }
+  });
+
+  // GET /api/business-units/:id/users - Get users in unit
+  app.get("/api/business-units/:id/users", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const existing = await storage.getBusinessUnit(req.params.id as string);
+      if (!existing || existing.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Business unit not found" });
+      }
+      const assignments = await storage.getBusinessUnitUsers(req.params.id as string);
+      res.json(assignments);
+    } catch (error) {
+      console.error("Error fetching business unit users:", error);
+      res.status(500).json({ error: "Failed to fetch business unit users" });
+    }
+  });
+
+  // ============ UNIT APPROVAL POLICIES (RF-84) ============
+
+  // GET /api/business-units/:id/approval-policies - List policies for unit
+  app.get("/api/business-units/:id/approval-policies", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const existing = await storage.getBusinessUnit(req.params.id as string);
+      if (!existing || existing.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Business unit not found" });
+      }
+      const policies = await storage.listUnitApprovalPolicies(req.params.id as string);
+      res.json(policies);
+    } catch (error) {
+      console.error("Error listing approval policies:", error);
+      res.status(500).json({ error: "Failed to list approval policies" });
+    }
+  });
+
+  // POST /api/business-units/:id/approval-policies - Create policy
+  app.post("/api/business-units/:id/approval-policies", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const existing = await storage.getBusinessUnit(req.params.id as string);
+      if (!existing || existing.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Business unit not found" });
+      }
+      const validated = insertUnitApprovalPolicySchema.parse({
+        ...req.body,
+        businessUnitId: req.params.id,
+      });
+      const policy = await storage.createUnitApprovalPolicy(validated);
+      res.status(201).json(policy);
+    } catch (error) {
+      console.error("Error creating approval policy:", error);
+      res.status(400).json({ error: "Invalid approval policy data" });
+    }
+  });
+
+  // PUT /api/business-units/:unitId/approval-policies/:id - Update policy
+  app.put("/api/business-units/:unitId/approval-policies/:id", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const unit = await storage.getBusinessUnit(req.params.unitId as string);
+      if (!unit || unit.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Business unit not found" });
+      }
+      const existingPolicy = await storage.getUnitApprovalPolicy(req.params.id as string);
+      if (!existingPolicy || existingPolicy.businessUnitId !== req.params.unitId) {
+        return res.status(404).json({ error: "Approval policy not found" });
+      }
+      const partialSchema = insertUnitApprovalPolicySchema.partial();
+      const validated = partialSchema.parse(req.body);
+      const policy = await storage.updateUnitApprovalPolicy(req.params.id as string, validated);
+      res.json(policy);
+    } catch (error) {
+      console.error("Error updating approval policy:", error);
+      res.status(400).json({ error: "Invalid approval policy data" });
+    }
+  });
+
+  // DELETE /api/business-units/:unitId/approval-policies/:id - Delete policy
+  app.delete("/api/business-units/:unitId/approval-policies/:id", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const unit = await storage.getBusinessUnit(req.params.unitId as string);
+      if (!unit || unit.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Business unit not found" });
+      }
+      const existingPolicy = await storage.getUnitApprovalPolicy(req.params.id as string);
+      if (!existingPolicy || existingPolicy.businessUnitId !== req.params.unitId) {
+        return res.status(404).json({ error: "Approval policy not found" });
+      }
+      const success = await storage.deleteUnitApprovalPolicy(req.params.id as string);
+      res.json({ success });
+    } catch (error) {
+      console.error("Error deleting approval policy:", error);
+      res.status(500).json({ error: "Failed to delete approval policy" });
+    }
+  });
+
+  // GET /api/business-units/:id/applicable-policy - Get applicable policy for amount
+  app.get("/api/business-units/:id/applicable-policy", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const existing = await storage.getBusinessUnit(req.params.id as string);
+      if (!existing || existing.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Business unit not found" });
+      }
+      const amount = parseFloat(req.query.amount as string) || 0;
+      const policy = await storage.getApplicableApprovalPolicy(req.params.id as string, amount);
+      res.json(policy);
+    } catch (error) {
+      console.error("Error getting applicable policy:", error);
+      res.status(500).json({ error: "Failed to get applicable policy" });
+    }
+  });
+
+  // ============ REQUEST TRANSFERS (RF-87) ============
+
+  // GET /api/request-transfers - List transfers
+  app.get("/api/request-transfers", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { status, fromUnitId, toUnitId } = req.query;
+      const filters: { status?: string; fromUnitId?: string; toUnitId?: string } = {};
+      if (status) filters.status = status as string;
+      if (fromUnitId) filters.fromUnitId = fromUnitId as string;
+      if (toUnitId) filters.toUnitId = toUnitId as string;
+      
+      const transfers = await storage.listRequestTransfers(req.organizationId!, filters);
+      res.json(transfers);
+    } catch (error) {
+      console.error("Error listing request transfers:", error);
+      res.status(500).json({ error: "Failed to list request transfers" });
+    }
+  });
+
+  // POST /api/request-transfers - Create transfer request
+  app.post("/api/request-transfers", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const validated = insertRequestTransferSchema.parse({
+        ...req.body,
+        transferredById: req.appUser!.id,
+        status: 'pending',
+      });
+      
+      const fromUnit = await storage.getBusinessUnit(validated.fromUnitId);
+      if (!fromUnit || fromUnit.organizationId !== req.organizationId) {
+        return res.status(400).json({ error: "Invalid source unit" });
+      }
+      if (!fromUnit.allowRequestTransfer) {
+        return res.status(400).json({ error: "Transfer not allowed from this unit" });
+      }
+      
+      const toUnit = await storage.getBusinessUnit(validated.toUnitId);
+      if (!toUnit || toUnit.organizationId !== req.organizationId) {
+        return res.status(400).json({ error: "Invalid destination unit" });
+      }
+      
+      const transfer = await storage.createRequestTransfer(validated);
+      res.status(201).json(transfer);
+    } catch (error) {
+      console.error("Error creating request transfer:", error);
+      res.status(400).json({ error: "Invalid request transfer data" });
+    }
+  });
+
+  // GET /api/request-transfers/:id - Get transfer details
+  app.get("/api/request-transfers/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const transfer = await storage.getRequestTransfer(req.params.id as string);
+      if (!transfer) {
+        return res.status(404).json({ error: "Request transfer not found" });
+      }
+      
+      const fromUnit = await storage.getBusinessUnit(transfer.fromUnitId);
+      if (!fromUnit || fromUnit.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      res.json(transfer);
+    } catch (error) {
+      console.error("Error fetching request transfer:", error);
+      res.status(500).json({ error: "Failed to fetch request transfer" });
+    }
+  });
+
+  // POST /api/request-transfers/:id/approve - Approve transfer
+  app.post("/api/request-transfers/:id/approve", [...protectedRoute, requireAnyPermission('approvals:approve', 'admin:access')], async (req: Request, res: Response) => {
+    try {
+      const transfer = await storage.getRequestTransfer(req.params.id as string);
+      if (!transfer) {
+        return res.status(404).json({ error: "Request transfer not found" });
+      }
+      
+      const toUnit = await storage.getBusinessUnit(transfer.toUnitId);
+      if (!toUnit || toUnit.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      if (transfer.status !== 'pending') {
+        return res.status(400).json({ error: "Transfer is not pending" });
+      }
+      
+      const approved = await storage.approveRequestTransfer(req.params.id as string, req.appUser!.id);
+      res.json(approved);
+    } catch (error) {
+      console.error("Error approving request transfer:", error);
+      res.status(500).json({ error: "Failed to approve request transfer" });
+    }
+  });
+
+  // POST /api/request-transfers/:id/reject - Reject transfer
+  app.post("/api/request-transfers/:id/reject", [...protectedRoute, requireAnyPermission('approvals:approve', 'admin:access')], async (req: Request, res: Response) => {
+    try {
+      const transfer = await storage.getRequestTransfer(req.params.id as string);
+      if (!transfer) {
+        return res.status(404).json({ error: "Request transfer not found" });
+      }
+      
+      const toUnit = await storage.getBusinessUnit(transfer.toUnitId);
+      if (!toUnit || toUnit.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      if (transfer.status !== 'pending') {
+        return res.status(400).json({ error: "Transfer is not pending" });
+      }
+      
+      const { reason } = req.body;
+      const rejected = await storage.rejectRequestTransfer(req.params.id as string, req.appUser!.id, reason);
+      res.json(rejected);
+    } catch (error) {
+      console.error("Error rejecting request transfer:", error);
+      res.status(500).json({ error: "Failed to reject request transfer" });
+    }
+  });
+
+  // ============ USER BUSINESS UNIT ASSIGNMENTS ============
+
+  // GET /api/users/:userId/business-units - Get user's unit assignments
+  app.get("/api/users/:userId/business-units", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const user = await storage.getUser(req.params.userId as string);
+      if (!user || user.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      const assignments = await storage.getUserBusinessUnits(req.params.userId as string);
+      res.json(assignments);
+    } catch (error) {
+      console.error("Error fetching user business units:", error);
+      res.status(500).json({ error: "Failed to fetch user business units" });
+    }
+  });
+
+  // POST /api/users/:userId/business-units - Assign user to unit
+  app.post("/api/users/:userId/business-units", [...protectedRoute, requirePermission('users:update')], async (req: Request, res: Response) => {
+    try {
+      const user = await storage.getUser(req.params.userId as string);
+      if (!user || user.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      const validated = insertUserBusinessUnitSchema.parse({
+        ...req.body,
+        userId: req.params.userId,
+      });
+      
+      const unit = await storage.getBusinessUnit(validated.businessUnitId);
+      if (!unit || unit.organizationId !== req.organizationId) {
+        return res.status(400).json({ error: "Invalid business unit" });
+      }
+      
+      const assignment = await storage.createUserBusinessUnit(validated);
+      res.status(201).json(assignment);
+    } catch (error) {
+      console.error("Error creating user business unit assignment:", error);
+      res.status(400).json({ error: "Invalid assignment data" });
+    }
+  });
+
+  // PUT /api/users/:userId/business-units/:id - Update assignment
+  app.put("/api/users/:userId/business-units/:id", [...protectedRoute, requirePermission('users:update')], async (req: Request, res: Response) => {
+    try {
+      const user = await storage.getUser(req.params.userId as string);
+      if (!user || user.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      const partialSchema = insertUserBusinessUnitSchema.partial();
+      const validated = partialSchema.parse(req.body);
+      const assignment = await storage.updateUserBusinessUnit(req.params.id as string, validated);
+      
+      if (!assignment) {
+        return res.status(404).json({ error: "Assignment not found" });
+      }
+      
+      res.json(assignment);
+    } catch (error) {
+      console.error("Error updating user business unit assignment:", error);
+      res.status(400).json({ error: "Invalid assignment data" });
+    }
+  });
+
+  // DELETE /api/users/:userId/business-units/:id - Remove assignment
+  app.delete("/api/users/:userId/business-units/:id", [...protectedRoute, requirePermission('users:update')], async (req: Request, res: Response) => {
+    try {
+      const user = await storage.getUser(req.params.userId as string);
+      if (!user || user.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      const success = await storage.deleteUserBusinessUnit(req.params.id as string);
+      res.json({ success });
+    } catch (error) {
+      console.error("Error deleting user business unit assignment:", error);
+      res.status(500).json({ error: "Failed to delete assignment" });
+    }
+  });
+
+  // ============ HIERARCHY DASHBOARD (RF-86) ============
+
+  // GET /api/business-units/:id/dashboard - Get dashboard data for unit
+  app.get("/api/business-units/:id/dashboard", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const unit = await storage.getBusinessUnit(req.params.id as string);
+      if (!unit || unit.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Business unit not found" });
+      }
+      
+      const canAccess = await storage.canUserAccessUnit(req.appUser!.id, req.params.id as string);
+      if (!canAccess) {
+        return res.status(403).json({ error: "Access denied to this business unit" });
+      }
+      
+      const children = await storage.getBusinessUnitChildren(req.params.id as string);
+      const descendants = await storage.getBusinessUnitDescendants(req.params.id as string);
+      const users = await storage.getBusinessUnitUsers(req.params.id as string);
+      
+      let totalBudget = parseFloat(unit.budgetTotal || '0');
+      let totalAllocated = parseFloat(unit.budgetAllocated || '0');
+      let totalSpent = parseFloat(unit.budgetSpent || '0');
+      
+      for (const child of children) {
+        totalBudget += parseFloat(child.budgetTotal || '0');
+        totalAllocated += parseFloat(child.budgetAllocated || '0');
+        totalSpent += parseFloat(child.budgetSpent || '0');
+      }
+      
+      res.json({
+        unit,
+        children,
+        descendantsCount: descendants.length,
+        usersCount: users.length,
+        budget: {
+          total: totalBudget,
+          allocated: totalAllocated,
+          spent: totalSpent,
+          available: totalBudget - totalSpent,
+          utilizationPercent: totalBudget > 0 ? Math.round((totalSpent / totalBudget) * 100) : 0,
+        },
+      });
+    } catch (error) {
+      console.error("Error fetching business unit dashboard:", error);
+      res.status(500).json({ error: "Failed to fetch business unit dashboard" });
+    }
+  });
+
+  // GET /api/business-units/:id/budget-summary - Get budget summary with allocations from children
+  app.get("/api/business-units/:id/budget-summary", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const unit = await storage.getBusinessUnit(req.params.id as string);
+      if (!unit || unit.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Business unit not found" });
+      }
+      
+      const canAccess = await storage.canUserAccessUnit(req.appUser!.id, req.params.id as string);
+      if (!canAccess) {
+        return res.status(403).json({ error: "Access denied to this business unit" });
+      }
+      
+      const descendants = await storage.getBusinessUnitDescendants(req.params.id as string);
+      
+      const unitBudget = {
+        id: unit.id,
+        name: unit.name,
+        code: unit.code,
+        level: unit.level,
+        budgetTotal: parseFloat(unit.budgetTotal || '0'),
+        budgetAllocated: parseFloat(unit.budgetAllocated || '0'),
+        budgetSpent: parseFloat(unit.budgetSpent || '0'),
+      };
+      
+      const childBudgets = descendants.map(d => ({
+        id: d.id,
+        name: d.name,
+        code: d.code,
+        level: d.level,
+        parentId: d.parentId,
+        budgetTotal: parseFloat(d.budgetTotal || '0'),
+        budgetAllocated: parseFloat(d.budgetAllocated || '0'),
+        budgetSpent: parseFloat(d.budgetSpent || '0'),
+      }));
+      
+      const consolidatedTotal = unitBudget.budgetTotal + childBudgets.reduce((sum, c) => sum + c.budgetTotal, 0);
+      const consolidatedSpent = unitBudget.budgetSpent + childBudgets.reduce((sum, c) => sum + c.budgetSpent, 0);
+      
+      res.json({
+        unit: unitBudget,
+        children: childBudgets,
+        consolidated: {
+          total: consolidatedTotal,
+          spent: consolidatedSpent,
+          available: consolidatedTotal - consolidatedSpent,
+          utilizationPercent: consolidatedTotal > 0 ? Math.round((consolidatedSpent / consolidatedTotal) * 100) : 0,
+        },
+      });
+    } catch (error) {
+      console.error("Error fetching business unit budget summary:", error);
+      res.status(500).json({ error: "Failed to fetch business unit budget summary" });
+    }
+  });
+
+  // GET /api/my/visible-business-units - Get visible units for current user
+  app.get("/api/my/visible-business-units", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const visibleUnits = await storage.getVisibleBusinessUnits(req.appUser!.id);
+      res.json(visibleUnits);
+    } catch (error) {
+      console.error("Error fetching visible business units:", error);
+      res.status(500).json({ error: "Failed to fetch visible business units" });
     }
   });
 

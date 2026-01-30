@@ -1232,3 +1232,135 @@ export type FavoriteListItem = typeof favoriteListItems.$inferSelect;
 export const insertFavoriteListShareSchema = createInsertSchema(favoriteListShares).omit({ id: true, createdAt: true });
 export type InsertFavoriteListShare = z.infer<typeof insertFavoriteListShareSchema>;
 export type FavoriteListShare = typeof favoriteListShares.$inferSelect;
+
+// ============ BUSINESS UNITS HIERARCHY (RF-82 to RF-88) ============
+export const businessUnits = pgTable("business_units", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id", { length: 36 }).notNull(),
+  parentId: varchar("parent_id", { length: 36 }), // null = root/matriz
+  code: varchar("code", { length: 50 }).notNull(),
+  name: varchar("name", { length: 255 }).notNull(),
+  type: varchar("type", { length: 50 }).notNull().default("branch"), // matriz, branch, department, project
+  level: integer("level").notNull().default(0), // 0=matriz, 1=filial, 2=departamento, 3=projeto
+  cnpj: varchar("cnpj", { length: 18 }), // for branches with own CNPJ
+  address: text("address"),
+  managerId: varchar("manager_id", { length: 36 }),
+  budgetTotal: decimal("budget_total", { precision: 15, scale: 2 }).default("0"),
+  budgetAllocated: decimal("budget_allocated", { precision: 15, scale: 2 }).default("0"),
+  budgetSpent: decimal("budget_spent", { precision: 15, scale: 2 }).default("0"),
+  allowCrossUnitVisibility: boolean("allow_cross_unit_visibility").default(false),
+  allowRequestTransfer: boolean("allow_request_transfer").default(false),
+  inheritParentApprovalPolicy: boolean("inherit_parent_approval_policy").default(true),
+  isActive: boolean("is_active").default(true),
+  path: text("path"), // materialized path for efficient queries: /matriz/filial1/dept1
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const businessUnitsRelations = relations(businessUnits, ({ one, many }) => ({
+  organization: one(organizations, {
+    fields: [businessUnits.organizationId],
+    references: [organizations.id],
+  }),
+  parent: one(businessUnits, {
+    fields: [businessUnits.parentId],
+    references: [businessUnits.id],
+    relationName: "parentChild",
+  }),
+  children: many(businessUnits, { relationName: "parentChild" }),
+}));
+
+export const insertBusinessUnitSchema = createInsertSchema(businessUnits).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertBusinessUnit = z.infer<typeof insertBusinessUnitSchema>;
+export type BusinessUnit = typeof businessUnits.$inferSelect;
+
+// Unit-specific approval policies (RF-84)
+export const unitApprovalPolicies = pgTable("unit_approval_policies", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  businessUnitId: varchar("business_unit_id", { length: 36 }).notNull(),
+  name: varchar("name", { length: 255 }).notNull(),
+  description: text("description"),
+  minAmount: decimal("min_amount", { precision: 15, scale: 2 }).default("0"),
+  maxAmount: decimal("max_amount", { precision: 15, scale: 2 }),
+  requiresApproval: boolean("requires_approval").default(true),
+  approverRoles: text("approver_roles").array(), // roles that can approve
+  approverUserIds: text("approver_user_ids").array(), // specific users
+  escalationUnitId: varchar("escalation_unit_id", { length: 36 }), // escalate to parent unit
+  autoApproveIfUnderLimit: boolean("auto_approve_if_under_limit").default(false),
+  limitForAutoApprove: decimal("limit_for_auto_approve", { precision: 15, scale: 2 }),
+  isActive: boolean("is_active").default(true),
+  priority: integer("priority").default(0),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const unitApprovalPoliciesRelations = relations(unitApprovalPolicies, ({ one }) => ({
+  businessUnit: one(businessUnits, {
+    fields: [unitApprovalPolicies.businessUnitId],
+    references: [businessUnits.id],
+  }),
+}));
+
+export const insertUnitApprovalPolicySchema = createInsertSchema(unitApprovalPolicies).omit({ id: true, createdAt: true });
+export type InsertUnitApprovalPolicy = z.infer<typeof insertUnitApprovalPolicySchema>;
+export type UnitApprovalPolicy = typeof unitApprovalPolicies.$inferSelect;
+
+// Request transfers between units (RF-87)
+export const requestTransfers = pgTable("request_transfers", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  requestId: varchar("request_id", { length: 36 }).notNull(),
+  fromUnitId: varchar("from_unit_id", { length: 36 }).notNull(),
+  toUnitId: varchar("to_unit_id", { length: 36 }).notNull(),
+  transferredById: varchar("transferred_by_id", { length: 36 }).notNull(),
+  reason: text("reason"),
+  status: varchar("status", { length: 20 }).default("pending"), // pending, approved, rejected, completed
+  approvedById: varchar("approved_by_id", { length: 36 }),
+  approvedAt: timestamp("approved_at"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const requestTransfersRelations = relations(requestTransfers, ({ one }) => ({
+  request: one(requests, {
+    fields: [requestTransfers.requestId],
+    references: [requests.id],
+  }),
+  fromUnit: one(businessUnits, {
+    fields: [requestTransfers.fromUnitId],
+    references: [businessUnits.id],
+  }),
+  toUnit: one(businessUnits, {
+    fields: [requestTransfers.toUnitId],
+    references: [businessUnits.id],
+  }),
+}));
+
+export const insertRequestTransferSchema = createInsertSchema(requestTransfers).omit({ id: true, createdAt: true });
+export type InsertRequestTransfer = z.infer<typeof insertRequestTransferSchema>;
+export type RequestTransfer = typeof requestTransfers.$inferSelect;
+
+// User business unit assignments (for users in multiple units)
+export const userBusinessUnits = pgTable("user_business_units", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id", { length: 36 }).notNull(),
+  businessUnitId: varchar("business_unit_id", { length: 36 }).notNull(),
+  role: varchar("role", { length: 50 }).default("member"), // member, manager, admin
+  isPrimary: boolean("is_primary").default(false),
+  canViewSubordinates: boolean("can_view_subordinates").default(false), // RF-85: gestor vê unidade + subordinadas
+  canViewAll: boolean("can_view_all").default(false), // RF-85: admin corporativo vê todas
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const userBusinessUnitsRelations = relations(userBusinessUnits, ({ one }) => ({
+  user: one(users, {
+    fields: [userBusinessUnits.userId],
+    references: [users.id],
+  }),
+  businessUnit: one(businessUnits, {
+    fields: [userBusinessUnits.businessUnitId],
+    references: [businessUnits.id],
+  }),
+}));
+
+export const insertUserBusinessUnitSchema = createInsertSchema(userBusinessUnits).omit({ id: true, createdAt: true });
+export type InsertUserBusinessUnit = z.infer<typeof insertUserBusinessUnitSchema>;
+export type UserBusinessUnit = typeof userBusinessUnits.$inferSelect;
