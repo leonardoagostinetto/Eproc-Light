@@ -35,6 +35,11 @@ import {
   budgets,
   projects,
   budgetSettings,
+  requestTemplates,
+  requestTemplateItems,
+  favoriteLists,
+  favoriteListItems,
+  favoriteListShares,
   type User, 
   type InsertUser,
   type Organization,
@@ -105,6 +110,16 @@ import {
   type InsertProject,
   type BudgetSettings,
   type InsertBudgetSettings,
+  type RequestTemplate,
+  type InsertRequestTemplate,
+  type RequestTemplateItem,
+  type InsertRequestTemplateItem,
+  type FavoriteList,
+  type InsertFavoriteList,
+  type FavoriteListItem,
+  type InsertFavoriteListItem,
+  type FavoriteListShare,
+  type InsertFavoriteListShare,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql, asc, ilike, gte, lte } from "drizzle-orm";
@@ -386,6 +401,39 @@ export interface IStorage {
     spent: number;
     committed: number;
   }>>;
+  
+  // ============ REQUEST TEMPLATES (RF-74, RF-75) ============
+  getRequestTemplate(id: string): Promise<RequestTemplate | undefined>;
+  listRequestTemplates(organizationId: string, filters?: { category?: string; createdById?: string; isPublic?: boolean }): Promise<RequestTemplate[]>;
+  createRequestTemplate(template: InsertRequestTemplate): Promise<RequestTemplate>;
+  updateRequestTemplate(id: string, updates: Partial<InsertRequestTemplate>): Promise<RequestTemplate | undefined>;
+  deleteRequestTemplate(id: string): Promise<boolean>;
+  incrementTemplateUsage(id: string): Promise<void>;
+  
+  // ============ REQUEST TEMPLATE ITEMS ============
+  getRequestTemplateItems(templateId: string): Promise<RequestTemplateItem[]>;
+  createRequestTemplateItem(item: InsertRequestTemplateItem): Promise<RequestTemplateItem>;
+  deleteRequestTemplateItems(templateId: string): Promise<boolean>;
+  
+  // ============ FAVORITE LISTS (RF-78) ============
+  getFavoriteList(id: string): Promise<FavoriteList | undefined>;
+  listFavoriteLists(organizationId: string, userId: string): Promise<FavoriteList[]>;
+  createFavoriteList(list: InsertFavoriteList): Promise<FavoriteList>;
+  updateFavoriteList(id: string, updates: Partial<InsertFavoriteList>): Promise<FavoriteList | undefined>;
+  deleteFavoriteList(id: string): Promise<boolean>;
+  
+  // ============ FAVORITE LIST ITEMS ============
+  getFavoriteListItems(listId: string): Promise<FavoriteListItem[]>;
+  createFavoriteListItem(item: InsertFavoriteListItem): Promise<FavoriteListItem>;
+  updateFavoriteListItem(id: string, updates: Partial<InsertFavoriteListItem>): Promise<FavoriteListItem | undefined>;
+  deleteFavoriteListItem(id: string): Promise<boolean>;
+  updateFavoriteListItemCount(listId: string): Promise<void>;
+  
+  // ============ FAVORITE LIST SHARES (RF-79) ============
+  getFavoriteListShares(listId: string): Promise<FavoriteListShare[]>;
+  createFavoriteListShare(share: InsertFavoriteListShare): Promise<FavoriteListShare>;
+  deleteFavoriteListShare(id: string): Promise<boolean>;
+  getSharedListsForUser(userId: string): Promise<FavoriteList[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1980,6 +2028,189 @@ export class DatabaseStorage implements IStorage {
     }
     
     return monthlyData;
+  }
+
+  // ============ REQUEST TEMPLATES (RF-74, RF-75) ============
+  async getRequestTemplate(id: string): Promise<RequestTemplate | undefined> {
+    const [template] = await db.select().from(requestTemplates).where(eq(requestTemplates.id, id));
+    return template || undefined;
+  }
+
+  async listRequestTemplates(organizationId: string, filters?: { category?: string; createdById?: string; isPublic?: boolean }): Promise<RequestTemplate[]> {
+    const conditions = [eq(requestTemplates.organizationId, organizationId)];
+    
+    if (filters?.category) {
+      conditions.push(eq(requestTemplates.category, filters.category));
+    }
+    if (filters?.createdById) {
+      conditions.push(eq(requestTemplates.createdById, filters.createdById));
+    }
+    if (filters?.isPublic !== undefined) {
+      conditions.push(eq(requestTemplates.isPublic, filters.isPublic));
+    }
+    
+    return db.select().from(requestTemplates).where(and(...conditions)).orderBy(desc(requestTemplates.createdAt));
+  }
+
+  async createRequestTemplate(template: InsertRequestTemplate): Promise<RequestTemplate> {
+    const [newTemplate] = await db.insert(requestTemplates).values(template).returning();
+    return newTemplate;
+  }
+
+  async updateRequestTemplate(id: string, updates: Partial<InsertRequestTemplate>): Promise<RequestTemplate | undefined> {
+    const [updated] = await db.update(requestTemplates)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(requestTemplates.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async deleteRequestTemplate(id: string): Promise<boolean> {
+    await db.delete(requestTemplateItems).where(eq(requestTemplateItems.templateId, id));
+    const result = await db.delete(requestTemplates).where(eq(requestTemplates.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  async incrementTemplateUsage(id: string): Promise<void> {
+    await db.update(requestTemplates)
+      .set({ 
+        usageCount: sql`${requestTemplates.usageCount} + 1`,
+        lastUsedAt: new Date(),
+        updatedAt: new Date()
+      })
+      .where(eq(requestTemplates.id, id));
+  }
+
+  // ============ REQUEST TEMPLATE ITEMS ============
+  async getRequestTemplateItems(templateId: string): Promise<RequestTemplateItem[]> {
+    return db.select().from(requestTemplateItems)
+      .where(eq(requestTemplateItems.templateId, templateId))
+      .orderBy(asc(requestTemplateItems.sortOrder));
+  }
+
+  async createRequestTemplateItem(item: InsertRequestTemplateItem): Promise<RequestTemplateItem> {
+    const [newItem] = await db.insert(requestTemplateItems).values(item).returning();
+    return newItem;
+  }
+
+  async deleteRequestTemplateItems(templateId: string): Promise<boolean> {
+    const result = await db.delete(requestTemplateItems).where(eq(requestTemplateItems.templateId, templateId));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  // ============ FAVORITE LISTS (RF-78) ============
+  async getFavoriteList(id: string): Promise<FavoriteList | undefined> {
+    const [list] = await db.select().from(favoriteLists).where(eq(favoriteLists.id, id));
+    return list || undefined;
+  }
+
+  async listFavoriteLists(organizationId: string, userId: string): Promise<FavoriteList[]> {
+    const sharedListIds = await db.select({ listId: favoriteListShares.listId })
+      .from(favoriteListShares)
+      .where(eq(favoriteListShares.sharedWithUserId, userId));
+    
+    const sharedIds = sharedListIds.map(s => s.listId);
+    
+    const result = await db.select().from(favoriteLists)
+      .where(and(
+        eq(favoriteLists.organizationId, organizationId),
+        sql`(${favoriteLists.ownerId} = ${userId} OR ${favoriteLists.isPublic} = true${sharedIds.length > 0 ? sql` OR ${favoriteLists.id} IN (${sql.join(sharedIds.map(id => sql`${id}`), sql`, `)})` : sql``})`
+      ))
+      .orderBy(desc(favoriteLists.updatedAt));
+    
+    return result;
+  }
+
+  async createFavoriteList(list: InsertFavoriteList): Promise<FavoriteList> {
+    const [newList] = await db.insert(favoriteLists).values(list).returning();
+    return newList;
+  }
+
+  async updateFavoriteList(id: string, updates: Partial<InsertFavoriteList>): Promise<FavoriteList | undefined> {
+    const [updated] = await db.update(favoriteLists)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(favoriteLists.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async deleteFavoriteList(id: string): Promise<boolean> {
+    await db.delete(favoriteListItems).where(eq(favoriteListItems.listId, id));
+    await db.delete(favoriteListShares).where(eq(favoriteListShares.listId, id));
+    const result = await db.delete(favoriteLists).where(eq(favoriteLists.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  // ============ FAVORITE LIST ITEMS ============
+  async getFavoriteListItems(listId: string): Promise<FavoriteListItem[]> {
+    return db.select().from(favoriteListItems)
+      .where(eq(favoriteListItems.listId, listId))
+      .orderBy(asc(favoriteListItems.sortOrder));
+  }
+
+  async createFavoriteListItem(item: InsertFavoriteListItem): Promise<FavoriteListItem> {
+    const [newItem] = await db.insert(favoriteListItems).values(item).returning();
+    await this.updateFavoriteListItemCount(item.listId);
+    return newItem;
+  }
+
+  async updateFavoriteListItem(id: string, updates: Partial<InsertFavoriteListItem>): Promise<FavoriteListItem | undefined> {
+    const [updated] = await db.update(favoriteListItems)
+      .set(updates)
+      .where(eq(favoriteListItems.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async deleteFavoriteListItem(id: string): Promise<boolean> {
+    const [item] = await db.select().from(favoriteListItems).where(eq(favoriteListItems.id, id));
+    const result = await db.delete(favoriteListItems).where(eq(favoriteListItems.id, id));
+    if (item) {
+      await this.updateFavoriteListItemCount(item.listId);
+    }
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  async updateFavoriteListItemCount(listId: string): Promise<void> {
+    const [countResult] = await db.select({ count: sql<number>`count(*)` })
+      .from(favoriteListItems)
+      .where(eq(favoriteListItems.listId, listId));
+    
+    await db.update(favoriteLists)
+      .set({ itemCount: Number(countResult?.count || 0), updatedAt: new Date() })
+      .where(eq(favoriteLists.id, listId));
+  }
+
+  // ============ FAVORITE LIST SHARES (RF-79) ============
+  async getFavoriteListShares(listId: string): Promise<FavoriteListShare[]> {
+    return db.select().from(favoriteListShares)
+      .where(eq(favoriteListShares.listId, listId))
+      .orderBy(desc(favoriteListShares.createdAt));
+  }
+
+  async createFavoriteListShare(share: InsertFavoriteListShare): Promise<FavoriteListShare> {
+    const [newShare] = await db.insert(favoriteListShares).values(share).returning();
+    return newShare;
+  }
+
+  async deleteFavoriteListShare(id: string): Promise<boolean> {
+    const result = await db.delete(favoriteListShares).where(eq(favoriteListShares.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  async getSharedListsForUser(userId: string): Promise<FavoriteList[]> {
+    const shares = await db.select({ listId: favoriteListShares.listId })
+      .from(favoriteListShares)
+      .where(eq(favoriteListShares.sharedWithUserId, userId));
+    
+    if (shares.length === 0) {
+      return [];
+    }
+    
+    const listIds = shares.map(s => s.listId);
+    return db.select().from(favoriteLists)
+      .where(sql`${favoriteLists.id} IN (${sql.join(listIds.map(id => sql`${id}`), sql`, `)})`)
+      .orderBy(desc(favoriteLists.updatedAt));
   }
 }
 

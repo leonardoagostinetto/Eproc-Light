@@ -1109,3 +1109,126 @@ export type Order = typeof orders.$inferSelect;
 export const insertOrderItemSchema = createInsertSchema(orderItems).omit({ id: true, createdAt: true });
 export type InsertOrderItem = z.infer<typeof insertOrderItemSchema>;
 export type OrderItem = typeof orderItems.$inferSelect;
+
+// ============ REQUEST TEMPLATES (RF-75) ============
+export const requestTemplates = pgTable("request_templates", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id", { length: 36 }).notNull(),
+  createdById: varchar("created_by_id", { length: 36 }).notNull(),
+  name: varchar("name", { length: 255 }).notNull(),
+  category: varchar("category", { length: 100 }),
+  description: text("description"),
+  type: varchar("type", { length: 50 }).default("rfp"), // rfp, rfq, rfi
+  deliveryLocation: text("delivery_location"),
+  defaultDeadlineDays: integer("default_deadline_days").default(14),
+  isPublic: boolean("is_public").default(false), // visible to all org users
+  usageCount: integer("usage_count").default(0),
+  lastUsedAt: timestamp("last_used_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const requestTemplateItems = pgTable("request_template_items", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  templateId: varchar("template_id", { length: 36 }).notNull(),
+  name: varchar("name", { length: 255 }).notNull(),
+  description: text("description"),
+  category: varchar("category", { length: 100 }),
+  ncmCode: varchar("ncm_code", { length: 20 }),
+  unit: varchar("unit", { length: 50 }).default("unidade"),
+  defaultQuantity: integer("default_quantity").default(1),
+  specifications: text("specifications"),
+  sortOrder: integer("sort_order").default(0),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const requestTemplateRelations = relations(requestTemplates, ({ many }) => ({
+  items: many(requestTemplateItems),
+}));
+
+export const requestTemplateItemsRelations = relations(requestTemplateItems, ({ one }) => ({
+  template: one(requestTemplates, {
+    fields: [requestTemplateItems.templateId],
+    references: [requestTemplates.id],
+  }),
+}));
+
+export const insertRequestTemplateSchema = createInsertSchema(requestTemplates).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertRequestTemplate = z.infer<typeof insertRequestTemplateSchema>;
+export type RequestTemplate = typeof requestTemplates.$inferSelect;
+
+export const insertRequestTemplateItemSchema = createInsertSchema(requestTemplateItems).omit({ id: true, createdAt: true });
+export type InsertRequestTemplateItem = z.infer<typeof insertRequestTemplateItemSchema>;
+export type RequestTemplateItem = typeof requestTemplateItems.$inferSelect;
+
+// ============ FAVORITE LISTS (RF-78, RF-79) ============
+export const favoriteLists = pgTable("favorite_lists", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id", { length: 36 }).notNull(),
+  ownerId: varchar("owner_id", { length: 36 }).notNull(),
+  name: varchar("name", { length: 255 }).notNull(),
+  description: text("description"),
+  isPublic: boolean("is_public").default(false), // visible to all org users
+  allowSharing: boolean("allow_sharing").default(true), // can be shared with specific users
+  itemCount: integer("item_count").default(0),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const favoriteListItems = pgTable("favorite_list_items", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  listId: varchar("list_id", { length: 36 }).notNull(),
+  productId: varchar("product_id", { length: 36 }), // reference to catalog product if exists
+  productName: varchar("product_name", { length: 255 }).notNull(),
+  productCategory: varchar("product_category", { length: 100 }),
+  ncmCode: varchar("ncm_code", { length: 20 }),
+  unit: varchar("unit", { length: 50 }).default("unidade"),
+  defaultQuantity: integer("default_quantity").default(1),
+  preferredSupplierId: varchar("preferred_supplier_id", { length: 36 }),
+  preferredSupplierName: varchar("preferred_supplier_name", { length: 255 }),
+  lastKnownPrice: numeric("last_known_price", { precision: 15, scale: 2 }),
+  lastPriceUpdatedAt: timestamp("last_price_updated_at"),
+  notes: text("notes"),
+  sortOrder: integer("sort_order").default(0),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const favoriteListShares = pgTable("favorite_list_shares", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  listId: varchar("list_id", { length: 36 }).notNull(),
+  sharedWithUserId: varchar("shared_with_user_id", { length: 36 }).notNull(),
+  permission: varchar("permission", { length: 20 }).default("view").notNull(), // view, edit
+  sharedById: varchar("shared_by_id", { length: 36 }).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const favoriteListRelations = relations(favoriteLists, ({ many }) => ({
+  items: many(favoriteListItems),
+  shares: many(favoriteListShares),
+}));
+
+export const favoriteListItemsRelations = relations(favoriteListItems, ({ one }) => ({
+  list: one(favoriteLists, {
+    fields: [favoriteListItems.listId],
+    references: [favoriteLists.id],
+  }),
+}));
+
+export const favoriteListSharesRelations = relations(favoriteListShares, ({ one }) => ({
+  list: one(favoriteLists, {
+    fields: [favoriteListShares.listId],
+    references: [favoriteLists.id],
+  }),
+}));
+
+export const insertFavoriteListSchema = createInsertSchema(favoriteLists).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertFavoriteList = z.infer<typeof insertFavoriteListSchema>;
+export type FavoriteList = typeof favoriteLists.$inferSelect;
+
+export const insertFavoriteListItemSchema = createInsertSchema(favoriteListItems).omit({ id: true, createdAt: true });
+export type InsertFavoriteListItem = z.infer<typeof insertFavoriteListItemSchema>;
+export type FavoriteListItem = typeof favoriteListItems.$inferSelect;
+
+export const insertFavoriteListShareSchema = createInsertSchema(favoriteListShares).omit({ id: true, createdAt: true });
+export type InsertFavoriteListShare = z.infer<typeof insertFavoriteListShareSchema>;
+export type FavoriteListShare = typeof favoriteListShares.$inferSelect;

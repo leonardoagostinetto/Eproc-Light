@@ -30,6 +30,11 @@ import {
   insertBudgetSchema,
   insertProjectSchema,
   insertBudgetSettingsSchema,
+  insertRequestTemplateSchema,
+  insertRequestTemplateItemSchema,
+  insertFavoriteListSchema,
+  insertFavoriteListItemSchema,
+  insertFavoriteListShareSchema,
 } from "@shared/schema";
 import { wsServer } from "./websocket";
 import { hasPermission, type Permission } from "@shared/permissions";
@@ -4689,6 +4694,563 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
     } catch (error) {
       console.error("Error updating budget settings:", error);
       res.status(400).json({ error: "Invalid budget settings data" });
+    }
+  });
+
+  // ============ REQUEST TEMPLATES (RF-74, RF-75) ============
+
+  // GET /api/request-templates - List templates
+  app.get("/api/request-templates", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { category, createdById, isPublic } = req.query;
+      const filters: any = {};
+      if (category) filters.category = category as string;
+      if (createdById) filters.createdById = createdById as string;
+      if (isPublic !== undefined) filters.isPublic = isPublic === 'true';
+      
+      const templates = await storage.listRequestTemplates(req.organizationId!, filters);
+      res.json(templates);
+    } catch (error) {
+      console.error("Error fetching request templates:", error);
+      res.status(500).json({ error: "Failed to fetch request templates" });
+    }
+  });
+
+  // POST /api/request-templates - Create template
+  app.post("/api/request-templates", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { items, ...templateData } = req.body;
+      const validated = insertRequestTemplateSchema.parse({
+        ...templateData,
+        organizationId: req.organizationId,
+        createdById: req.appUser!.id,
+      });
+      
+      const template = await storage.createRequestTemplate(validated);
+      
+      if (items && Array.isArray(items)) {
+        for (const item of items) {
+          const itemValidated = insertRequestTemplateItemSchema.parse({
+            ...item,
+            templateId: template.id,
+          });
+          await storage.createRequestTemplateItem(itemValidated);
+        }
+      }
+      
+      const templateItems = await storage.getRequestTemplateItems(template.id);
+      res.status(201).json({ ...template, items: templateItems });
+    } catch (error) {
+      console.error("Error creating request template:", error);
+      res.status(400).json({ error: "Invalid request template data" });
+    }
+  });
+
+  // GET /api/request-templates/:id - Get template with items
+  app.get("/api/request-templates/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const template = await storage.getRequestTemplate(req.params.id as string);
+      if (!template) {
+        return res.status(404).json({ error: "Template not found" });
+      }
+      if (template.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const items = await storage.getRequestTemplateItems(template.id);
+      res.json({ ...template, items });
+    } catch (error) {
+      console.error("Error fetching request template:", error);
+      res.status(500).json({ error: "Failed to fetch request template" });
+    }
+  });
+
+  // PUT /api/request-templates/:id - Update template
+  app.put("/api/request-templates/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const existingTemplate = await storage.getRequestTemplate(req.params.id as string);
+      if (!existingTemplate) {
+        return res.status(404).json({ error: "Template not found" });
+      }
+      if (existingTemplate.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const { items, ...templateData } = req.body;
+      const partialSchema = insertRequestTemplateSchema.partial();
+      const validated = partialSchema.parse(templateData);
+      
+      const template = await storage.updateRequestTemplate(req.params.id as string, validated);
+      
+      if (items && Array.isArray(items)) {
+        await storage.deleteRequestTemplateItems(template!.id);
+        for (const item of items) {
+          const itemValidated = insertRequestTemplateItemSchema.parse({
+            ...item,
+            templateId: template!.id,
+          });
+          await storage.createRequestTemplateItem(itemValidated);
+        }
+      }
+      
+      const templateItems = await storage.getRequestTemplateItems(template!.id);
+      res.json({ ...template, items: templateItems });
+    } catch (error) {
+      console.error("Error updating request template:", error);
+      res.status(400).json({ error: "Invalid request template data" });
+    }
+  });
+
+  // DELETE /api/request-templates/:id - Delete template
+  app.delete("/api/request-templates/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const existingTemplate = await storage.getRequestTemplate(req.params.id as string);
+      if (!existingTemplate) {
+        return res.status(404).json({ error: "Template not found" });
+      }
+      if (existingTemplate.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const deleted = await storage.deleteRequestTemplate(req.params.id as string);
+      res.json({ success: deleted });
+    } catch (error) {
+      console.error("Error deleting request template:", error);
+      res.status(500).json({ error: "Failed to delete request template" });
+    }
+  });
+
+  // POST /api/request-templates/:id/use - Create new request from template (RF-74)
+  app.post("/api/request-templates/:id/use", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const template = await storage.getRequestTemplate(req.params.id as string);
+      if (!template) {
+        return res.status(404).json({ error: "Template not found" });
+      }
+      if (template.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const templateItems = await storage.getRequestTemplateItems(template.id);
+      
+      const year = new Date().getFullYear();
+      const existingRequests = await storage.listRequests(req.organizationId!);
+      const nextCode = `RFP-${year}-${String(existingRequests.length + 1).padStart(3, '0')}`;
+      
+      const deadline = template.defaultDeadlineDays 
+        ? new Date(Date.now() + template.defaultDeadlineDays * 24 * 60 * 60 * 1000)
+        : undefined;
+      
+      const requestData = {
+        organizationId: req.organizationId!,
+        createdById: req.appUser!.id,
+        code: nextCode,
+        title: req.body.title || `Requisição baseada em: ${template.name}`,
+        description: req.body.description || template.description,
+        type: template.type || 'rfp',
+        deliveryLocation: template.deliveryLocation,
+        deadline: deadline,
+        visibility: 'private',
+        status: 'draft',
+        currency: 'BRL',
+      };
+      
+      const newRequest = await storage.createRequest(requestData as any);
+      
+      for (const templateItem of templateItems) {
+        const requestItemData = {
+          requestId: newRequest.id,
+          name: templateItem.name,
+          description: templateItem.description,
+          category: templateItem.category,
+          ncmCode: templateItem.ncmCode,
+          quantity: templateItem.defaultQuantity || 1,
+          unit: templateItem.unit || 'Unidade',
+          specifications: templateItem.specifications ? { details: templateItem.specifications } : undefined,
+        };
+        await storage.createRequestItem(requestItemData as any);
+      }
+      
+      await storage.incrementTemplateUsage(template.id);
+      
+      const items = await storage.listRequestItems(newRequest.id);
+      res.status(201).json({ ...newRequest, items });
+    } catch (error) {
+      console.error("Error creating request from template:", error);
+      res.status(500).json({ error: "Failed to create request from template" });
+    }
+  });
+
+  // POST /api/requests/:id/save-as-template - Save existing request as template (RF-75)
+  app.post("/api/requests/:id/save-as-template", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const request = await storage.getRequest(req.params.id as string);
+      if (!request) {
+        return res.status(404).json({ error: "Request not found" });
+      }
+      if (request.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const requestItems = await storage.listRequestItems(request.id);
+      
+      const templateData = insertRequestTemplateSchema.parse({
+        organizationId: req.organizationId,
+        createdById: req.appUser!.id,
+        name: req.body.name || `Template: ${request.title}`,
+        category: req.body.category,
+        description: req.body.description || request.description,
+        type: request.type,
+        deliveryLocation: request.deliveryLocation,
+        defaultDeadlineDays: req.body.defaultDeadlineDays || 14,
+        isPublic: req.body.isPublic || false,
+      });
+      
+      const template = await storage.createRequestTemplate(templateData);
+      
+      for (let i = 0; i < requestItems.length; i++) {
+        const item = requestItems[i];
+        const templateItemData = insertRequestTemplateItemSchema.parse({
+          templateId: template.id,
+          name: item.name,
+          description: item.description,
+          category: item.category,
+          ncmCode: item.ncmCode,
+          unit: item.unit,
+          defaultQuantity: item.quantity,
+          specifications: item.specifications ? JSON.stringify(item.specifications) : undefined,
+          sortOrder: i,
+        });
+        await storage.createRequestTemplateItem(templateItemData);
+      }
+      
+      const templateItems = await storage.getRequestTemplateItems(template.id);
+      res.status(201).json({ ...template, items: templateItems });
+    } catch (error) {
+      console.error("Error saving request as template:", error);
+      res.status(400).json({ error: "Failed to save request as template" });
+    }
+  });
+
+  // ============ FAVORITE LISTS (RF-78, RF-79) ============
+
+  // GET /api/favorite-lists - List user's favorite lists (owned + shared + public)
+  app.get("/api/favorite-lists", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const lists = await storage.listFavoriteLists(req.organizationId!, req.appUser!.id);
+      res.json(lists);
+    } catch (error) {
+      console.error("Error fetching favorite lists:", error);
+      res.status(500).json({ error: "Failed to fetch favorite lists" });
+    }
+  });
+
+  // POST /api/favorite-lists - Create new favorite list
+  app.post("/api/favorite-lists", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const validated = insertFavoriteListSchema.parse({
+        ...req.body,
+        organizationId: req.organizationId,
+        ownerId: req.appUser!.id,
+      });
+      
+      const list = await storage.createFavoriteList(validated);
+      res.status(201).json(list);
+    } catch (error) {
+      console.error("Error creating favorite list:", error);
+      res.status(400).json({ error: "Invalid favorite list data" });
+    }
+  });
+
+  // GET /api/favorite-lists/:id - Get list with items
+  app.get("/api/favorite-lists/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const list = await storage.getFavoriteList(req.params.id as string);
+      if (!list) {
+        return res.status(404).json({ error: "Favorite list not found" });
+      }
+      if (list.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const canAccess = list.ownerId === req.appUser!.id || 
+        list.isPublic || 
+        (await storage.getFavoriteListShares(list.id)).some(s => s.sharedWithUserId === req.appUser!.id);
+      
+      if (!canAccess) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const items = await storage.getFavoriteListItems(list.id);
+      const shares = await storage.getFavoriteListShares(list.id);
+      res.json({ ...list, items, shares });
+    } catch (error) {
+      console.error("Error fetching favorite list:", error);
+      res.status(500).json({ error: "Failed to fetch favorite list" });
+    }
+  });
+
+  // PUT /api/favorite-lists/:id - Update list
+  app.put("/api/favorite-lists/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const existingList = await storage.getFavoriteList(req.params.id as string);
+      if (!existingList) {
+        return res.status(404).json({ error: "Favorite list not found" });
+      }
+      if (existingList.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const shares = await storage.getFavoriteListShares(existingList.id);
+      const canEdit = existingList.ownerId === req.appUser!.id ||
+        shares.some(s => s.sharedWithUserId === req.appUser!.id && s.permission === 'edit');
+      
+      if (!canEdit) {
+        return res.status(403).json({ error: "No edit permission" });
+      }
+      
+      const partialSchema = insertFavoriteListSchema.partial();
+      const validated = partialSchema.parse(req.body);
+      const list = await storage.updateFavoriteList(req.params.id as string, validated);
+      res.json(list);
+    } catch (error) {
+      console.error("Error updating favorite list:", error);
+      res.status(400).json({ error: "Invalid favorite list data" });
+    }
+  });
+
+  // DELETE /api/favorite-lists/:id - Delete list
+  app.delete("/api/favorite-lists/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const existingList = await storage.getFavoriteList(req.params.id as string);
+      if (!existingList) {
+        return res.status(404).json({ error: "Favorite list not found" });
+      }
+      if (existingList.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      if (existingList.ownerId !== req.appUser!.id) {
+        return res.status(403).json({ error: "Only the owner can delete this list" });
+      }
+      
+      const deleted = await storage.deleteFavoriteList(req.params.id as string);
+      res.json({ success: deleted });
+    } catch (error) {
+      console.error("Error deleting favorite list:", error);
+      res.status(500).json({ error: "Failed to delete favorite list" });
+    }
+  });
+
+  // POST /api/favorite-lists/:id/items - Add item to list
+  app.post("/api/favorite-lists/:id/items", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const list = await storage.getFavoriteList(req.params.id as string);
+      if (!list) {
+        return res.status(404).json({ error: "Favorite list not found" });
+      }
+      if (list.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const shares = await storage.getFavoriteListShares(list.id);
+      const canEdit = list.ownerId === req.appUser!.id ||
+        shares.some(s => s.sharedWithUserId === req.appUser!.id && s.permission === 'edit');
+      
+      if (!canEdit) {
+        return res.status(403).json({ error: "No edit permission" });
+      }
+      
+      const validated = insertFavoriteListItemSchema.parse({
+        ...req.body,
+        listId: list.id,
+      });
+      
+      const item = await storage.createFavoriteListItem(validated);
+      res.status(201).json(item);
+    } catch (error) {
+      console.error("Error adding favorite list item:", error);
+      res.status(400).json({ error: "Invalid favorite list item data" });
+    }
+  });
+
+  // PUT /api/favorite-lists/:id/items/:itemId - Update item
+  app.put("/api/favorite-lists/:id/items/:itemId", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const list = await storage.getFavoriteList(req.params.id as string);
+      if (!list) {
+        return res.status(404).json({ error: "Favorite list not found" });
+      }
+      if (list.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const shares = await storage.getFavoriteListShares(list.id);
+      const canEdit = list.ownerId === req.appUser!.id ||
+        shares.some(s => s.sharedWithUserId === req.appUser!.id && s.permission === 'edit');
+      
+      if (!canEdit) {
+        return res.status(403).json({ error: "No edit permission" });
+      }
+      
+      const partialSchema = insertFavoriteListItemSchema.partial();
+      const validated = partialSchema.parse(req.body);
+      const item = await storage.updateFavoriteListItem(req.params.itemId as string, validated);
+      
+      if (!item) {
+        return res.status(404).json({ error: "Item not found" });
+      }
+      res.json(item);
+    } catch (error) {
+      console.error("Error updating favorite list item:", error);
+      res.status(400).json({ error: "Invalid favorite list item data" });
+    }
+  });
+
+  // DELETE /api/favorite-lists/:id/items/:itemId - Remove item from list
+  app.delete("/api/favorite-lists/:id/items/:itemId", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const list = await storage.getFavoriteList(req.params.id as string);
+      if (!list) {
+        return res.status(404).json({ error: "Favorite list not found" });
+      }
+      if (list.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const shares = await storage.getFavoriteListShares(list.id);
+      const canEdit = list.ownerId === req.appUser!.id ||
+        shares.some(s => s.sharedWithUserId === req.appUser!.id && s.permission === 'edit');
+      
+      if (!canEdit) {
+        return res.status(403).json({ error: "No edit permission" });
+      }
+      
+      const deleted = await storage.deleteFavoriteListItem(req.params.itemId as string);
+      res.json({ success: deleted });
+    } catch (error) {
+      console.error("Error deleting favorite list item:", error);
+      res.status(500).json({ error: "Failed to delete favorite list item" });
+    }
+  });
+
+  // POST /api/favorite-lists/:id/share - Share list with user (RF-79)
+  app.post("/api/favorite-lists/:id/share", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const list = await storage.getFavoriteList(req.params.id as string);
+      if (!list) {
+        return res.status(404).json({ error: "Favorite list not found" });
+      }
+      if (list.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      if (list.ownerId !== req.appUser!.id) {
+        return res.status(403).json({ error: "Only the owner can share this list" });
+      }
+      if (!list.allowSharing) {
+        return res.status(400).json({ error: "Sharing is disabled for this list" });
+      }
+      
+      const { userId, permission = 'view' } = req.body;
+      if (!userId) {
+        return res.status(400).json({ error: "userId is required" });
+      }
+      
+      const targetUser = await storage.getUser(userId);
+      if (!targetUser || targetUser.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "User not found in organization" });
+      }
+      
+      const existingShares = await storage.getFavoriteListShares(list.id);
+      if (existingShares.some(s => s.sharedWithUserId === userId)) {
+        return res.status(400).json({ error: "List is already shared with this user" });
+      }
+      
+      const validated = insertFavoriteListShareSchema.parse({
+        listId: list.id,
+        sharedWithUserId: userId,
+        permission: permission,
+        sharedById: req.appUser!.id,
+      });
+      
+      const share = await storage.createFavoriteListShare(validated);
+      res.status(201).json(share);
+    } catch (error) {
+      console.error("Error sharing favorite list:", error);
+      res.status(400).json({ error: "Failed to share favorite list" });
+    }
+  });
+
+  // DELETE /api/favorite-lists/:id/share/:shareId - Remove share
+  app.delete("/api/favorite-lists/:id/share/:shareId", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const list = await storage.getFavoriteList(req.params.id as string);
+      if (!list) {
+        return res.status(404).json({ error: "Favorite list not found" });
+      }
+      if (list.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      if (list.ownerId !== req.appUser!.id) {
+        return res.status(403).json({ error: "Only the owner can manage shares" });
+      }
+      
+      const deleted = await storage.deleteFavoriteListShare(req.params.shareId as string);
+      res.json({ success: deleted });
+    } catch (error) {
+      console.error("Error removing favorite list share:", error);
+      res.status(500).json({ error: "Failed to remove share" });
+    }
+  });
+
+  // POST /api/favorite-lists/:id/add-to-cart - Add all items to cart
+  app.post("/api/favorite-lists/:id/add-to-cart", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const list = await storage.getFavoriteList(req.params.id as string);
+      if (!list) {
+        return res.status(404).json({ error: "Favorite list not found" });
+      }
+      if (list.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const canAccess = list.ownerId === req.appUser!.id || 
+        list.isPublic || 
+        (await storage.getFavoriteListShares(list.id)).some(s => s.sharedWithUserId === req.appUser!.id);
+      
+      if (!canAccess) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const items = await storage.getFavoriteListItems(list.id);
+      const addedItems = [];
+      
+      for (const item of items) {
+        const cartItemData = insertCartItemSchema.parse({
+          userId: req.appUser!.id,
+          organizationId: req.organizationId,
+          productId: item.productId,
+          productName: item.productName,
+          productCategory: item.productCategory,
+          productNcmCode: item.ncmCode,
+          quantity: item.defaultQuantity || 1,
+          unitPrice: item.lastKnownPrice || '0',
+          supplierId: item.preferredSupplierId,
+          supplierName: item.preferredSupplierName,
+          hasContract: false,
+          mode: 'checkout',
+        });
+        const cartItem = await storage.addToCart(cartItemData);
+        addedItems.push(cartItem);
+      }
+      
+      res.status(201).json({ 
+        success: true, 
+        message: `${addedItems.length} items added to cart`,
+        items: addedItems 
+      });
+    } catch (error) {
+      console.error("Error adding favorite list items to cart:", error);
+      res.status(500).json({ error: "Failed to add items to cart" });
     }
   });
 
