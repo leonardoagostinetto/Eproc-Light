@@ -1537,3 +1537,72 @@ export const contractAlerts = pgTable("contract_alerts", {
 export const insertContractAlertSchema = createInsertSchema(contractAlerts).omit({ id: true, createdAt: true });
 export type InsertContractAlert = z.infer<typeof insertContractAlertSchema>;
 export type ContractAlert = typeof contractAlerts.$inferSelect;
+
+// ============ REVERSE AUCTIONS (RF-18) ============
+export const reverseAuctions = pgTable("reverse_auctions", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id", { length: 36 }).notNull(),
+  requestId: varchar("request_id", { length: 36 }).notNull(),
+  createdById: varchar("created_by_id", { length: 36 }).notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  status: varchar("status", { length: 20 }).notNull().default("draft"), // draft, scheduled, active, paused, completed, cancelled
+  auctionType: varchar("auction_type", { length: 20 }).notNull().default("english_reverse"), // english_reverse, sealed_bid, dutch_reverse
+  startingPrice: decimal("starting_price", { precision: 15, scale: 2 }).notNull(),
+  currentLowestBid: decimal("current_lowest_bid", { precision: 15, scale: 2 }),
+  minimumDecrement: decimal("minimum_decrement", { precision: 15, scale: 2 }).default("0.01"),
+  decrementType: varchar("decrement_type", { length: 20 }).notNull().default("value"), // value, percentage
+  currency: varchar("currency", { length: 3 }).notNull().default("BRL"),
+  startTime: timestamp("start_time").notNull(),
+  endTime: timestamp("end_time").notNull(),
+  originalEndTime: timestamp("original_end_time").notNull(),
+  autoExtend: boolean("auto_extend").default(true),
+  extensionMinutes: integer("extension_minutes").default(5),
+  extensionTriggerMinutes: integer("extension_trigger_minutes").default(2),
+  maxExtensions: integer("max_extensions").default(10),
+  extensionsUsed: integer("extensions_used").default(0),
+  reservePrice: decimal("reserve_price", { precision: 15, scale: 2 }),
+  winnerId: varchar("winner_id", { length: 36 }),
+  totalBids: integer("total_bids").default(0),
+  totalParticipants: integer("total_participants").default(0),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertReverseAuctionSchema = createInsertSchema(reverseAuctions).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertReverseAuction = z.infer<typeof insertReverseAuctionSchema>;
+export type ReverseAuction = typeof reverseAuctions.$inferSelect;
+
+// Auction bids
+export const auctionBids = pgTable("auction_bids", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  auctionId: varchar("auction_id", { length: 36 }).notNull(),
+  supplierId: varchar("supplier_id", { length: 36 }).notNull(), // company id
+  supplierUserId: varchar("supplier_user_id", { length: 36 }).notNull(), // user who placed bid
+  bidAmount: decimal("bid_amount", { precision: 15, scale: 2 }).notNull(),
+  previousBidAmount: decimal("previous_bid_amount", { precision: 15, scale: 2 }),
+  rank: integer("rank"),
+  notes: text("notes"),
+  isAutoBid: boolean("is_auto_bid").default(false),
+  isWinning: boolean("is_winning").default(false),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertAuctionBidSchema = createInsertSchema(auctionBids).omit({ id: true, createdAt: true });
+export type InsertAuctionBid = z.infer<typeof insertAuctionBidSchema>;
+export type AuctionBid = typeof auctionBids.$inferSelect;
+
+// Auction participants (invited/registered suppliers)
+export const auctionParticipants = pgTable("auction_participants", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  auctionId: varchar("auction_id", { length: 36 }).notNull(),
+  supplierId: varchar("supplier_id", { length: 36 }).notNull(),
+  status: varchar("status", { length: 20 }).notNull().default("invited"), // invited, accepted, declined, disqualified
+  invitedAt: timestamp("invited_at").defaultNow().notNull(),
+  respondedAt: timestamp("responded_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertAuctionParticipantSchema = createInsertSchema(auctionParticipants).omit({ id: true, createdAt: true });
+export type InsertAuctionParticipant = z.infer<typeof insertAuctionParticipantSchema>;
+export type AuctionParticipant = typeof auctionParticipants.$inferSelect;

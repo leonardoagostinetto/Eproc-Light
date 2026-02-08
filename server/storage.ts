@@ -156,6 +156,15 @@ import {
   type InsertContractProduct,
   type ContractAlert,
   type InsertContractAlert,
+  reverseAuctions,
+  auctionBids,
+  auctionParticipants,
+  type ReverseAuction,
+  type InsertReverseAuction,
+  type AuctionBid,
+  type InsertAuctionBid,
+  type AuctionParticipant,
+  type InsertAuctionParticipant,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql, asc, ilike, gte, lte, or } from "drizzle-orm";
@@ -566,6 +575,24 @@ export interface IStorage {
   createContractAlert(data: InsertContractAlert): Promise<ContractAlert>;
   acknowledgeContractAlert(id: string, userId: string): Promise<ContractAlert | undefined>;
   getExpiringContracts(organizationId: string, daysAhead: number): Promise<SupplierContract[]>;
+
+  // ============ REVERSE AUCTIONS (RF-18) ============
+  createReverseAuction(data: InsertReverseAuction): Promise<ReverseAuction>;
+  getReverseAuction(id: string): Promise<ReverseAuction | undefined>;
+  getReverseAuctions(organizationId: string): Promise<ReverseAuction[]>;
+  getActiveAuctions(): Promise<ReverseAuction[]>;
+  updateReverseAuction(id: string, data: Partial<InsertReverseAuction>): Promise<ReverseAuction | undefined>;
+  
+  // Auction Bids
+  createAuctionBid(data: InsertAuctionBid): Promise<AuctionBid>;
+  getAuctionBids(auctionId: string): Promise<AuctionBid[]>;
+  getLowestBid(auctionId: string): Promise<AuctionBid | undefined>;
+  getSupplierBids(auctionId: string, supplierId: string): Promise<AuctionBid[]>;
+  
+  // Auction Participants
+  addAuctionParticipant(data: InsertAuctionParticipant): Promise<AuctionParticipant>;
+  getAuctionParticipants(auctionId: string): Promise<AuctionParticipant[]>;
+  updateParticipantStatus(id: string, status: string): Promise<AuctionParticipant | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -3109,6 +3136,84 @@ export class DatabaseStorage implements IStorage {
         lte(supplierContracts.endDate, futureDate)
       ))
       .orderBy(asc(supplierContracts.endDate));
+  }
+
+  // ============ REVERSE AUCTIONS (RF-18) ============
+  async createReverseAuction(data: InsertReverseAuction): Promise<ReverseAuction> {
+    const [created] = await db.insert(reverseAuctions).values(data).returning();
+    return created;
+  }
+
+  async getReverseAuction(id: string): Promise<ReverseAuction | undefined> {
+    const [auction] = await db.select().from(reverseAuctions).where(eq(reverseAuctions.id, id));
+    return auction || undefined;
+  }
+
+  async getReverseAuctions(organizationId: string): Promise<ReverseAuction[]> {
+    return db.select().from(reverseAuctions)
+      .where(eq(reverseAuctions.organizationId, organizationId))
+      .orderBy(desc(reverseAuctions.createdAt));
+  }
+
+  async getActiveAuctions(): Promise<ReverseAuction[]> {
+    return db.select().from(reverseAuctions)
+      .where(eq(reverseAuctions.status, 'active'))
+      .orderBy(asc(reverseAuctions.endTime));
+  }
+
+  async updateReverseAuction(id: string, data: Partial<InsertReverseAuction>): Promise<ReverseAuction | undefined> {
+    const [updated] = await db.update(reverseAuctions)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(reverseAuctions.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async createAuctionBid(data: InsertAuctionBid): Promise<AuctionBid> {
+    const [created] = await db.insert(auctionBids).values(data).returning();
+    return created;
+  }
+
+  async getAuctionBids(auctionId: string): Promise<AuctionBid[]> {
+    return db.select().from(auctionBids)
+      .where(eq(auctionBids.auctionId, auctionId))
+      .orderBy(asc(auctionBids.bidAmount));
+  }
+
+  async getLowestBid(auctionId: string): Promise<AuctionBid | undefined> {
+    const [bid] = await db.select().from(auctionBids)
+      .where(eq(auctionBids.auctionId, auctionId))
+      .orderBy(asc(auctionBids.bidAmount))
+      .limit(1);
+    return bid || undefined;
+  }
+
+  async getSupplierBids(auctionId: string, supplierId: string): Promise<AuctionBid[]> {
+    return db.select().from(auctionBids)
+      .where(and(
+        eq(auctionBids.auctionId, auctionId),
+        eq(auctionBids.supplierId, supplierId)
+      ))
+      .orderBy(desc(auctionBids.createdAt));
+  }
+
+  async addAuctionParticipant(data: InsertAuctionParticipant): Promise<AuctionParticipant> {
+    const [created] = await db.insert(auctionParticipants).values(data).returning();
+    return created;
+  }
+
+  async getAuctionParticipants(auctionId: string): Promise<AuctionParticipant[]> {
+    return db.select().from(auctionParticipants)
+      .where(eq(auctionParticipants.auctionId, auctionId))
+      .orderBy(desc(auctionParticipants.createdAt));
+  }
+
+  async updateParticipantStatus(id: string, status: string): Promise<AuctionParticipant | undefined> {
+    const [updated] = await db.update(auctionParticipants)
+      .set({ status, respondedAt: new Date() })
+      .where(eq(auctionParticipants.id, id))
+      .returning();
+    return updated || undefined;
   }
 }
 
