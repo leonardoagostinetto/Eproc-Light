@@ -179,3 +179,19 @@
     @apply font-heading tracking-tight text-foreground font-bold;
   }
 }
+
+@media (max-width: 768px) {
+  .mobile-table-wrapper {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  
+  .mobile-stack {
+    flex-direction: column !important;
+  }
+  
+  .mobile-full-width {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+}

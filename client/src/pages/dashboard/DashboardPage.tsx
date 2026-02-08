@@ -113,10 +113,10 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-heading font-bold text-foreground" data-testid="text-dashboard-title">Dashboard</h1>
-          <p className="text-muted-foreground">Visão geral das suas atividades de compras.</p>
+          <h1 className="text-2xl sm:text-3xl font-heading font-bold text-foreground" data-testid="text-dashboard-title">Dashboard</h1>
+          <p className="text-muted-foreground text-sm sm:text-base">Visão geral das suas atividades de compras.</p>
         </div>
         <div className="flex items-center gap-2">
            <Button variant="outline" data-testid="button-export-report">Exportar Relatório</Button>
@@ -126,7 +126,7 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
         <Card className="hover:shadow-md transition-shadow" data-testid="card-total-requests">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total de Requisições</CardTitle>
@@ -189,8 +189,8 @@ export default function DashboardPage() {
         </Card>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
-        <Card className="col-span-4 shadow-sm">
+      <div className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-7">
+        <Card className="md:col-span-2 lg:col-span-4 shadow-sm">
           <CardHeader>
             <CardTitle>Volume de Requisições & Savings</CardTitle>
             <CardDescription>
@@ -242,7 +242,7 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
 
-        <Card className="col-span-3 shadow-sm">
+        <Card className="md:col-span-2 lg:col-span-3 shadow-sm">
           <CardHeader>
             <CardTitle>Gastos por Categoria</CardTitle>
             <CardDescription>Distribuição de requisições por categoria no período.</CardDescription>
@@ -280,6 +280,7 @@ export default function DashboardPage() {
           </Link>
         </CardHeader>
         <CardContent>
+          <div className="overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
@@ -338,6 +339,7 @@ export default function DashboardPage() {
               )}
             </TableBody>
           </Table>
+          </div>
         </CardContent>
       </Card>
     </div>

@@ -147,6 +147,7 @@ export default function ProposalsPage() {
           </div>
         </CardHeader>
         <CardContent>
+          <div className="overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
@@ -221,6 +222,7 @@ export default function ProposalsPage() {
               )}
             </TableBody>
           </Table>
+          </div>
 
           <div className="flex items-center justify-between pt-4">
             <p className="text-sm text-muted-foreground">

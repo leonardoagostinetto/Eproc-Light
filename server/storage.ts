@@ -416,6 +416,7 @@ export interface IStorage {
   deleteBudget(id: string): Promise<boolean>;
   getBudgetSummary(organizationId: string, costCenterId?: string, year?: number): Promise<{ total: number; committed: number; spent: number; available: number; utilizationPercent: number }>;
   calculateBudgetForRequest(organizationId: string, costCenterId: string, estimatedValue: number): Promise<{ currentAvailable: number; afterRequest: number; utilizationPercent: number; exceedsBudget: boolean; warningLevel: 'none' | 'warning' | 'critical' }>;
+  calculateBudgetImpact(organizationId: string, requestedAmount: number): Promise<{ exceedsBudget: boolean; currentAvailable: number; afterRequest: number; utilizationPercent: number; status: string; warning: string | null }>;
   
   // ============ PROJECTS (RF-72) ============
   getProject(id: string): Promise<Project | undefined>;
@@ -2037,6 +2038,32 @@ export class DatabaseStorage implements IStorage {
     }
     
     return { currentAvailable, afterRequest, utilizationPercent, exceedsBudget, warningLevel };
+  }
+
+  async calculateBudgetImpact(organizationId: string, requestedAmount: number): Promise<{ exceedsBudget: boolean; currentAvailable: number; afterRequest: number; utilizationPercent: number; status: string; warning: string | null }> {
+    const summary = await this.getBudgetSummary(organizationId, undefined, new Date().getFullYear());
+    const settings = await this.getBudgetSettings(organizationId);
+
+    const currentAvailable = summary.available;
+    const afterRequest = currentAvailable - requestedAmount;
+    const newCommitted = summary.committed + requestedAmount;
+    const utilizationPercent = summary.total > 0 ? ((newCommitted + summary.spent) / summary.total) * 100 : 0;
+    const exceedsBudget = afterRequest < 0;
+
+    const warningThreshold = settings?.warningThresholdPercent || 80;
+    const criticalThreshold = settings?.criticalThresholdPercent || 100;
+
+    let status = 'ok';
+    let warning: string | null = null;
+    if (utilizationPercent >= criticalThreshold) {
+      status = 'critical';
+      warning = `Orçamento em nível crítico: ${utilizationPercent.toFixed(1)}% utilizado`;
+    } else if (utilizationPercent >= warningThreshold) {
+      status = 'warning';
+      warning = `Orçamento em nível de alerta: ${utilizationPercent.toFixed(1)}% utilizado`;
+    }
+
+    return { exceedsBudget, currentAvailable, afterRequest, utilizationPercent, status, warning };
   }
 
   // ============ PROJECTS (RF-72) ============

@@ -2,7 +2,7 @@ import type { Express, Request, Response, NextFunction, RequestHandler } from "e
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { db } from "./db";
-import { sql } from "drizzle-orm";
+import { sql, eq, and, gt, lt, gte, lte, desc, inArray } from "drizzle-orm";
 import { isAuthenticated } from "./replit_integrations/auth";
 import OpenAI from "openai";
 import { z } from "zod";
@@ -54,6 +54,13 @@ import {
   insertReverseAuctionSchema,
   insertAuctionBidSchema,
   insertAuctionParticipantSchema,
+  requests,
+  notifications,
+  proposals,
+  supplierQuestionnaireAssignments,
+  budgets,
+  orders,
+  companies,
 } from "@shared/schema";
 import { wsServer } from "./websocket";
 import { hasPermission, type Permission } from "@shared/permissions";
@@ -781,6 +788,38 @@ export async function registerRoutes(
       if (!existingRequest || existingRequest.organizationId !== req.organizationId) {
         return res.status(404).json({ error: "Request not found" });
       }
+
+      // RF-70: Budget enforcement before publishing
+      let budgetWarning: { message: string; available: number; requested: number; deficit: number } | null = null;
+      const estimatedValue = parseFloat(existingRequest.estimatedValue || "0");
+      if (estimatedValue > 0) {
+        const budgetSettings = await storage.getBudgetSettings(req.organizationId!);
+        if (budgetSettings) {
+          const budgetImpact = await storage.calculateBudgetImpact(req.organizationId!, estimatedValue);
+          if (budgetImpact.exceedsBudget) {
+            if (budgetSettings.blockOnBudgetExceeded) {
+              if (budgetSettings.requireApprovalOnExceed && budgetSettings.allowOverBudgetWithApproval) {
+                budgetWarning = {
+                  message: "Orçamento excedido. Requer aprovação adicional.",
+                  available: budgetImpact.currentAvailable,
+                  requested: estimatedValue,
+                  deficit: Math.abs(budgetImpact.afterRequest),
+                };
+              } else {
+                return res.status(400).json({
+                  error: "Orçamento insuficiente. O valor estimado desta requisição excede o saldo disponível.",
+                  budgetInfo: {
+                    available: budgetImpact.currentAvailable,
+                    requested: estimatedValue,
+                    deficit: Math.abs(budgetImpact.afterRequest),
+                  },
+                });
+              }
+            }
+          }
+        }
+      }
+
       const request = await storage.publishRequest(req.params.id as string);
       
       // Create notification for all organization users about new RFP
@@ -829,7 +868,11 @@ export async function registerRoutes(
         }
       }
       
-      res.json(request);
+      if (budgetWarning) {
+        res.json({ ...request, budgetWarning });
+      } else {
+        res.json(request);
+      }
     } catch (error) {
       console.error("Error publishing request:", error);
       res.status(500).json({ error: "Failed to publish request" });
@@ -5105,6 +5148,33 @@ Determine a melhor estratégia de negociação.`;
         });
       }
       
+      // RF-70: Budget enforcement before checkout
+      const checkoutTotal = checkoutItems.reduce((sum, item) => {
+        return sum + (parseFloat(item.unitPrice) * item.quantity);
+      }, 0);
+      if (checkoutTotal > 0) {
+        const budgetSettings = await storage.getBudgetSettings(organizationId);
+        if (budgetSettings) {
+          const budgetImpact = await storage.calculateBudgetImpact(organizationId, checkoutTotal);
+          if (budgetImpact.exceedsBudget) {
+            if (budgetSettings.blockOnBudgetExceeded) {
+              if (budgetSettings.requireApprovalOnExceed && budgetSettings.allowOverBudgetWithApproval) {
+                // Allow but add warning - don't block
+              } else {
+                return res.status(400).json({
+                  error: "Orçamento insuficiente. O valor estimado desta requisição excede o saldo disponível.",
+                  budgetInfo: {
+                    available: budgetImpact.currentAvailable,
+                    requested: checkoutTotal,
+                    deficit: Math.abs(budgetImpact.afterRequest),
+                  },
+                });
+              }
+            }
+          }
+        }
+      }
+
       const subtotal = checkoutItems.reduce((sum, item) => {
         return sum + (parseFloat(item.unitPrice) * item.quantity);
       }, 0);
@@ -7975,6 +8045,262 @@ Determine a melhor estratégia de negociação.`;
     } catch (error) {
       console.error("Error updating participant:", error);
       res.status(500).json({ error: "Failed to update participant" });
+    }
+  });
+
+  // ============ RF-126: Deadline Cron Job ============
+  const DEADLINE_CHECK_INTERVAL = 60 * 60 * 1000; // 60 minutes
+  const DEADLINE_WINDOW = 48 * 60 * 60 * 1000; // 48 hours
+
+  if (!(global as any).__deadlineCronStarted) {
+  (global as any).__deadlineCronStarted = true;
+  setInterval(async () => {
+    try {
+      console.log("[RF-126] Running deadline check cron job...");
+      const now = new Date();
+      const windowEnd = new Date(Date.now() + DEADLINE_WINDOW);
+
+      // Check requests with approaching deadlines
+      const upcomingDeadlines = await db.select().from(requests)
+        .where(and(
+          eq(requests.status, 'published'),
+          gt(requests.deadline, now),
+          lt(requests.deadline, windowEnd)
+        ));
+
+      console.log(`[RF-126] Found ${upcomingDeadlines.length} requests with approaching deadlines`);
+
+      for (const request of upcomingDeadlines) {
+        const existingNotifications = await db.select().from(notifications)
+          .where(and(
+            eq(notifications.type, 'deadline_reminder'),
+            sql`${notifications.metadata}->>'requestId' = ${request.id}`
+          ));
+
+        if (existingNotifications.length === 0) {
+          await storage.createNotification({
+            organizationId: request.organizationId,
+            userId: request.createdById,
+            type: "deadline_reminder",
+            title: "Prazo Aproximando",
+            message: `A requisição "${request.title}" (${request.code}) tem prazo em menos de 48 horas.`,
+            link: `/requests/${request.id}`,
+            metadata: { requestId: request.id, code: request.code, deadline: request.deadline },
+            read: false,
+          });
+          console.log(`[RF-126] Sent deadline reminder for request ${request.code}`);
+        }
+      }
+
+      // Check proposals with validUntil approaching
+      const upcomingProposals = await db.select().from(proposals)
+        .where(and(
+          eq(proposals.status, 'submitted'),
+          gt(proposals.validUntil, now),
+          lt(proposals.validUntil, windowEnd)
+        ));
+
+      console.log(`[RF-126] Found ${upcomingProposals.length} proposals with approaching validUntil`);
+
+      for (const proposal of upcomingProposals) {
+        const existingNotifications = await db.select().from(notifications)
+          .where(and(
+            eq(notifications.type, 'deadline_reminder'),
+            sql`${notifications.metadata}->>'proposalId' = ${proposal.id}`
+          ));
+
+        if (existingNotifications.length === 0) {
+          const parentRequest = await storage.getRequest(proposal.requestId);
+          if (parentRequest) {
+            await storage.createNotification({
+              organizationId: parentRequest.organizationId,
+              userId: parentRequest.createdById,
+              type: "deadline_reminder",
+              title: "Validade de Proposta Aproximando",
+              message: `A proposta para "${parentRequest.title}" expira em menos de 48 horas.`,
+              link: `/requests/${parentRequest.id}`,
+              metadata: { proposalId: proposal.id, requestId: parentRequest.id },
+              read: false,
+            });
+            console.log(`[RF-126] Sent validity reminder for proposal ${proposal.id}`);
+          }
+        }
+      }
+
+      // Check questionnaire assignments with dueDate approaching
+      const upcomingAssignments = await db.select().from(supplierQuestionnaireAssignments)
+        .where(and(
+          eq(supplierQuestionnaireAssignments.status, 'pending'),
+          gt(supplierQuestionnaireAssignments.dueDate, now),
+          lt(supplierQuestionnaireAssignments.dueDate, windowEnd)
+        ));
+
+      console.log(`[RF-126] Found ${upcomingAssignments.length} questionnaire assignments with approaching dueDate`);
+
+      for (const assignment of upcomingAssignments) {
+        const existingNotifications = await db.select().from(notifications)
+          .where(and(
+            eq(notifications.type, 'deadline_reminder'),
+            sql`${notifications.metadata}->>'assignmentId' = ${assignment.id}`
+          ));
+
+        if (existingNotifications.length === 0) {
+          await storage.createNotification({
+            organizationId: assignment.organizationId,
+            userId: null,
+            type: "deadline_reminder",
+            title: "Prazo de Questionário Aproximando",
+            message: `Um questionário tem prazo de resposta em menos de 48 horas.`,
+            link: `/supplier/questionnaires`,
+            metadata: { assignmentId: assignment.id, templateId: assignment.templateId },
+            read: false,
+          });
+          console.log(`[RF-126] Sent due date reminder for questionnaire assignment ${assignment.id}`);
+        }
+      }
+
+      console.log("[RF-126] Deadline check cron job completed.");
+    } catch (error) {
+      console.error("[RF-126] Error in deadline check cron job:", error);
+    }
+  }, DEADLINE_CHECK_INTERVAL);
+  }
+
+  // ============ REPORTS (RF-127) ============
+
+  app.get("/api/reports/requests", [...protectedRoute, requirePermission('requests:read')], async (req: Request, res: Response) => {
+    try {
+      const { status, dateFrom, dateTo } = req.query;
+      const conditions = [eq(requests.organizationId, req.organizationId!)];
+      if (status && typeof status === 'string') conditions.push(eq(requests.status, status));
+      if (dateFrom) conditions.push(gte(requests.createdAt, new Date(dateFrom as string)));
+      if (dateTo) conditions.push(lte(requests.createdAt, new Date(dateTo as string)));
+
+      const data = await db.select().from(requests).where(and(...conditions)).orderBy(desc(requests.createdAt));
+
+      if (req.query.format === 'csv') {
+        const csvHeader = 'Código,Título,Tipo,Status,Valor Estimado,Moeda,Data Criação,Prazo\n';
+        const csvRows = data.map(r =>
+          `"${r.code}","${r.title}","${r.type}","${r.status}","${r.estimatedValue || 0}","${r.currency}","${r.createdAt?.toISOString().split('T')[0] || ''}","${r.deadline?.toISOString().split('T')[0] || ''}"`
+        ).join('\n');
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename=requisicoes_${new Date().toISOString().split('T')[0]}.csv`);
+        return res.send('\uFEFF' + csvHeader + csvRows);
+      }
+      res.json({ data, total: data.length });
+    } catch (error) {
+      console.error("Error generating requests report:", error);
+      res.status(500).json({ error: "Failed to generate report" });
+    }
+  });
+
+  app.get("/api/reports/proposals", [...protectedRoute, requirePermission('proposals:read')], async (req: Request, res: Response) => {
+    try {
+      const { status, requestId, dateFrom, dateTo } = req.query;
+      const orgRequestIds = (await db.select({ id: requests.id }).from(requests).where(eq(requests.organizationId, req.organizationId!))).map(r => r.id);
+      
+      if (orgRequestIds.length === 0) {
+        if (req.query.format === 'csv') {
+          res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+          return res.send('\uFEFF' + 'Código,Valor Total,Status\n');
+        }
+        return res.json({ data: [], total: 0 });
+      }
+      
+      const conditions: any[] = [inArray(proposals.requestId, orgRequestIds)];
+      if (status && typeof status === 'string') conditions.push(eq(proposals.status, status));
+      if (requestId && typeof requestId === 'string') conditions.push(eq(proposals.requestId, requestId));
+      if (dateFrom) conditions.push(gte(proposals.createdAt, new Date(dateFrom as string)));
+      if (dateTo) conditions.push(lte(proposals.createdAt, new Date(dateTo as string)));
+
+      const data = await db.select().from(proposals).where(and(...conditions)).orderBy(desc(proposals.createdAt));
+
+      if (req.query.format === 'csv') {
+        const csvHeader = 'Código,Valor Total,ICMS Total,IPI Total,Status,Cond. Pagamento,Frete,Custo Frete,Moeda,Data Criação,Válida Até\n';
+        const csvRows = data.map(p =>
+          `"${p.code}","${p.totalAmount}","${p.totalIcms || 0}","${p.totalIpi || 0}","${p.status}","${p.paymentTerms || ''}","${p.freightType || ''}","${p.freightCost || 0}","${p.currency}","${p.createdAt?.toISOString().split('T')[0] || ''}","${p.validUntil?.toISOString().split('T')[0] || ''}"`
+        ).join('\n');
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename=propostas_${new Date().toISOString().split('T')[0]}.csv`);
+        return res.send('\uFEFF' + csvHeader + csvRows);
+      }
+      res.json({ data, total: data.length });
+    } catch (error) {
+      console.error("Error generating proposals report:", error);
+      res.status(500).json({ error: "Failed to generate report" });
+    }
+  });
+
+  app.get("/api/reports/budgets", [...protectedRoute, requirePermission('reports:view')], async (req: Request, res: Response) => {
+    try {
+      const { year } = req.query;
+      const conditions = [eq(budgets.organizationId, req.organizationId!)];
+      if (year) conditions.push(eq(budgets.year, parseInt(year as string)));
+
+      const data = await db.select().from(budgets).where(and(...conditions)).orderBy(desc(budgets.year));
+
+      if (req.query.format === 'csv') {
+        const csvHeader = 'Ano,Mês,Departamento,Total,Comprometido,Gasto,Moeda,Notas\n';
+        const csvRows = data.map(b =>
+          `"${b.year}","${b.month || 'Anual'}","${b.department || ''}","${b.totalAmount}","${b.committedAmount}","${b.spentAmount}","${b.currency}","${b.notes || ''}"`
+        ).join('\n');
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename=orcamentos_${new Date().toISOString().split('T')[0]}.csv`);
+        return res.send('\uFEFF' + csvHeader + csvRows);
+      }
+      res.json({ data, total: data.length });
+    } catch (error) {
+      console.error("Error generating budgets report:", error);
+      res.status(500).json({ error: "Failed to generate report" });
+    }
+  });
+
+  app.get("/api/reports/orders", [...protectedRoute, requirePermission('requests:read')], async (req: Request, res: Response) => {
+    try {
+      const { status, dateFrom, dateTo } = req.query;
+      const conditions = [eq(orders.organizationId, req.organizationId!)];
+      if (status && typeof status === 'string') conditions.push(eq(orders.status, status));
+      if (dateFrom) conditions.push(gte(orders.createdAt, new Date(dateFrom as string)));
+      if (dateTo) conditions.push(lte(orders.createdAt, new Date(dateTo as string)));
+
+      const data = await db.select().from(orders).where(and(...conditions)).orderBy(desc(orders.createdAt));
+
+      if (req.query.format === 'csv') {
+        const csvHeader = 'Código,Status,Valor Total,Status Pagamento,Cond. Pagamento,Data Entrega,Data Criação\n';
+        const csvRows = data.map(o =>
+          `"${o.code}","${o.status}","${o.totalAmount}","${o.paymentStatus || ''}","${o.paymentTerms || ''}","${o.deliveryDate?.toISOString().split('T')[0] || ''}","${o.createdAt?.toISOString().split('T')[0] || ''}"`
+        ).join('\n');
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename=pedidos_${new Date().toISOString().split('T')[0]}.csv`);
+        return res.send('\uFEFF' + csvHeader + csvRows);
+      }
+      res.json({ data, total: data.length });
+    } catch (error) {
+      console.error("Error generating orders report:", error);
+      res.status(500).json({ error: "Failed to generate report" });
+    }
+  });
+
+  app.get("/api/reports/suppliers", [...protectedRoute, requirePermission('companies:read')], async (req: Request, res: Response) => {
+    try {
+      const data = await db.select().from(companies).where(and(
+        eq(companies.organizationId, req.organizationId!),
+        eq(companies.type, 'supplier')
+      )).orderBy(companies.name);
+
+      if (req.query.format === 'csv') {
+        const csvHeader = 'Nome,CNPJ,Categoria,UF,Regime Fiscal,Email,Telefone,Rating,Status\n';
+        const csvRows = data.map(c =>
+          `"${c.name}","${c.cnpj || ''}","${c.category || ''}","${c.stateCode || ''}","${c.fiscalRegime || ''}","${c.email || ''}","${c.phone || ''}","${c.rating || ''}","${c.status}"`
+        ).join('\n');
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename=fornecedores_${new Date().toISOString().split('T')[0]}.csv`);
+        return res.send('\uFEFF' + csvHeader + csvRows);
+      }
+      res.json({ data, total: data.length });
+    } catch (error) {
+      console.error("Error generating suppliers report:", error);
+      res.status(500).json({ error: "Failed to generate report" });
     }
   });
 

@@ -46,12 +46,14 @@ import { Link, useLocation } from "wouter";
 import { usePermissions } from "@/hooks/usePermissions";
 import type { Permission } from "@shared/permissions";
 
-export function AppSidebar() {
+interface AppSidebarProps {
+  onNavigate?: () => void;
+}
+
+export function AppSidebar({ onNavigate }: AppSidebarProps) {
   const [location] = useLocation();
   const { can, canAccessAdmin, isAdmin, isManager, isSupplier, isBuyer, role } = usePermissions();
 
-  // Show Supplier Menu if user is a supplier role OR on supplier portal routes
-  // Note: /suppliers is the buyer's supplier list, /supplier/* is the supplier portal
   const isSupplierMode = isSupplier || (location.startsWith("/supplier/") || location === "/supplier");
   const isAdminMode = location.startsWith("/admin") && canAccessAdmin;
 
@@ -102,6 +104,7 @@ export function AppSidebar() {
     { title: "Templates", icon: Copy, url: "/templates" },
     { title: "Favoritos", icon: Heart, url: "/favorites" },
     { title: "Importação", icon: Upload, url: "/import" },
+    { title: "Relatórios", icon: FileBarChart, url: "/reports" },
     { title: "Busca Avançada", icon: Search, url: "/search" },
     { title: "Notificações", icon: Bell, url: "/notifications" },
     { title: "Organização", icon: Users, url: "/settings/organization" },
@@ -111,11 +114,14 @@ export function AppSidebar() {
   if (isSupplierMode) menuItems = supplierMenu;
   if (isAdminMode) menuItems = adminMenu;
 
+  const handleLinkClick = () => {
+    onNavigate?.();
+  };
+
   return (
     <Sidebar collapsible="icon" className="border-r-0 shadow-xl bg-[#003467]">
       <SidebarHeader className="h-16 flex items-center px-4 bg-[#003467]">
         <div className="flex items-center gap-3 font-bold text-xl w-full">
-          {/* Brand Mark - Green Dot concept */}
           <div className="w-8 h-8 rounded-sm bg-[#3DDE59] flex items-center justify-center shrink-0">
              <span className="font-heading font-extrabold text-[#003467]">a</span>
           </div>
@@ -132,7 +138,7 @@ export function AppSidebar() {
                 isActive={location === item.url || location.startsWith(`${item.url}/`)}
                 tooltip={item.title}
                 className="
-                  h-10 
+                  min-h-[44px] h-11
                   text-white/80
                   data-[active=true]:bg-white/10
                   data-[active=true]:text-[#3DDE59]
@@ -144,10 +150,10 @@ export function AppSidebar() {
                   group/button
                 "
               >
-                <Link href={item.url} className="flex items-center justify-between w-full">
+                <Link href={item.url} onClick={handleLinkClick} className="flex items-center justify-between w-full">
                   <div className="flex items-center gap-3">
                     <item.icon className="h-4.5 w-4.5 group-data-[active=true]/button:text-[#3DDE59]" />
-                    <span>{item.title}</span>
+                    <span className="text-sm">{item.title}</span>
                   </div>
                 </Link>
               </SidebarMenuButton>
@@ -168,7 +174,7 @@ export function AppSidebar() {
                     isActive={location === item.url}
                     tooltip={item.title}
                     className="
-                      h-10 
+                      min-h-[44px] h-11
                       text-white/80
                       data-[active=true]:bg-white/10
                       data-[active=true]:text-[#3DDE59]
@@ -179,9 +185,9 @@ export function AppSidebar() {
                       rounded-sm
                     "
                   >
-                    <Link href={item.url}>
+                    <Link href={item.url} onClick={handleLinkClick}>
                       <item.icon className="h-4.5 w-4.5" />
-                      <span>{item.title}</span>
+                      <span className="text-sm">{item.title}</span>
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -197,10 +203,10 @@ export function AppSidebar() {
             <SidebarMenuButton 
               asChild 
               tooltip="Sair" 
-              className="text-white/60 hover:text-[#3DDE59] hover:bg-white/5 rounded-sm"
+              className="min-h-[44px] h-11 text-white/60 hover:text-[#3DDE59] hover:bg-white/5 rounded-sm"
               data-testid="button-logout"
             >
-              <a href="/api/logout">
+              <a href="/api/logout" onClick={handleLinkClick}>
                 <LogOut className="h-4.5 w-4.5" />
                 <span>Sair</span>
               </a>
