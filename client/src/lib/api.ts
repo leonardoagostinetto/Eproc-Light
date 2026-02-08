@@ -117,11 +117,12 @@ export const costCentersApi = {
 
 // ============ REQUESTS/RFPs ============
 export const requestsApi = {
-  list: (organizationId: string, filters?: { status?: string; createdById?: string }) => {
-    const params = new URLSearchParams({ organizationId });
+  list: (filters?: { status?: string; createdById?: string }) => {
+    const params = new URLSearchParams();
     if (filters?.status) params.append("status", filters.status);
     if (filters?.createdById) params.append("createdById", filters.createdById);
-    return fetch(`${API_BASE}/requests?${params}`).then(handleResponse);
+    const qs = params.toString();
+    return fetch(`${API_BASE}/requests${qs ? '?' + qs : ''}`).then(handleResponse);
   },
   get: (id: string) => fetch(`${API_BASE}/requests/${id}`).then(handleResponse),
   create: (data: any) =>

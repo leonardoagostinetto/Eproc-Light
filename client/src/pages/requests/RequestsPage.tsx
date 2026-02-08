@@ -64,17 +64,14 @@ export default function RequestsPage() {
   const { toast } = useToast();
   const { user } = useAuth();
 
-  const organizationId = (user as any)?.organizationId || "";
-
   useEffect(() => {
     async function fetchRequests() {
-      if (!organizationId) return;
       try {
         setLoading(true);
         const filters: any = {};
         if (statusFilter !== "all") filters.status = statusFilter;
         
-        const data = await requestsApi.list(organizationId, filters);
+        const data = await requestsApi.list(filters);
         setRequests(data as any[]);
       } catch (error) {
         console.error("Error fetching requests:", error);
@@ -84,7 +81,7 @@ export default function RequestsPage() {
     }
 
     fetchRequests();
-  }, [statusFilter, organizationId]);
+  }, [statusFilter]);
 
   const filteredRequests = requests.filter((req) => {
     if (typeFilter !== "all" && req.type !== typeFilter) return false;
@@ -106,11 +103,8 @@ export default function RequestsPage() {
         title: "Enviado para aprovação",
         description: "A requisição foi enviada para aprovação.",
       });
-      // Refresh requests list
-      if (organizationId) {
-        const data = await requestsApi.list(organizationId, {});
-        setRequests(data as any[]);
-      }
+      const data = await requestsApi.list({});
+      setRequests(data as any[]);
     } catch (err: any) {
       toast({
         title: "Erro",

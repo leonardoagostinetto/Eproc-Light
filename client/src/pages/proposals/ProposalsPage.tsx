@@ -45,7 +45,7 @@ export default function ProposalsPage() {
         setLoading(true);
         
         const [requestsData, companiesData] = await Promise.all([
-          requestsApi.list(DEMO_ORG_ID),
+          requestsApi.list(),
           companiesApi.list(DEMO_ORG_ID),
         ]);
         
