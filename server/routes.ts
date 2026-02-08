@@ -6857,12 +6857,12 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
   // GET /api/auctions/:id - Get auction details with bids and participants
   app.get("/api/auctions/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const auction = await storage.getReverseAuction(req.params.id);
+      const auction = await storage.getReverseAuction(req.params.id as string);
       if (!auction) {
         return res.status(404).json({ error: "Auction not found" });
       }
-      const bids = await storage.getAuctionBids(req.params.id);
-      const participants = await storage.getAuctionParticipants(req.params.id);
+      const bids = await storage.getAuctionBids(req.params.id as string);
+      const participants = await storage.getAuctionParticipants(req.params.id as string);
       res.json({ ...auction, bids, participants });
     } catch (error) {
       console.error("Error fetching auction:", error);
@@ -6873,6 +6873,10 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
   // POST /api/auctions - Create a new reverse auction
   app.post("/api/auctions", protectedRoute, async (req: Request, res: Response) => {
     try {
+      const allowedRoles = ['admin', 'gestor', 'comprador'];
+      if (!allowedRoles.includes(req.appUser!.role)) {
+        return res.status(403).json({ error: "Insufficient permissions to create auctions" });
+      }
       const data = {
         ...req.body,
         organizationId: req.organizationId!,
@@ -6890,14 +6894,18 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
   // PATCH /api/auctions/:id - Update auction (status, extend time, etc.)
   app.patch("/api/auctions/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const auction = await storage.getReverseAuction(req.params.id);
+      const allowedRoles = ['admin', 'gestor', 'comprador'];
+      if (!allowedRoles.includes(req.appUser!.role)) {
+        return res.status(403).json({ error: "Insufficient permissions to modify auctions" });
+      }
+      const auction = await storage.getReverseAuction(req.params.id as string);
       if (!auction) {
         return res.status(404).json({ error: "Auction not found" });
       }
       if (auction.organizationId !== req.organizationId) {
         return res.status(403).json({ error: "Access denied" });
       }
-      const updated = await storage.updateReverseAuction(req.params.id, req.body);
+      const updated = await storage.updateReverseAuction(req.params.id as string, req.body);
       res.json(updated);
     } catch (error) {
       console.error("Error updating auction:", error);
@@ -6908,7 +6916,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
   // POST /api/auctions/:id/bids - Place a bid
   app.post("/api/auctions/:id/bids", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const auction = await storage.getReverseAuction(req.params.id);
+      const auction = await storage.getReverseAuction(req.params.id as string);
       if (!auction) {
         return res.status(404).json({ error: "Auction not found" });
       }
@@ -6943,8 +6951,8 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
       }
 
       const bid = await storage.createAuctionBid({
-        auctionId: req.params.id,
-        supplierId: req.body.supplierId || req.appUser!.id,
+        auctionId: req.params.id as string,
+        supplierId: req.appUser!.id,
         supplierUserId: req.appUser!.id,
         bidAmount: req.body.bidAmount,
         previousBidAmount: auction.currentLowestBid || auction.startingPrice,
@@ -6954,7 +6962,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
         rank: 1,
       });
 
-      await storage.updateReverseAuction(req.params.id, {
+      await storage.updateReverseAuction(req.params.id as string, {
         currentLowestBid: req.body.bidAmount,
         totalBids: (auction.totalBids || 0) + 1,
       } as any);
@@ -6965,7 +6973,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
         const timeRemaining = (endTime.getTime() - now.getTime()) / (1000 * 60);
         if (timeRemaining <= triggerMinutes && (auction.extensionsUsed || 0) < (auction.maxExtensions || 10)) {
           const newEndTime = new Date(endTime.getTime() + (auction.extensionMinutes || 5) * 60 * 1000);
-          await storage.updateReverseAuction(req.params.id, {
+          await storage.updateReverseAuction(req.params.id as string, {
             endTime: newEndTime,
             extensionsUsed: (auction.extensionsUsed || 0) + 1,
           } as any);
@@ -6982,7 +6990,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
   // GET /api/auctions/:id/bids - Get all bids for an auction
   app.get("/api/auctions/:id/bids", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const bids = await storage.getAuctionBids(req.params.id);
+      const bids = await storage.getAuctionBids(req.params.id as string);
       res.json(bids);
     } catch (error) {
       console.error("Error fetching bids:", error);
@@ -6994,7 +7002,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
   app.post("/api/auctions/:id/participants", protectedRoute, async (req: Request, res: Response) => {
     try {
       const participant = await storage.addAuctionParticipant({
-        auctionId: req.params.id,
+        auctionId: req.params.id as string,
         supplierId: req.body.supplierId,
         status: req.body.status || "invited",
         invitedAt: new Date(),
@@ -7009,7 +7017,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
   // PATCH /api/auctions/:id/participants/:participantId - Update participant status
   app.patch("/api/auctions/:id/participants/:participantId", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const updated = await storage.updateParticipantStatus(req.params.participantId, req.body.status);
+      const updated = await storage.updateParticipantStatus(req.params.participantId as string, req.body.status);
       if (!updated) {
         return res.status(404).json({ error: "Participant not found" });
       }

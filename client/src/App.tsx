@@ -56,6 +56,11 @@ import BusinessUnitsPage from "@/pages/admin/BusinessUnitsPage";
 import BusinessUnitDetailPage from "@/pages/admin/BusinessUnitDetailPage";
 import ApprovalsPage from "@/pages/approvals/ApprovalsPage";
 import ContractsPage from "@/pages/contracts/ContractsPage";
+import AuctionsPage from "@/pages/auctions/AuctionsPage";
+import AuctionDetailPage from "@/pages/auctions/AuctionDetailPage";
+import CreateAuctionPage from "@/pages/auctions/CreateAuctionPage";
+import SupplierAuctionsPage from "@/pages/supplier/SupplierAuctionsPage";
+import SupplierAuctionBidPage from "@/pages/supplier/SupplierAuctionBidPage";
 
 function Router() {
   return (
@@ -176,6 +181,24 @@ function Router() {
       <Route path="/search">
         <MainLayout>
           <SearchPage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/auctions/new">
+        <MainLayout>
+          <CreateAuctionPage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/auctions/:id">
+        <MainLayout>
+          <AuctionDetailPage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/auctions">
+        <MainLayout>
+          <AuctionsPage />
         </MainLayout>
       </Route>
 
@@ -341,6 +364,18 @@ function Router() {
       <Route path="/supplier/documents">
         <MainLayout>
           <SupplierDocumentsPage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/supplier/auctions/:id">
+        <MainLayout>
+          <SupplierAuctionBidPage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/supplier/auctions">
+        <MainLayout>
+          <SupplierAuctionsPage />
         </MainLayout>
       </Route>
 

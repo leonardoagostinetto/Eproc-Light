@@ -33,7 +33,8 @@ import {
   Briefcase as BriefcaseIcon,
   Package,
   CheckSquare,
-  Scale
+  Scale,
+  Gavel
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -54,6 +55,7 @@ export function AppSidebar() {
     { title: "Minhas Propostas", icon: FileCheck, url: "/supplier/my-proposals" },
     { title: "Questionários", icon: ClipboardList, url: "/supplier/questionnaires" },
     { title: "Documentos", icon: ScrollText, url: "/supplier/documents" },
+    { title: "Leilões", icon: Gavel, url: "/supplier/auctions" },
     { title: "Meus Pedidos", icon: ShoppingBag, url: "/supplier/orders" },
     { title: "Perfil", icon: UserCircle, url: "/supplier/profile" },
   ];
@@ -82,6 +84,7 @@ export function AppSidebar() {
     { title: "Aprovações", icon: CheckSquare, url: "/approvals" },
     { title: "Propostas", icon: FileCheck, url: "/proposals" },
     { title: "Fornecedores", icon: Building2, url: "/suppliers" },
+    { title: "Leilões Reversos", icon: Gavel, url: "/auctions" },
   ];
 
   const toolsMenuItems = [
