@@ -1506,6 +1506,345 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
     }
   });
 
+  // ============ AI NEGOTIATION ENDPOINTS ============
+
+  const analyzeProposalSchema = z.object({
+    proposalId: z.string().min(1),
+  });
+
+  app.post("/api/ai/analyze-proposal", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { proposalId } = analyzeProposalSchema.parse(req.body);
+      const organizationId = req.organizationId!;
+
+      const proposal = await storage.getProposal(proposalId);
+      if (!proposal) {
+        return res.status(404).json({ error: "Proposta não encontrada" });
+      }
+
+      const [proposalItemsList, request] = await Promise.all([
+        storage.listProposalItems(proposalId),
+        storage.getRequest(proposal.requestId),
+      ]);
+
+      if (!request) {
+        return res.status(404).json({ error: "Requisição não encontrada" });
+      }
+
+      const [requestItemsList, company] = await Promise.all([
+        storage.listRequestItems(proposal.requestId),
+        storage.getCompany(proposal.companyId),
+      ]);
+
+      const benchmarks: Record<string, any> = {};
+      for (const item of requestItemsList) {
+        if (item.ncmCode) {
+          try {
+            const avg = await storage.getAveragePriceByNcm(organizationId, item.ncmCode);
+            if (avg) {
+              benchmarks[item.name] = avg;
+            }
+          } catch {}
+        }
+      }
+
+      const itemsDetail = proposalItemsList.map((pi) => {
+        const ri = requestItemsList.find((r) => r.id === pi.requestItemId);
+        return {
+          itemName: ri?.name || "Item",
+          description: ri?.description || "",
+          quantity: pi.quantity,
+          unitPrice: pi.unitPrice,
+          totalPrice: pi.totalPrice,
+          ncmCode: pi.ncmCode || ri?.ncmCode || "",
+          estimatedPrice: ri?.targetPrice || null,
+          benchmark: ri ? benchmarks[ri.name] || null : null,
+        };
+      });
+
+      const systemPrompt = `Você é um especialista sênior em compras corporativas (procurement) brasileiro.
+Analise a proposta de fornecedor abaixo e forneça uma análise detalhada para o comprador.
+
+Considere:
+- Competitividade de preços (compare com valores estimados e benchmarks quando disponíveis)
+- Condições de pagamento
+- Frete e entrega
+- Implicações fiscais
+- Pontuação geral (1-10)
+- Pontos de negociação (o que pode ser melhorado)
+- Riscos identificados
+- Pontos fortes
+
+Retorne SOMENTE um objeto JSON válido no seguinte formato:
+{
+  "overallScore": 7,
+  "summary": "Resumo geral da análise...",
+  "priceAnalysis": {
+    "assessment": "competitivo|acima_mercado|abaixo_mercado",
+    "details": "Detalhes da análise de preços..."
+  },
+  "itemAnalysis": [
+    { "itemName": "Nome do item", "proposedPrice": 100, "assessment": "Avaliação do preço", "suggestion": "Sugestão de negociação" }
+  ],
+  "negotiationPoints": [
+    { "area": "preço|prazo|frete|pagamento", "priority": "alta|media|baixa", "suggestion": "Sugestão específica" }
+  ],
+  "risks": [
+    { "description": "Descrição do risco", "severity": "alta|media|baixa" }
+  ],
+  "strengths": ["Ponto forte 1", "Ponto forte 2"]
+}`;
+
+      const userPrompt = `Analise esta proposta:
+
+Fornecedor: ${company?.name || "N/A"} (CNPJ: ${company?.cnpj || "N/A"}, UF: ${company?.stateCode || "N/A"}, Regime: ${company?.fiscalRegime || "N/A"})
+Requisição: ${request.title} (${request.code})
+Valor Total: R$ ${proposal.totalAmount}
+Frete: ${proposal.freightType || "N/A"} - R$ ${proposal.freightCost || "0"}
+Pagamento: ${proposal.paymentTerms || "N/A"}
+Validade: ${proposal.validUntil || "N/A"}
+Observações: ${proposal.remarks || "Nenhuma"}
+
+Itens da proposta:
+${itemsDetail.map((item, i) => `${i + 1}. ${item.itemName}: Qtd ${item.quantity} x R$ ${item.unitPrice} = R$ ${item.totalPrice} (NCM: ${item.ncmCode || "N/A"})${item.estimatedPrice ? ` | Estimado: R$ ${item.estimatedPrice}` : ""}${item.benchmark ? ` | Benchmark: Média R$ ${item.benchmark.avgPrice}, Min R$ ${item.benchmark.minPrice}, Max R$ ${item.benchmark.maxPrice}` : ""}`).join("\n")}
+
+Impostos totais - ICMS: R$ ${proposal.totalIcms || "0"}, IPI: R$ ${proposal.totalIpi || "0"}, PIS: R$ ${proposal.totalPis || "0"}, COFINS: R$ ${proposal.totalCofins || "0"}
+Total com impostos: R$ ${proposal.totalWithTaxes || proposal.totalAmount}`;
+
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+        temperature: 0.3,
+        max_tokens: 3000,
+        response_format: { type: "json_object" },
+      });
+
+      const responseContent = completion.choices[0]?.message?.content;
+      if (!responseContent) {
+        return res.status(500).json({ error: "Não foi possível analisar a proposta" });
+      }
+
+      let parsedResponse;
+      try {
+        parsedResponse = JSON.parse(responseContent);
+      } catch {
+        return res.status(500).json({ error: "Resposta da IA inválida" });
+      }
+
+      res.json(parsedResponse);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Dados de entrada inválidos", details: error.errors });
+      }
+      console.error("Error analyzing proposal with AI:", error);
+      res.status(500).json({ error: "Falha ao analisar proposta com IA" });
+    }
+  });
+
+  const suggestCounterofferSchema = z.object({
+    proposalId: z.string().min(1),
+    instructions: z.string().min(1),
+  });
+
+  app.post("/api/ai/suggest-counteroffer", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { proposalId, instructions } = suggestCounterofferSchema.parse(req.body);
+
+      const proposal = await storage.getProposal(proposalId);
+      if (!proposal) {
+        return res.status(404).json({ error: "Proposta não encontrada" });
+      }
+
+      const [proposalItemsList, request] = await Promise.all([
+        storage.listProposalItems(proposalId),
+        storage.getRequest(proposal.requestId),
+      ]);
+
+      if (!request) {
+        return res.status(404).json({ error: "Requisição não encontrada" });
+      }
+
+      const [requestItemsList, company] = await Promise.all([
+        storage.listRequestItems(proposal.requestId),
+        storage.getCompany(proposal.companyId),
+      ]);
+
+      const itemsDetail = proposalItemsList.map((pi) => {
+        const ri = requestItemsList.find((r) => r.id === pi.requestItemId);
+        return {
+          itemName: ri?.name || "Item",
+          quantity: pi.quantity,
+          unitPrice: pi.unitPrice,
+          totalPrice: pi.totalPrice,
+        };
+      });
+
+      const systemPrompt = `Você é um especialista sênior em negociação de compras corporativas brasileiro.
+O comprador deseja gerar uma contraproposta baseada em suas instruções.
+
+Retorne SOMENTE um objeto JSON válido no seguinte formato:
+{
+  "summary": "Resumo da contraproposta sugerida...",
+  "suggestedChanges": [
+    { "area": "preço|frete|prazo|pagamento", "original": "valor original", "suggested": "valor sugerido", "justification": "Justificativa para a mudança" }
+  ],
+  "argumentationScript": "Texto completo sugerido para o comprador usar na negociação com o fornecedor...",
+  "estimatedSavings": "R$ X.XXX,XX",
+  "confidenceLevel": "alta|media|baixa"
+}`;
+
+      const userPrompt = `Proposta atual:
+Fornecedor: ${company?.name || "N/A"}
+Valor Total: R$ ${proposal.totalAmount}
+Frete: ${proposal.freightType || "N/A"} - R$ ${proposal.freightCost || "0"}
+Pagamento: ${proposal.paymentTerms || "N/A"}
+
+Itens:
+${itemsDetail.map((item, i) => `${i + 1}. ${item.itemName}: Qtd ${item.quantity} x R$ ${item.unitPrice} = R$ ${item.totalPrice}`).join("\n")}
+
+Instruções do comprador para negociação:
+"${instructions}"
+
+Gere uma contraproposta detalhada baseada nas instruções acima.`;
+
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+        temperature: 0.3,
+        max_tokens: 3000,
+        response_format: { type: "json_object" },
+      });
+
+      const responseContent = completion.choices[0]?.message?.content;
+      if (!responseContent) {
+        return res.status(500).json({ error: "Não foi possível gerar a contraproposta" });
+      }
+
+      let parsedResponse;
+      try {
+        parsedResponse = JSON.parse(responseContent);
+      } catch {
+        return res.status(500).json({ error: "Resposta da IA inválida" });
+      }
+
+      res.json(parsedResponse);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Dados de entrada inválidos", details: error.errors });
+      }
+      console.error("Error generating counteroffer with AI:", error);
+      res.status(500).json({ error: "Falha ao gerar contraproposta com IA" });
+    }
+  });
+
+  const negotiationStrategySchema = z.object({
+    proposalId: z.string().min(1),
+  });
+
+  app.post("/api/ai/negotiation-strategy", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { proposalId } = negotiationStrategySchema.parse(req.body);
+
+      const proposal = await storage.getProposal(proposalId);
+      if (!proposal) {
+        return res.status(404).json({ error: "Proposta não encontrada" });
+      }
+
+      const [proposalItemsList, request] = await Promise.all([
+        storage.listProposalItems(proposalId),
+        storage.getRequest(proposal.requestId),
+      ]);
+
+      if (!request) {
+        return res.status(404).json({ error: "Requisição não encontrada" });
+      }
+
+      const [requestItemsList, allProposals, company] = await Promise.all([
+        storage.listRequestItems(proposal.requestId),
+        storage.listProposals(proposal.requestId),
+        storage.getCompany(proposal.companyId),
+      ]);
+
+      const otherProposals = allProposals.filter((p) => p.id !== proposalId);
+
+      const competitiveContext = otherProposals.length > 0
+        ? otherProposals.map((p, i) => `Proposta ${i + 1}: R$ ${p.totalAmount} (Status: ${p.status})`).join("\n")
+        : "Nenhuma outra proposta recebida para esta requisição.";
+
+      const itemsDetail = proposalItemsList.map((pi) => {
+        const ri = requestItemsList.find((r) => r.id === pi.requestItemId);
+        return `${ri?.name || "Item"}: Qtd ${pi.quantity} x R$ ${pi.unitPrice} = R$ ${pi.totalPrice}`;
+      });
+
+      const systemPrompt = `Você é um estrategista sênior de compras corporativas brasileiro.
+Analise a proposta e o contexto competitivo para recomendar a melhor estratégia de negociação.
+
+Retorne SOMENTE um objeto JSON válido no seguinte formato:
+{
+  "recommendation": "aceitar|contrapropor|buscar_alternativas",
+  "reasoning": "Justificativa detalhada para a recomendação...",
+  "competitivePosition": "melhor|mediana|pior",
+  "marketContext": "Análise do contexto de mercado e posição competitiva...",
+  "nextSteps": ["Passo 1", "Passo 2", "Passo 3"],
+  "alternativeSuppliers": "Considerações sobre buscar outros fornecedores ou manter este..."
+}`;
+
+      const userPrompt = `Proposta em análise:
+Fornecedor: ${company?.name || "N/A"}
+Valor Total: R$ ${proposal.totalAmount}
+Frete: ${proposal.freightType || "N/A"} - R$ ${proposal.freightCost || "0"}
+Pagamento: ${proposal.paymentTerms || "N/A"}
+Status: ${proposal.status}
+
+Itens:
+${itemsDetail.join("\n")}
+
+Contexto competitivo (outras propostas para a mesma requisição "${request.title}"):
+${competitiveContext}
+
+Total de propostas recebidas: ${allProposals.length}
+
+Determine a melhor estratégia de negociação.`;
+
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+        temperature: 0.3,
+        max_tokens: 3000,
+        response_format: { type: "json_object" },
+      });
+
+      const responseContent = completion.choices[0]?.message?.content;
+      if (!responseContent) {
+        return res.status(500).json({ error: "Não foi possível gerar a estratégia" });
+      }
+
+      let parsedResponse;
+      try {
+        parsedResponse = JSON.parse(responseContent);
+      } catch {
+        return res.status(500).json({ error: "Resposta da IA inválida" });
+      }
+
+      res.json(parsedResponse);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Dados de entrada inválidos", details: error.errors });
+      }
+      console.error("Error generating negotiation strategy with AI:", error);
+      res.status(500).json({ error: "Falha ao gerar estratégia de negociação com IA" });
+    }
+  });
+
   // Schema for saving AI-generated RFP
   const saveAiRfpSchema = z.object({
     rfp: z.object({

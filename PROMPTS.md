@@ -588,6 +588,37 @@ auth_users, sessions
 
 ---
 
+## Fase 13: Negociação Assistida por IA
+
+### 13.1 AI-Assisted Negotiation Features
+**Data:** 2026-02-08  
+**Prompt:** "Implement AI-assisted negotiation features"
+
+**Decisões tomadas:**
+- 3 endpoints de IA usando gpt-4o-mini com response_format JSON:
+  - POST /api/ai/analyze-proposal: Analisa proposta com score geral, competitividade de preços, pontos de negociação, riscos e forças
+  - POST /api/ai/suggest-counteroffer: Gera contraproposta estruturada com base nas instruções do comprador
+  - POST /api/ai/negotiation-strategy: Sugere estratégia (aceitar/contrapropor/buscar_alternativas) com contexto competitivo
+- Componente AINegotiationPanel com 3 abas (Análise, Contraproposta, Estratégia)
+- Integrado na ProposalDetailPage apenas para roles admin/gestor/comprador
+- Benchmarks de preço integrados via getAveragePriceByNcm do histórico
+- Análise competitiva compara com todas as propostas da mesma requisição
+- Todos os prompts em Português brasileiro, temperature 0.3
+
+**Arquivos criados:**
+- `client/src/components/negotiation/AINegotiationPanel.tsx` - Painel de negociação com 3 abas
+
+**Arquivos alterados:**
+- `server/routes.ts` - 3 endpoints de IA adicionados
+- `client/src/pages/proposals/ProposalDetailPage.tsx` - Integração do painel de negociação
+
+**Funcionalidades:**
+- Análise de proposta: score 1-10, análise por item, pontos de negociação priorizados, riscos, pontos fortes
+- Contraproposta: campo de instruções livre, mudanças sugeridas em tabela, script de argumentação, economia estimada
+- Estratégia: recomendação com badge colorido, posição competitiva, contexto de mercado, próximos passos
+
+---
+
 ## Próximos Passos Planejados
 
 1. ~~Add real-time notifications with WebSocket~~ ✅
@@ -598,11 +629,11 @@ auth_users, sessions
 6. ~~Comunicação (RF-36 a RF-40)~~ ✅
 7. ~~Leilão Reverso (RF-18)~~ ✅
 8. ~~Métricas Reais do Fornecedor (RF-98)~~ ✅
-9. Importação CSV/Excel em massa (RF-76, RF-77)
-10. Busca avançada com fuzzy search (RF-105 a RF-111)
-11. Onboarding tour interativo (RF-112 a RF-118)
-12. Bloqueio automático por orçamento excedido (RF-70)
-13. Implement AI-assisted negotiation features
+9. ~~AI-Assisted Negotiation Features~~ ✅
+10. Importação CSV/Excel em massa (RF-76, RF-77)
+11. Busca avançada com fuzzy search (RF-105 a RF-111)
+12. Onboarding tour interativo (RF-112 a RF-118)
+13. Bloqueio automático por orçamento excedido (RF-70)
 14. Add deadline reminder notifications (cron job)
 
 ---

@@ -16,7 +16,8 @@ import {
   FileText,
   Building2,
   Paperclip,
-  Download
+  Download,
+  Sparkles
 } from "lucide-react";
 import { Link, useRoute, useLocation } from "wouter";
 import { 
@@ -31,6 +32,8 @@ import { proposalsApi, requestsApi, companiesApi, requestItemsApi } from "@/lib/
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { formatCNPJ, BRAZILIAN_STATES, CFOP_CODES } from "@shared/fiscal";
+import { usePermissions } from "@/hooks/usePermissions";
+import AINegotiationPanel from "@/components/negotiation/AINegotiationPanel";
 
 type ProposalStatus = "submitted" | "under_review" | "accepted" | "rejected";
 
@@ -113,7 +116,9 @@ export default function ProposalDetailPage() {
   const [, params] = useRoute("/proposals/:id");
   const [, navigate] = useLocation();
   const { toast } = useToast();
+  const { appUser } = usePermissions();
   const proposalId = params?.id || "";
+  const canNegotiate = appUser && ['admin', 'gestor', 'comprador'].includes(appUser.role);
 
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [request, setRequest] = useState<Request | null>(null);
@@ -718,6 +723,15 @@ export default function ProposalDetailPage() {
           </Card>
         </div>
       </div>
+
+      {canNegotiate && (
+        <div data-testid="section-ai-negotiation">
+          <h2 className="text-lg font-heading font-semibold text-foreground flex items-center gap-2 mb-4">
+            <Sparkles className="h-5 w-5 text-[#003467]" /> Negociação Assistida por IA
+          </h2>
+          <AINegotiationPanel proposalId={proposalId} />
+        </div>
+      )}
     </div>
   );
 }
