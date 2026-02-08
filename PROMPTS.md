@@ -640,35 +640,6 @@ auth_users, sessions
 
 ---
 
-## Fase 15: Busca Avançada com Fuzzy Search (RF-105 a RF-111)
-
-### 15.1 Busca Avançada com pg_trgm
-**Data:** 2026-02-08  
-**Prompt:** "Implementar Busca avançada com fuzzy search (RF-105 a RF-111)"
-
-**Decisões tomadas:**
-- Extensão pg_trgm habilitada no PostgreSQL para busca fuzzy nativa
-- Índices GIN criados em campos searcháveis: requests.title, requests.description, companies.name, request_items.name, product_catalog.name
-- Endpoint GET /api/search com busca paralela em 5 entidades: requisições, propostas, empresas, produtos, itens
-- Scoring via similarity() do pg_trgm + ILIKE para substring match
-- Filtros: categorias (checkboxes), status, intervalo de datas
-- Paginação server-side com limit/offset
-- Highlighting de termos no frontend
-- Busca global no Header navega para /search?q=termo
-- Atalho de teclado "/" para focar no campo de busca
-- Sugestões de termos populares no estado vazio
-- RBAC com requireAnyPermission('requests:read', 'proposals:read', 'companies:read')
-- Scoping por organização em todas as queries
-
-**Arquivos criados/alterados:**
-- `client/src/pages/search/SearchPage.tsx` - Reescrito com funcionalidade completa
-- `client/src/components/layout/Header.tsx` - Busca global funcional
-- `server/routes.ts` - Endpoint /api/search com pg_trgm fuzzy search
-
-**Testes E2E:** Busca com dados reais, fuzzy matching com typo, filtro por categoria, atalho /, busca global pelo header - todos validados
-
----
-
 ## Próximos Passos Planejados
 
 1. ~~Add real-time notifications with WebSocket~~ ✅
@@ -680,8 +651,10 @@ auth_users, sessions
 7. ~~Leilão Reverso (RF-18)~~ ✅
 8. ~~Métricas Reais do Fornecedor (RF-98)~~ ✅
 9. ~~AI-Assisted Negotiation Features~~ ✅
-10. ~~Busca avançada com fuzzy search (RF-105 a RF-111)~~ ✅
-11. Importação CSV/Excel em massa (RF-76, RF-77)
+
+
+11. 
+
 12. Onboarding tour interativo (RF-112 a RF-118)
 13. Bloqueio automático por orçamento excedido (RF-70)
 14. Add deadline reminder notifications (cron job)
