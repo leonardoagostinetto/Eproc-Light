@@ -4052,6 +4052,115 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
     }
   });
   
+  // Supplier Dashboard Metrics
+  app.get("/api/supplier/metrics", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userClaims = (req.user as any)?.claims;
+      if (!userClaims?.email) {
+        return res.status(401).json({ error: "Não autorizado" });
+      }
+      const user = await storage.getUserByEmail(userClaims.email);
+      if (!user) {
+        return res.status(404).json({ error: "Usuário não encontrado" });
+      }
+
+      const supplierCompanies = await storage.listCompanies(user.organizationId, { type: "supplier" });
+      const primaryCompany = supplierCompanies[0];
+
+      if (!primaryCompany) {
+        return res.json({
+          openOpportunities: { count: 0, directInvites: 0 },
+          proposalsSent: { total: 0, pending: 0 },
+          conversionRate: { rate: 0, trend: 0 },
+          revenueYTD: { amount: "0", deliveredOrders: 0 },
+          performanceData: [],
+          recentOpportunities: [],
+          documentAlerts: [],
+          companyName: "Empresa não encontrada",
+          companyCode: "",
+          verificationStatus: "pending",
+        });
+      }
+
+      const allProposals = await storage.listProposalsByCompany(primaryCompany.id);
+
+      const publishedRequests = await storage.listRequests(user.organizationId, { status: "published" });
+
+      const totalProposals = allProposals.length;
+      const pendingProposals = allProposals.filter(p => p.status === "submitted" || p.status === "under_review").length;
+      const acceptedProposals = allProposals.filter(p => p.status === "accepted");
+      const rejectedProposals = allProposals.filter(p => p.status === "rejected");
+      const conversionRate = totalProposals > 0 ? Math.round((acceptedProposals.length / totalProposals) * 100) : 0;
+
+      const currentYear = new Date().getFullYear();
+      const acceptedThisYear = acceptedProposals.filter(p => {
+        const created = new Date(p.createdAt);
+        return created.getFullYear() === currentYear;
+      });
+      const revenueYTD = acceptedThisYear.reduce((sum: number, p: any) => sum + parseFloat(p.totalAmount || "0"), 0);
+
+      const monthAbbr = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+      const now = new Date();
+      const performanceData = [];
+      for (let i = 5; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const month = d.getMonth();
+        const year = d.getFullYear();
+        const won = allProposals.filter(p => {
+          const c = new Date(p.createdAt);
+          return c.getMonth() === month && c.getFullYear() === year && p.status === "accepted";
+        }).length;
+        const lost = allProposals.filter(p => {
+          const c = new Date(p.createdAt);
+          return c.getMonth() === month && c.getFullYear() === year && p.status === "rejected";
+        }).length;
+        performanceData.push({ month: monthAbbr[month], won, lost });
+      }
+
+      const recentOpportunities = publishedRequests
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .slice(0, 5)
+        .map(r => {
+          const daysRemaining = r.deadline
+            ? Math.max(0, Math.ceil((new Date(r.deadline).getTime() - now.getTime()) / (1000 * 60 * 60 * 24)))
+            : null;
+          return {
+            id: r.id,
+            title: r.title,
+            code: r.code,
+            deadline: r.deadline,
+            daysRemaining,
+          };
+        });
+
+      const docs = await storage.listSupplierDocuments(user.organizationId, { companyId: primaryCompany.id });
+      const thirtyDaysFromNow = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+      const documentAlerts = docs
+        .filter(d => d.expiresAt && new Date(d.expiresAt) <= thirtyDaysFromNow && new Date(d.expiresAt) >= now)
+        .map(d => ({
+          id: d.id,
+          name: d.name,
+          daysUntilExpiry: Math.ceil((new Date(d.expiresAt!).getTime() - now.getTime()) / (1000 * 60 * 60 * 24)),
+        }));
+
+      res.json({
+        openOpportunities: { count: publishedRequests.length, directInvites: 0 },
+        proposalsSent: { total: totalProposals, pending: pendingProposals },
+        conversionRate: { rate: conversionRate, trend: 0 },
+        revenueYTD: { amount: revenueYTD.toString(), deliveredOrders: acceptedThisYear.length },
+        performanceData,
+        recentOpportunities,
+        documentAlerts,
+        companyName: primaryCompany?.name || "Empresa não encontrada",
+        companyCode: primaryCompany ? `SUP-${primaryCompany.id.slice(-5).toUpperCase()}` : "",
+        verificationStatus: primaryCompany?.status || "pending",
+      });
+    } catch (error) {
+      console.error("Error fetching supplier metrics:", error);
+      res.status(500).json({ error: "Falha ao buscar métricas do fornecedor" });
+    }
+  });
+
   // RF-59: Supplier's proposals tracking
   app.get("/api/supplier/my-proposals", isAuthenticated, extractUserId, async (req: Request, res: Response) => {
     try {
