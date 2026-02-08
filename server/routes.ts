@@ -8304,5 +8304,167 @@ Determine a melhor estratégia de negociação.`;
     }
   });
 
+  // ============ ONBOARDING PROGRESS ============
+  app.get("/api/onboarding/progress", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const progress = await storage.getOnboardingProgress(req.appUser!.id);
+      if (!progress) {
+        return res.json({
+          userId: req.appUser!.id,
+          organizationId: req.organizationId!,
+          tourCompleted: false,
+          tourDismissed: false,
+          tourCurrentStep: 0,
+          checklistItems: {},
+        });
+      }
+      res.json(progress);
+    } catch (error) {
+      console.error("Error fetching onboarding progress:", error);
+      res.status(500).json({ error: "Failed to fetch onboarding progress" });
+    }
+  });
+
+  app.put("/api/onboarding/progress", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const progress = await storage.upsertOnboardingProgress(req.appUser!.id, req.organizationId!, {
+        ...req.body,
+        role: req.appUser!.role,
+      });
+      res.json(progress);
+    } catch (error) {
+      console.error("Error updating onboarding progress:", error);
+      res.status(500).json({ error: "Failed to update onboarding progress" });
+    }
+  });
+
+  // ============ HELP TOPICS (Public for authenticated users) ============
+  app.get("/api/help/topics", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const { type, category, role } = req.query;
+      const filters: any = { isActive: true, organizationId: req.organizationId! };
+      if (type && typeof type === 'string') filters.type = type;
+      if (category && typeof category === 'string') filters.category = category;
+      if (role && typeof role === 'string') filters.role = role;
+      const topics = await storage.listHelpTopics(filters);
+      res.json(topics);
+    } catch (error) {
+      console.error("Error fetching help topics:", error);
+      res.status(500).json({ error: "Failed to fetch help topics" });
+    }
+  });
+
+  app.get("/api/help/topics/slug/:slug", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const topic = await storage.getHelpTopicBySlug(req.params.slug as string);
+      if (!topic) {
+        return res.status(404).json({ error: "Help topic not found" });
+      }
+      if (topic.organizationId && topic.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Help topic not found" });
+      }
+      res.json(topic);
+    } catch (error) {
+      console.error("Error fetching help topic by slug:", error);
+      res.status(500).json({ error: "Failed to fetch help topic" });
+    }
+  });
+
+  app.get("/api/help/topics/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const topic = await storage.getHelpTopic(req.params.id as string);
+      if (!topic) {
+        return res.status(404).json({ error: "Help topic not found" });
+      }
+      if (topic.organizationId && topic.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Help topic not found" });
+      }
+      res.json(topic);
+    } catch (error) {
+      console.error("Error fetching help topic:", error);
+      res.status(500).json({ error: "Failed to fetch help topic" });
+    }
+  });
+
+  // ============ HELP TOPICS ADMIN CRUD ============
+  app.post("/api/help/topics", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const topic = await storage.createHelpTopic({
+        ...req.body,
+        organizationId: req.organizationId!,
+        createdBy: req.appUser!.id,
+      });
+      res.status(201).json(topic);
+    } catch (error) {
+      console.error("Error creating help topic:", error);
+      res.status(500).json({ error: "Failed to create help topic" });
+    }
+  });
+
+  app.put("/api/help/topics/:id", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const existing = await storage.getHelpTopic(req.params.id as string);
+      if (!existing) {
+        return res.status(404).json({ error: "Help topic not found" });
+      }
+      if (existing.organizationId && existing.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      const topic = await storage.updateHelpTopic(req.params.id as string, req.body);
+      if (!topic) {
+        return res.status(404).json({ error: "Help topic not found" });
+      }
+      res.json(topic);
+    } catch (error) {
+      console.error("Error updating help topic:", error);
+      res.status(500).json({ error: "Failed to update help topic" });
+    }
+  });
+
+  app.delete("/api/help/topics/:id", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      const existing = await storage.getHelpTopic(req.params.id as string);
+      if (!existing) {
+        return res.status(404).json({ error: "Help topic not found" });
+      }
+      if (existing.organizationId && existing.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      const topic = await storage.deleteHelpTopic(req.params.id as string);
+      if (!topic) {
+        return res.status(404).json({ error: "Help topic not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting help topic:", error);
+      res.status(500).json({ error: "Failed to delete help topic" });
+    }
+  });
+
+  // ============ HELP FEEDBACK ============
+  app.get("/api/help/topics/:topicId/feedback", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const feedback = await storage.getHelpFeedback(req.params.topicId as string);
+      res.json(feedback);
+    } catch (error) {
+      console.error("Error fetching help feedback:", error);
+      res.status(500).json({ error: "Failed to fetch help feedback" });
+    }
+  });
+
+  app.post("/api/help/topics/:topicId/feedback", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const feedback = await storage.createHelpFeedback({
+        ...req.body,
+        topicId: req.params.topicId as string,
+        userId: req.appUser!.id,
+      });
+      res.status(201).json(feedback);
+    } catch (error) {
+      console.error("Error submitting help feedback:", error);
+      res.status(500).json({ error: "Failed to submit help feedback" });
+    }
+  });
+
   return httpServer;
 }

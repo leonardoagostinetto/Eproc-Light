@@ -40,7 +40,8 @@ import {
   Search,
   FileBarChart,
   Network,
-  Upload
+  Upload,
+  HelpCircle
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -108,6 +109,7 @@ export function AppSidebar({ onNavigate }: AppSidebarProps) {
     { title: "Busca Avançada", icon: Search, url: "/search" },
     { title: "Notificações", icon: Bell, url: "/notifications" },
     { title: "Organização", icon: Users, url: "/settings/organization" },
+    { title: "Centro de Ajuda", icon: HelpCircle, url: "/help" },
   ];
 
   let menuItems = buyerMenu;

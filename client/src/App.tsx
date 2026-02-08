@@ -63,6 +63,7 @@ import SupplierAuctionsPage from "@/pages/supplier/SupplierAuctionsPage";
 import SupplierAuctionBidPage from "@/pages/supplier/SupplierAuctionBidPage";
 import ImportPage from "@/pages/import/ImportPage";
 import ReportsPage from "@/pages/reports/ReportsPage";
+import HelpCenterPage from "@/pages/help/HelpCenterPage";
 
 function Router() {
   return (
@@ -195,6 +196,12 @@ function Router() {
       <Route path="/reports">
         <MainLayout>
           <ReportsPage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/help">
+        <MainLayout>
+          <HelpCenterPage />
         </MainLayout>
       </Route>
 

@@ -4,6 +4,9 @@ import { AppSidebar } from "./AppSidebar";
 import { SessionTimeoutWarning } from "./SessionTimeoutWarning";
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 import { AIChatWidget } from "@/components/widgets/AIChatWidget";
+import OnboardingTour from "@/components/onboarding/OnboardingTour";
+import OnboardingChecklist from "@/components/onboarding/OnboardingChecklist";
+import HelpModal from "@/components/onboarding/HelpModal";
 import { useSession } from "@/hooks/useSession";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -75,8 +78,11 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
           </div>
         </main>
         <AIChatWidget />
+        <HelpModal />
+        <OnboardingChecklist />
       </SidebarInset>
       
+      <OnboardingTour />
       <SessionTimeoutWarning
         open={showTimeoutModal}
         onRefresh={handleRefresh}

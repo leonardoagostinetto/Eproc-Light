@@ -1606,3 +1606,59 @@ export const auctionParticipants = pgTable("auction_participants", {
 export const insertAuctionParticipantSchema = createInsertSchema(auctionParticipants).omit({ id: true, createdAt: true });
 export type InsertAuctionParticipant = z.infer<typeof insertAuctionParticipantSchema>;
 export type AuctionParticipant = typeof auctionParticipants.$inferSelect;
+
+// ============ ONBOARDING PROGRESS ============
+export const onboardingProgress = pgTable("onboarding_progress", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id", { length: 36 }).notNull(),
+  organizationId: varchar("organization_id", { length: 36 }).notNull(),
+  role: varchar("role", { length: 50 }).notNull().default("requisitante"),
+  tourCompleted: boolean("tour_completed").default(false).notNull(),
+  tourDismissed: boolean("tour_dismissed").default(false).notNull(),
+  tourCurrentStep: integer("tour_current_step").default(0).notNull(),
+  checklistItems: jsonb("checklist_items").default('{}').notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertOnboardingProgressSchema = createInsertSchema(onboardingProgress).omit({ id: true, createdAt: true });
+export type InsertOnboardingProgress = z.infer<typeof insertOnboardingProgressSchema>;
+export type OnboardingProgress = typeof onboardingProgress.$inferSelect;
+
+// ============ HELP TOPICS ============
+export const helpTopics = pgTable("help_topics", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id", { length: 36 }),
+  slug: varchar("slug", { length: 100 }).notNull(),
+  title: text("title").notNull(),
+  content: text("content").notNull(),
+  type: varchar("type", { length: 20 }).notNull().default("doc"),
+  category: varchar("category", { length: 50 }),
+  roles: text("roles").array(),
+  videoUrl: text("video_url"),
+  sortOrder: integer("sort_order").default(0).notNull(),
+  isActive: boolean("is_active").default(true).notNull(),
+  version: integer("version").default(1).notNull(),
+  createdBy: varchar("created_by", { length: 36 }),
+  updatedBy: varchar("updated_by", { length: 36 }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertHelpTopicSchema = createInsertSchema(helpTopics).omit({ id: true, createdAt: true });
+export type InsertHelpTopic = z.infer<typeof insertHelpTopicSchema>;
+export type HelpTopic = typeof helpTopics.$inferSelect;
+
+// ============ HELP FEEDBACK ============
+export const helpFeedback = pgTable("help_feedback", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  topicId: varchar("topic_id", { length: 36 }).notNull(),
+  userId: varchar("user_id", { length: 36 }).notNull(),
+  useful: boolean("useful").notNull(),
+  comment: text("comment"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertHelpFeedbackSchema = createInsertSchema(helpFeedback).omit({ id: true, createdAt: true });
+export type InsertHelpFeedback = z.infer<typeof insertHelpFeedbackSchema>;
+export type HelpFeedback = typeof helpFeedback.$inferSelect;

@@ -156,6 +156,15 @@ import {
   type InsertContractProduct,
   type ContractAlert,
   type InsertContractAlert,
+  onboardingProgress,
+  helpTopics,
+  helpFeedback,
+  type OnboardingProgress,
+  type InsertOnboardingProgress,
+  type HelpTopic,
+  type InsertHelpTopic,
+  type HelpFeedback,
+  type InsertHelpFeedback,
   reverseAuctions,
   auctionBids,
   auctionParticipants,
@@ -594,6 +603,20 @@ export interface IStorage {
   addAuctionParticipant(data: InsertAuctionParticipant): Promise<AuctionParticipant>;
   getAuctionParticipants(auctionId: string): Promise<AuctionParticipant[]>;
   updateParticipantStatus(id: string, status: string): Promise<AuctionParticipant | undefined>;
+
+  // ============ ONBOARDING (RF-112 to RF-118) ============
+  getOnboardingProgress(userId: string): Promise<OnboardingProgress | undefined>;
+  upsertOnboardingProgress(userId: string, organizationId: string, data: Partial<InsertOnboardingProgress>): Promise<OnboardingProgress>;
+
+  // ============ HELP CENTER (RF-116 to RF-118) ============
+  listHelpTopics(filters?: { type?: string; category?: string; role?: string; isActive?: boolean; organizationId?: string }): Promise<HelpTopic[]>;
+  getHelpTopic(id: string): Promise<HelpTopic | undefined>;
+  getHelpTopicBySlug(slug: string): Promise<HelpTopic | undefined>;
+  createHelpTopic(data: InsertHelpTopic): Promise<HelpTopic>;
+  updateHelpTopic(id: string, data: Partial<InsertHelpTopic>): Promise<HelpTopic | undefined>;
+  deleteHelpTopic(id: string): Promise<HelpTopic | undefined>;
+  getHelpFeedback(topicId: string): Promise<HelpFeedback[]>;
+  createHelpFeedback(data: InsertHelpFeedback): Promise<HelpFeedback>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -3241,6 +3264,107 @@ export class DatabaseStorage implements IStorage {
       .where(eq(auctionParticipants.id, id))
       .returning();
     return updated || undefined;
+  }
+
+  // ============ ONBOARDING (RF-112 to RF-118) ============
+
+  async getOnboardingProgress(userId: string): Promise<OnboardingProgress | undefined> {
+    const [result] = await db.select().from(onboardingProgress)
+      .where(eq(onboardingProgress.userId, userId));
+    return result || undefined;
+  }
+
+  async upsertOnboardingProgress(userId: string, organizationId: string, data: Partial<InsertOnboardingProgress>): Promise<OnboardingProgress> {
+    const existing = await this.getOnboardingProgress(userId);
+    if (existing) {
+      const [updated] = await db.update(onboardingProgress)
+        .set({ ...data, updatedAt: new Date() })
+        .where(eq(onboardingProgress.userId, userId))
+        .returning();
+      return updated;
+    }
+    const [created] = await db.insert(onboardingProgress)
+      .values({ userId, organizationId, ...data } as any)
+      .returning();
+    return created;
+  }
+
+  // ============ HELP CENTER (RF-116 to RF-118) ============
+
+  async listHelpTopics(filters?: { type?: string; category?: string; role?: string; isActive?: boolean; organizationId?: string }): Promise<HelpTopic[]> {
+    const conditions: any[] = [];
+    if (filters?.isActive !== undefined) {
+      conditions.push(eq(helpTopics.isActive, filters.isActive));
+    }
+    if (filters?.type) {
+      conditions.push(eq(helpTopics.type, filters.type));
+    }
+    if (filters?.category) {
+      conditions.push(eq(helpTopics.category, filters.category));
+    }
+    if (filters?.organizationId) {
+      conditions.push(
+        or(
+          eq(helpTopics.organizationId, filters.organizationId),
+          sql`${helpTopics.organizationId} IS NULL`
+        )
+      );
+    }
+    if (filters?.role) {
+      conditions.push(
+        or(
+          sql`${helpTopics.roles} IS NULL`,
+          sql`${helpTopics.roles} @> ARRAY[${filters.role}]::text[]`
+        )
+      );
+    }
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+    return db.select().from(helpTopics)
+      .where(whereClause)
+      .orderBy(desc(helpTopics.sortOrder));
+  }
+
+  async getHelpTopic(id: string): Promise<HelpTopic | undefined> {
+    const [result] = await db.select().from(helpTopics)
+      .where(eq(helpTopics.id, id));
+    return result || undefined;
+  }
+
+  async getHelpTopicBySlug(slug: string): Promise<HelpTopic | undefined> {
+    const [result] = await db.select().from(helpTopics)
+      .where(eq(helpTopics.slug, slug));
+    return result || undefined;
+  }
+
+  async createHelpTopic(data: InsertHelpTopic): Promise<HelpTopic> {
+    const [created] = await db.insert(helpTopics).values(data).returning();
+    return created;
+  }
+
+  async updateHelpTopic(id: string, data: Partial<InsertHelpTopic>): Promise<HelpTopic | undefined> {
+    const [updated] = await db.update(helpTopics)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(helpTopics.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async deleteHelpTopic(id: string): Promise<HelpTopic | undefined> {
+    const [deleted] = await db.delete(helpTopics)
+      .where(eq(helpTopics.id, id))
+      .returning();
+    return deleted || undefined;
+  }
+
+  async getHelpFeedback(topicId: string): Promise<HelpFeedback[]> {
+    return db.select().from(helpFeedback)
+      .where(eq(helpFeedback.topicId, topicId))
+      .orderBy(desc(helpFeedback.createdAt));
+  }
+
+  async createHelpFeedback(data: InsertHelpFeedback): Promise<HelpFeedback> {
+    const [created] = await db.insert(helpFeedback).values(data).returning();
+    return created;
   }
 }
 
