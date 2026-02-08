@@ -2427,7 +2427,7 @@ export class DatabaseStorage implements IStorage {
     let query = db.select({
       unitPrice: priceHistory.unitPrice,
       companyId: priceHistory.companyId,
-      companyName: companies.tradeName,
+      companyName: companies.name,
     })
       .from(priceHistory)
       .leftJoin(companies, eq(priceHistory.companyId, companies.id))
@@ -2439,7 +2439,7 @@ export class DatabaseStorage implements IStorage {
       const [result] = await db.select({
         unitPrice: priceHistory.unitPrice,
         companyId: priceHistory.companyId,
-        companyName: companies.tradeName,
+        companyName: companies.name,
       })
         .from(priceHistory)
         .leftJoin(companies, eq(priceHistory.companyId, companies.id))
@@ -2458,7 +2458,7 @@ export class DatabaseStorage implements IStorage {
     const [result] = await db.select({
       unitPrice: priceHistory.unitPrice,
       companyId: priceHistory.companyId,
-      companyName: companies.tradeName,
+      companyName: companies.name,
     })
       .from(priceHistory)
       .leftJoin(companies, eq(priceHistory.companyId, companies.id))

@@ -164,10 +164,23 @@ const protectedRoute: RequestHandler[] = [isAuthenticated, requireOrganization];
 const extractUserId: RequestHandler = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const user = req.user as any;
-    if (!user?.claims?.sub) {
-      return res.status(401).json({ error: "Unauthorized - No user ID in claims" });
+    if (!user?.claims?.email) {
+      return res.status(401).json({ error: "Unauthorized - No user email in claims" });
     }
-    req.userId = user.claims.sub;
+    const appUser = await storage.getUserByEmail(user.claims.email);
+    if (!appUser) {
+      return res.status(404).json({ error: "Usuário não encontrado" });
+    }
+    req.userId = appUser.id;
+    req.organizationId = appUser.organizationId;
+    req.appUser = {
+      id: appUser.id,
+      organizationId: appUser.organizationId,
+      email: appUser.email,
+      name: appUser.name,
+      role: appUser.role,
+      department: appUser.department,
+    };
     next();
   } catch (error) {
     console.error("Error extracting user ID:", error);
