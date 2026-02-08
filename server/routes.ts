@@ -47,6 +47,9 @@ import {
   insertSupplierContractSchema,
   insertContractProductSchema,
   insertContractAlertSchema,
+  insertReverseAuctionSchema,
+  insertAuctionBidSchema,
+  insertAuctionParticipantSchema,
 } from "@shared/schema";
 import { wsServer } from "./websocket";
 import { hasPermission, type Permission } from "@shared/permissions";
@@ -6824,6 +6827,196 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
     } catch (error) {
       console.error("Error acknowledging contract alert:", error);
       res.status(500).json({ error: "Failed to acknowledge contract alert" });
+    }
+  });
+
+  // ============ REVERSE AUCTIONS (RF-18) ============
+
+  // GET /api/auctions - List auctions for the organization
+  app.get("/api/auctions", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const auctions = await storage.getReverseAuctions(req.organizationId!);
+      res.json(auctions);
+    } catch (error) {
+      console.error("Error fetching auctions:", error);
+      res.status(500).json({ error: "Failed to fetch auctions" });
+    }
+  });
+
+  // GET /api/auctions/active - List all active auctions (for suppliers)
+  app.get("/api/auctions/active", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const auctions = await storage.getActiveAuctions();
+      res.json(auctions);
+    } catch (error) {
+      console.error("Error fetching active auctions:", error);
+      res.status(500).json({ error: "Failed to fetch active auctions" });
+    }
+  });
+
+  // GET /api/auctions/:id - Get auction details with bids and participants
+  app.get("/api/auctions/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const auction = await storage.getReverseAuction(req.params.id);
+      if (!auction) {
+        return res.status(404).json({ error: "Auction not found" });
+      }
+      const bids = await storage.getAuctionBids(req.params.id);
+      const participants = await storage.getAuctionParticipants(req.params.id);
+      res.json({ ...auction, bids, participants });
+    } catch (error) {
+      console.error("Error fetching auction:", error);
+      res.status(500).json({ error: "Failed to fetch auction" });
+    }
+  });
+
+  // POST /api/auctions - Create a new reverse auction
+  app.post("/api/auctions", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const data = {
+        ...req.body,
+        organizationId: req.organizationId!,
+        createdById: req.appUser!.id,
+        originalEndTime: req.body.endTime,
+      };
+      const auction = await storage.createReverseAuction(data);
+      res.status(201).json(auction);
+    } catch (error) {
+      console.error("Error creating auction:", error);
+      res.status(500).json({ error: "Failed to create auction" });
+    }
+  });
+
+  // PATCH /api/auctions/:id - Update auction (status, extend time, etc.)
+  app.patch("/api/auctions/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const auction = await storage.getReverseAuction(req.params.id);
+      if (!auction) {
+        return res.status(404).json({ error: "Auction not found" });
+      }
+      if (auction.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      const updated = await storage.updateReverseAuction(req.params.id, req.body);
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating auction:", error);
+      res.status(500).json({ error: "Failed to update auction" });
+    }
+  });
+
+  // POST /api/auctions/:id/bids - Place a bid
+  app.post("/api/auctions/:id/bids", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const auction = await storage.getReverseAuction(req.params.id);
+      if (!auction) {
+        return res.status(404).json({ error: "Auction not found" });
+      }
+      if (auction.status !== 'active') {
+        return res.status(400).json({ error: "Auction is not active" });
+      }
+      const now = new Date();
+      if (now > new Date(auction.endTime)) {
+        return res.status(400).json({ error: "Auction has ended" });
+      }
+
+      const bidAmount = parseFloat(req.body.bidAmount);
+      const startingPrice = parseFloat(auction.startingPrice);
+      if (bidAmount >= startingPrice) {
+        return res.status(400).json({ error: "Bid must be lower than starting price" });
+      }
+
+      const currentLowest = auction.currentLowestBid ? parseFloat(auction.currentLowestBid) : startingPrice;
+      if (bidAmount >= currentLowest) {
+        return res.status(400).json({ error: "Bid must be lower than current lowest bid" });
+      }
+
+      const minDecrement = parseFloat(auction.minimumDecrement || "0.01");
+      if (auction.decrementType === 'value' && (currentLowest - bidAmount) < minDecrement) {
+        return res.status(400).json({ error: `Bid must be at least R$${minDecrement} lower than current lowest` });
+      }
+      if (auction.decrementType === 'percentage') {
+        const requiredDecrement = currentLowest * (minDecrement / 100);
+        if ((currentLowest - bidAmount) < requiredDecrement) {
+          return res.status(400).json({ error: `Bid must be at least ${minDecrement}% lower than current lowest` });
+        }
+      }
+
+      const bid = await storage.createAuctionBid({
+        auctionId: req.params.id,
+        supplierId: req.body.supplierId || req.appUser!.id,
+        supplierUserId: req.appUser!.id,
+        bidAmount: req.body.bidAmount,
+        previousBidAmount: auction.currentLowestBid || auction.startingPrice,
+        notes: req.body.notes,
+        isAutoBid: req.body.isAutoBid || false,
+        isWinning: true,
+        rank: 1,
+      });
+
+      await storage.updateReverseAuction(req.params.id, {
+        currentLowestBid: req.body.bidAmount,
+        totalBids: (auction.totalBids || 0) + 1,
+      } as any);
+
+      if (auction.autoExtend) {
+        const endTime = new Date(auction.endTime);
+        const triggerMinutes = auction.extensionTriggerMinutes || 2;
+        const timeRemaining = (endTime.getTime() - now.getTime()) / (1000 * 60);
+        if (timeRemaining <= triggerMinutes && (auction.extensionsUsed || 0) < (auction.maxExtensions || 10)) {
+          const newEndTime = new Date(endTime.getTime() + (auction.extensionMinutes || 5) * 60 * 1000);
+          await storage.updateReverseAuction(req.params.id, {
+            endTime: newEndTime,
+            extensionsUsed: (auction.extensionsUsed || 0) + 1,
+          } as any);
+        }
+      }
+
+      res.status(201).json(bid);
+    } catch (error) {
+      console.error("Error placing bid:", error);
+      res.status(500).json({ error: "Failed to place bid" });
+    }
+  });
+
+  // GET /api/auctions/:id/bids - Get all bids for an auction
+  app.get("/api/auctions/:id/bids", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const bids = await storage.getAuctionBids(req.params.id);
+      res.json(bids);
+    } catch (error) {
+      console.error("Error fetching bids:", error);
+      res.status(500).json({ error: "Failed to fetch bids" });
+    }
+  });
+
+  // POST /api/auctions/:id/participants - Add participant
+  app.post("/api/auctions/:id/participants", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const participant = await storage.addAuctionParticipant({
+        auctionId: req.params.id,
+        supplierId: req.body.supplierId,
+        status: req.body.status || "invited",
+        invitedAt: new Date(),
+      });
+      res.status(201).json(participant);
+    } catch (error) {
+      console.error("Error adding participant:", error);
+      res.status(500).json({ error: "Failed to add participant" });
+    }
+  });
+
+  // PATCH /api/auctions/:id/participants/:participantId - Update participant status
+  app.patch("/api/auctions/:id/participants/:participantId", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      const updated = await storage.updateParticipantStatus(req.params.participantId, req.body.status);
+      if (!updated) {
+        return res.status(404).json({ error: "Participant not found" });
+      }
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating participant:", error);
+      res.status(500).json({ error: "Failed to update participant" });
     }
   });
 
