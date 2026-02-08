@@ -1,6 +1,8 @@
 import type { Express, Request, Response, NextFunction, RequestHandler } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { db } from "./db";
+import { sql } from "drizzle-orm";
 import { isAuthenticated } from "./replit_integrations/auth";
 import OpenAI from "openai";
 import { z } from "zod";
@@ -2027,6 +2029,322 @@ Determine a melhor estratégia de negociação.`;
       }
       console.error("Error creating notification:", error);
       res.status(500).json({ error: "Failed to create notification" });
+    }
+  });
+
+  // ============ ADVANCED SEARCH (RF-105 to RF-111) ============
+
+  const searchQuerySchema = z.object({
+    q: z.string().min(2),
+    categories: z.string().optional(),
+    status: z.string().optional(),
+    dateFrom: z.string().optional(),
+    dateTo: z.string().optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(20),
+    offset: z.coerce.number().int().min(0).default(0),
+  });
+
+  app.get("/api/search", [...protectedRoute, requireAnyPermission('requests:read', 'proposals:read', 'companies:read')], async (req: Request, res: Response) => {
+    try {
+      const parsed = searchQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid search parameters", details: parsed.error.errors });
+      }
+
+      const { q, categories, status, dateFrom, dateTo, limit, offset } = parsed.data;
+      const organizationId = req.organizationId!;
+
+      const selectedCategories = categories
+        ? categories.split(',').map(c => c.trim()).filter(c => ['requests', 'proposals', 'companies', 'products', 'items'].includes(c))
+        : ['requests', 'proposals', 'companies', 'products', 'items'];
+
+      if (selectedCategories.length === 0) {
+        return res.status(400).json({ error: "No valid categories specified" });
+      }
+
+      await db.execute(sql`SET pg_trgm.similarity_threshold = 0.1`);
+
+      const allResults: any[] = [];
+
+      const queries: Promise<void>[] = [];
+
+      if (selectedCategories.includes('requests')) {
+        const statusF = status ? sql`AND r.status = ${status}` : sql``;
+        const dateFromF = dateFrom ? sql`AND r.created_at >= ${dateFrom}::timestamp` : sql``;
+        const dateToF = dateTo ? sql`AND r.created_at <= ${dateTo}::timestamp` : sql``;
+
+        queries.push(
+          db.execute(sql`
+            SELECT
+              r.id, r.code, r.title, r.description, r.type, r.status, r.deadline, r.created_at,
+              GREATEST(
+                similarity(COALESCE(r.title, ''), ${q}),
+                similarity(COALESCE(r.description, ''), ${q}),
+                similarity(COALESCE(r.code, ''), ${q})
+              ) AS score
+            FROM requests r
+            WHERE r.organization_id = ${organizationId}
+              AND (
+                r.title % ${q} OR r.title ILIKE ${'%' + q + '%'}
+                OR r.description % ${q} OR r.description ILIKE ${'%' + q + '%'}
+                OR r.code % ${q} OR r.code ILIKE ${'%' + q + '%'}
+              )
+              ${statusF}
+              ${dateFromF}
+              ${dateToF}
+            ORDER BY score DESC
+          `).then(result => {
+            for (const r of result.rows) {
+              const row = r as any;
+              allResults.push({
+                type: 'request',
+                id: row.id,
+                title: row.title || row.code,
+                subtitle: `${row.type?.toUpperCase()} - ${row.status} - ${row.code}`,
+                score: parseFloat(row.score as string),
+                url: `/requests/${row.id}`,
+                data: {
+                  id: row.id,
+                  code: row.code,
+                  title: row.title,
+                  description: row.description,
+                  type: row.type,
+                  status: row.status,
+                  deadline: row.deadline,
+                  createdAt: row.created_at,
+                },
+              });
+            }
+          })
+        );
+      }
+
+      if (selectedCategories.includes('proposals')) {
+        const statusF = status ? sql`AND p.status = ${status}` : sql``;
+        const dateFromF = dateFrom ? sql`AND p.created_at >= ${dateFrom}::timestamp` : sql``;
+        const dateToF = dateTo ? sql`AND p.created_at <= ${dateTo}::timestamp` : sql``;
+
+        queries.push(
+          db.execute(sql`
+            SELECT
+              p.id, p.code, p.total_amount, p.status, p.created_at,
+              c.name AS company_name,
+              GREATEST(
+                similarity(COALESCE(p.code, ''), ${q}),
+                similarity(COALESCE(p.remarks, ''), ${q}),
+                similarity(COALESCE(p.payment_terms, ''), ${q}),
+                similarity(COALESCE(c.name, ''), ${q})
+              ) AS score
+            FROM proposals p
+            JOIN requests r ON p.request_id = r.id
+            LEFT JOIN companies c ON p.company_id = c.id
+            WHERE r.organization_id = ${organizationId}
+              AND (
+                p.code % ${q} OR p.code ILIKE ${'%' + q + '%'}
+                OR p.remarks % ${q} OR p.remarks ILIKE ${'%' + q + '%'}
+                OR p.payment_terms % ${q} OR p.payment_terms ILIKE ${'%' + q + '%'}
+                OR c.name % ${q} OR c.name ILIKE ${'%' + q + '%'}
+              )
+              ${statusF}
+              ${dateFromF}
+              ${dateToF}
+            ORDER BY score DESC
+          `).then(result => {
+            for (const r of result.rows) {
+              const row = r as any;
+              allResults.push({
+                type: 'proposal',
+                id: row.id,
+                title: row.code,
+                subtitle: `${row.company_name || 'N/A'} - R$ ${row.total_amount}`,
+                score: parseFloat(row.score as string),
+                url: `/proposals/${row.id}`,
+                data: {
+                  id: row.id,
+                  code: row.code,
+                  totalAmount: row.total_amount,
+                  status: row.status,
+                  createdAt: row.created_at,
+                  companyName: row.company_name,
+                },
+              });
+            }
+          })
+        );
+      }
+
+      if (selectedCategories.includes('companies')) {
+        const statusF = status ? sql`AND c.status = ${status}` : sql``;
+        const dateFromF = dateFrom ? sql`AND c.created_at >= ${dateFrom}::timestamp` : sql``;
+        const dateToF = dateTo ? sql`AND c.created_at <= ${dateTo}::timestamp` : sql``;
+
+        queries.push(
+          db.execute(sql`
+            SELECT
+              c.id, c.name, c.type, c.cnpj, c.category, c.location, c.email, c.rating, c.status,
+              GREATEST(
+                similarity(COALESCE(c.name, ''), ${q}),
+                similarity(COALESCE(c.cnpj, ''), ${q}),
+                similarity(COALESCE(c.email, ''), ${q}),
+                similarity(COALESCE(c.category, ''), ${q}),
+                similarity(COALESCE(c.location, ''), ${q})
+              ) AS score
+            FROM companies c
+            WHERE c.organization_id = ${organizationId}
+              AND (
+                c.name % ${q} OR c.name ILIKE ${'%' + q + '%'}
+                OR c.cnpj % ${q} OR c.cnpj ILIKE ${'%' + q + '%'}
+                OR c.email % ${q} OR c.email ILIKE ${'%' + q + '%'}
+                OR c.category % ${q} OR c.category ILIKE ${'%' + q + '%'}
+                OR c.location % ${q} OR c.location ILIKE ${'%' + q + '%'}
+              )
+              ${statusF}
+              ${dateFromF}
+              ${dateToF}
+            ORDER BY score DESC
+          `).then(result => {
+            for (const r of result.rows) {
+              const row = r as any;
+              allResults.push({
+                type: 'company',
+                id: row.id,
+                title: row.name,
+                subtitle: `${row.type} - ${row.category || 'N/A'} - ${row.cnpj || 'N/A'}`,
+                score: parseFloat(row.score as string),
+                url: `/companies/${row.id}`,
+                data: {
+                  id: row.id,
+                  name: row.name,
+                  type: row.type,
+                  cnpj: row.cnpj,
+                  category: row.category,
+                  location: row.location,
+                  email: row.email,
+                  rating: row.rating,
+                  status: row.status,
+                },
+              });
+            }
+          })
+        );
+      }
+
+      if (selectedCategories.includes('products')) {
+        const dateFromF = dateFrom ? sql`AND pc.created_at >= ${dateFrom}::timestamp` : sql``;
+        const dateToF = dateTo ? sql`AND pc.created_at <= ${dateTo}::timestamp` : sql``;
+
+        queries.push(
+          db.execute(sql`
+            SELECT
+              pc.id, pc.name, pc.sku, pc.category, pc.base_price, pc.unit,
+              GREATEST(
+                similarity(COALESCE(pc.name, ''), ${q}),
+                similarity(COALESCE(pc.description, ''), ${q}),
+                similarity(COALESCE(pc.sku, ''), ${q}),
+                similarity(COALESCE(pc.category, ''), ${q})
+              ) AS score
+            FROM product_catalog pc
+            WHERE pc.organization_id = ${organizationId}
+              AND (
+                pc.name % ${q} OR pc.name ILIKE ${'%' + q + '%'}
+                OR pc.description % ${q} OR pc.description ILIKE ${'%' + q + '%'}
+                OR pc.sku % ${q} OR pc.sku ILIKE ${'%' + q + '%'}
+                OR pc.category % ${q} OR pc.category ILIKE ${'%' + q + '%'}
+              )
+              ${dateFromF}
+              ${dateToF}
+            ORDER BY score DESC
+          `).then(result => {
+            for (const r of result.rows) {
+              const row = r as any;
+              allResults.push({
+                type: 'product',
+                id: row.id,
+                title: row.name,
+                subtitle: `SKU: ${row.sku || 'N/A'} - ${row.category || 'N/A'}`,
+                score: parseFloat(row.score as string),
+                url: `/catalog/${row.id}`,
+                data: {
+                  id: row.id,
+                  name: row.name,
+                  sku: row.sku,
+                  category: row.category,
+                  basePrice: row.base_price,
+                  unit: row.unit,
+                },
+              });
+            }
+          })
+        );
+      }
+
+      if (selectedCategories.includes('items')) {
+        const dateFromF = dateFrom ? sql`AND ri.created_at >= ${dateFrom}::timestamp` : sql``;
+        const dateToF = dateTo ? sql`AND ri.created_at <= ${dateTo}::timestamp` : sql``;
+
+        queries.push(
+          db.execute(sql`
+            SELECT
+              ri.id, ri.name, ri.description, ri.quantity, ri.unit, ri.target_price, ri.category, ri.ncm_code,
+              r.code AS request_code,
+              GREATEST(
+                similarity(COALESCE(ri.name, ''), ${q}),
+                similarity(COALESCE(ri.description, ''), ${q}),
+                similarity(COALESCE(ri.category, ''), ${q}),
+                similarity(COALESCE(ri.ncm_code, ''), ${q})
+              ) AS score
+            FROM request_items ri
+            JOIN requests r ON ri.request_id = r.id
+            WHERE r.organization_id = ${organizationId}
+              AND (
+                ri.name % ${q} OR ri.name ILIKE ${'%' + q + '%'}
+                OR ri.description % ${q} OR ri.description ILIKE ${'%' + q + '%'}
+                OR ri.category % ${q} OR ri.category ILIKE ${'%' + q + '%'}
+                OR ri.ncm_code % ${q} OR ri.ncm_code ILIKE ${'%' + q + '%'}
+              )
+              ${dateFromF}
+              ${dateToF}
+            ORDER BY score DESC
+          `).then(result => {
+            for (const r of result.rows) {
+              const row = r as any;
+              allResults.push({
+                type: 'item',
+                id: String(row.id),
+                title: row.name,
+                subtitle: `${row.request_code} - ${row.quantity} ${row.unit}`,
+                score: parseFloat(row.score as string),
+                url: `/requests/${row.request_code}`,
+                data: {
+                  id: row.id,
+                  name: row.name,
+                  description: row.description,
+                  quantity: row.quantity,
+                  unit: row.unit,
+                  targetPrice: row.target_price,
+                  requestCode: row.request_code,
+                },
+              });
+            }
+          })
+        );
+      }
+
+      await Promise.all(queries);
+
+      allResults.sort((a, b) => b.score - a.score);
+
+      const total = allResults.length;
+      const paginatedResults = allResults.slice(offset, offset + limit);
+
+      res.json({
+        results: paginatedResults,
+        total,
+        query: q,
+      });
+    } catch (error) {
+      console.error("Error in advanced search:", error);
+      res.status(500).json({ error: "Failed to perform search" });
     }
   });
 

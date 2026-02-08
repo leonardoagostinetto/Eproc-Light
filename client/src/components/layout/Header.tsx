@@ -1,3 +1,4 @@
+import { useState, useCallback } from "react";
 import { Input } from "@/components/ui/input";
 import { 
   DropdownMenu, 
@@ -13,8 +14,23 @@ import { Search, HelpCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NotificationBell } from "./NotificationBell";
 import { useAuth } from "@/hooks/use-auth";
+import { useLocation } from "wouter";
 
 export function Header() {
+  const [searchValue, setSearchValue] = useState("");
+  const [, setLocation] = useLocation();
+
+  const handleSearchSubmit = useCallback(() => {
+    if (searchValue.trim().length >= 2) {
+      setLocation(`/search?q=${encodeURIComponent(searchValue.trim())}`);
+      setSearchValue("");
+    }
+  }, [searchValue, setLocation]);
+
+  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (e.key === "Enter") handleSearchSubmit();
+  }, [handleSearchSubmit]);
+
   return (
     <header className="flex h-16 shrink-0 items-center gap-2 border-b bg-background px-6 sticky top-0 z-10 transition-all">
       <div className="flex items-center gap-2 mr-4">
@@ -28,6 +44,10 @@ export function Header() {
             type="search" 
             placeholder="Buscar requisições, empresas, propostas..." 
             className="w-full bg-muted/30 pl-10 h-10 border-transparent hover:bg-muted/50 focus-visible:bg-background focus-visible:ring-1 focus-visible:ring-primary/20 transition-all rounded-full"
+            value={searchValue}
+            onChange={(e) => setSearchValue(e.target.value)}
+            onKeyDown={handleKeyDown}
+            data-testid="input-global-search"
           />
         </div>
       </div>
@@ -62,7 +82,7 @@ export function Header() {
             <DropdownMenuItem>Preferências</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem className="text-destructive focus:bg-destructive/10 focus:text-destructive">
-              Sair
+              <a href="/api/logout">Sair</a>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
