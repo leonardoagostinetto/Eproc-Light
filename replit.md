@@ -9,6 +9,12 @@ Ahlex E-proc is a comprehensive B2B e-procurement SaaS platform designed to stre
 - Brazilian Portuguese language
 - Focus on e-procurement workflows
 
+## Regras de Governança (OBRIGATÓRIO)
+- **Todos os prompts devem ser registrados em PROMPTS.md.** Sem exceção. Após cada implementação, atualizar o arquivo com: data, prompt utilizado, decisões tomadas, arquivos alterados/criados, e resultados de testes.
+- Preservar padrões existentes do código ao fazer alterações.
+- Mudanças devem ser mínimas e focadas no que foi solicitado.
+- Após implementação: resumir o que foi feito, listar arquivos alterados, indicar próximos passos.
+
 ## System Architecture
 The platform features a multi-tenant design with organization-level isolation and a robust Role-Based Access Control (RBAC) system.
 
