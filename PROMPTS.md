@@ -1023,6 +1023,24 @@ auth_users, sessions
 
 ---
 
+### 20. Refinamento de Tratamento de Erros no Publish e Coerção PATCH
+**Data:** 2026-02-08  
+**Prompt:** "Architect feedback - melhorar error handling no publish e coerção de tipos no PATCH"
+
+**Decisões tomadas:**
+- Tratamento de erro no publish melhorado com mensagens específicas por tipo de erro (403, orçamento, genérico)
+- Usuário recebe feedback visual (alert) sobre motivo da falha no publish
+- Navegação para página da requisição em todos os casos de falha (draft preservado)
+- Adicionada coerção de tipos (string→Date, number→String) na rota PATCH de requests, mesma lógica já existente no POST
+
+**Arquivos alterados/criados:**
+- `client/src/pages/requests/CreateRequestPage.tsx` - Error handling melhorado no publish
+- `server/routes.ts` - Coerção de tipos no PATCH de requests
+
+**Próximos passos / Riscos:**
+- Considerar usar toast notifications em vez de alert() para UX mais moderna
+- Eventual padronização de error handling em todas as operações da API
+
 ## Formato para Novos Registros
 
 ```markdown

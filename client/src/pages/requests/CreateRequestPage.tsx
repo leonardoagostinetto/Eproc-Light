@@ -274,16 +274,16 @@ export default function CreateRequestPage() {
           description: formData.objective,
           type: "rfp",
           currency: "BRL",
-          deadline: formData.deadline ? new Date(formData.deadline) : null,
-          desiredDeliveryDate: formData.desiredDeliveryDate ? new Date(formData.desiredDeliveryDate) : null,
+          deadline: formData.deadline || null,
+          desiredDeliveryDate: formData.desiredDeliveryDate || null,
           deliveryLocation: deliveryLocation,
           deliveryFlexible: formData.deliveryFlexible,
           visibility: "public",
-          status: "published",
+          status: "draft",
           costCenterId: formData.costCenterId || null,
           projectId: formData.projectId || null,
           businessUnitId: formData.businessUnitId || null,
-          estimatedValue: formData.estimatedValue,
+          estimatedValue: String(formData.estimatedValue || 0),
         };
 
         const createdRequest = await requestsApi.create(requestData) as any;
@@ -305,9 +305,23 @@ export default function CreateRequestPage() {
           });
         }
 
-        await requestsApi.publish(createdRequest.id);
-
-        setLocation("/requests");
+        try {
+          await requestsApi.publish(createdRequest.id);
+          setLocation("/requests");
+        } catch (publishError: any) {
+          const msg = publishError?.message || '';
+          if (msg.includes('Insufficient permissions') || msg.includes('HTTP 403')) {
+            setLocation(`/requests/${createdRequest.id}`);
+          } else if (msg.includes('Orçamento insuficiente') || msg.includes('saldo disponível')) {
+            alert("Orçamento insuficiente para publicar esta requisição. A requisição foi salva como rascunho.");
+            setLocation(`/requests/${createdRequest.id}`);
+          } else {
+            console.error("Publish error:", publishError);
+            alert("Requisição criada, mas houve um erro ao publicar. Você pode tentar publicar pela página da requisição.");
+            setLocation(`/requests/${createdRequest.id}`);
+          }
+        }
+        return;
       } catch (error) {
         console.error("Error creating request:", error);
         alert("Erro ao criar requisição. Tente novamente.");

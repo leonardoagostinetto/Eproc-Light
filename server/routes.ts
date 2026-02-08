@@ -743,8 +743,12 @@ export async function registerRoutes(
 
   app.post("/api/requests", [...protectedRoute, requirePermission('requests:create')], async (req: Request, res: Response) => {
     try {
+      const body = { ...req.body };
+      if (typeof body.deadline === 'string') body.deadline = new Date(body.deadline);
+      if (typeof body.desiredDeliveryDate === 'string') body.desiredDeliveryDate = new Date(body.desiredDeliveryDate);
+      if (typeof body.estimatedValue === 'number') body.estimatedValue = String(body.estimatedValue);
       const validated = insertRequestSchema.parse({
-        ...req.body,
+        ...body,
         organizationId: req.organizationId,
         createdById: req.appUser!.id,
       });
@@ -773,8 +777,12 @@ export async function registerRoutes(
       if (!existingRequest || existingRequest.organizationId !== req.organizationId) {
         return res.status(404).json({ error: "Request not found" });
       }
+      const body = { ...req.body };
+      if (typeof body.deadline === 'string') body.deadline = new Date(body.deadline);
+      if (typeof body.desiredDeliveryDate === 'string') body.desiredDeliveryDate = new Date(body.desiredDeliveryDate);
+      if (typeof body.estimatedValue === 'number') body.estimatedValue = String(body.estimatedValue);
       const partialSchema = insertRequestSchema.partial();
-      const validated = partialSchema.parse(req.body);
+      const validated = partialSchema.parse(body);
       const request = await storage.updateRequest(req.params.id as string, validated);
       
       // Audit log: request updated
@@ -808,23 +816,38 @@ export async function registerRoutes(
       if (estimatedValue > 0) {
         const budgetSettings = await storage.getBudgetSettings(req.organizationId!);
         if (budgetSettings) {
-          const budgetImpact = await storage.calculateBudgetImpact(req.organizationId!, estimatedValue);
-          if (budgetImpact.exceedsBudget) {
+          let exceedsBudget = false;
+          let currentAvailable = 0;
+          let afterRequest = 0;
+
+          if (existingRequest.costCenterId) {
+            const ccBudget = await storage.calculateBudgetForRequest(req.organizationId!, existingRequest.costCenterId, estimatedValue);
+            exceedsBudget = ccBudget.exceedsBudget;
+            currentAvailable = ccBudget.currentAvailable;
+            afterRequest = ccBudget.afterRequest;
+          } else {
+            const orgBudget = await storage.calculateBudgetImpact(req.organizationId!, estimatedValue);
+            exceedsBudget = orgBudget.exceedsBudget;
+            currentAvailable = orgBudget.currentAvailable;
+            afterRequest = orgBudget.afterRequest;
+          }
+
+          if (exceedsBudget) {
             if (budgetSettings.blockOnBudgetExceeded) {
               if (budgetSettings.requireApprovalOnExceed && budgetSettings.allowOverBudgetWithApproval) {
                 budgetWarning = {
                   message: "Orçamento excedido. Requer aprovação adicional.",
-                  available: budgetImpact.currentAvailable,
+                  available: currentAvailable,
                   requested: estimatedValue,
-                  deficit: Math.abs(budgetImpact.afterRequest),
+                  deficit: Math.abs(afterRequest),
                 };
               } else {
                 return res.status(400).json({
                   error: "Orçamento insuficiente. O valor estimado desta requisição excede o saldo disponível.",
                   budgetInfo: {
-                    available: budgetImpact.currentAvailable,
+                    available: currentAvailable,
                     requested: estimatedValue,
-                    deficit: Math.abs(budgetImpact.afterRequest),
+                    deficit: Math.abs(afterRequest),
                   },
                 });
               }
