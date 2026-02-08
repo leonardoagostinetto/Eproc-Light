@@ -619,6 +619,27 @@ auth_users, sessions
 
 ---
 
+## Fase 14: Auditoria de Links e Navegação
+
+### 14.1 Correção de Links Quebrados e Navegação
+**Data:** 2026-02-08  
+**Prompt:** "Navegar em todos os links em todas as paginas e se tiver algum link faltando implementar ou quebrado corrigir."
+
+**Decisões tomadas:**
+- Removido link quebrado `/register` na LoginPage (rota não existia), substituído por texto informativo
+- Adicionados itens faltantes no sidebar do comprador: "Carrinho" (/cart)
+- Adicionados itens faltantes no sidebar Ferramentas: "Favoritos" (/favorites), "Busca Avançada" (/search)
+- Adicionados itens faltantes no sidebar admin: "Contratos" (/admin/contracts), "Unidades de Negócio" (/admin/business-units), "Dashboard Orçamentário" (/admin/budget-dashboard)
+- Todas as rotas registradas em App.tsx possuem páginas implementadas
+
+**Arquivos alterados:**
+- `client/src/pages/auth/LoginPage.tsx` - Removido link quebrado /register
+- `client/src/components/layout/AppSidebar.tsx` - Adicionados 6 itens de menu faltantes
+
+**Testes E2E:** Navegação em todas as 20+ rotas validada sem nenhum 404
+
+---
+
 ## Próximos Passos Planejados
 
 1. ~~Add real-time notifications with WebSocket~~ ✅

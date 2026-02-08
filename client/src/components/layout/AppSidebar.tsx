@@ -34,7 +34,12 @@ import {
   Package,
   CheckSquare,
   Scale,
-  Gavel
+  Gavel,
+  ShoppingCart,
+  Heart,
+  Search,
+  FileBarChart,
+  Network
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -64,6 +69,9 @@ export function AppSidebar() {
     { title: "Cockpit (Dashboard)", icon: LayoutDashboard, url: "/admin/dashboard" },
     { title: "Tenants (Clientes)", icon: Building2, url: "/admin/tenants" },
     { title: "Gestão de Catálogo", icon: Package, url: "/admin/catalog" },
+    { title: "Contratos", icon: FileText, url: "/admin/contracts" },
+    { title: "Unidades de Negócio", icon: Network, url: "/admin/business-units" },
+    { title: "Dashboard Orçamentário", icon: FileBarChart, url: "/admin/budget-dashboard" },
     { title: "Rede Fornecedores", icon: Globe, url: "/admin/network" },
     { title: "Financeiro & Billing", icon: DollarSign, url: "/admin/billing" },
     { title: "AI Ops & Prompts", icon: BrainCircuit, url: "/admin/ai-ops" },
@@ -80,6 +88,7 @@ export function AppSidebar() {
   const buyerMenu = [
     { title: "Dashboard", icon: LayoutDashboard, url: "/dashboard" },
     { title: "Catálogo", icon: ShoppingBag, url: "/catalog" },
+    { title: "Carrinho", icon: ShoppingCart, url: "/cart" },
     { title: "Requisições", icon: FileText, url: "/requests" },
     { title: "Aprovações", icon: CheckSquare, url: "/approvals" },
     { title: "Propostas", icon: FileCheck, url: "/proposals" },
@@ -90,6 +99,8 @@ export function AppSidebar() {
   const toolsMenuItems = [
     { title: "Orçamento", icon: PieChart, url: "/budget" },
     { title: "Templates", icon: Copy, url: "/templates" },
+    { title: "Favoritos", icon: Heart, url: "/favorites" },
+    { title: "Busca Avançada", icon: Search, url: "/search" },
     { title: "Notificações", icon: Bell, url: "/notifications" },
     { title: "Organização", icon: Users, url: "/settings/organization" },
   ];

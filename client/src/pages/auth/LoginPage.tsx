@@ -271,7 +271,7 @@ export default function LoginPage() {
           </Tabs>
 
           <p className="text-center text-sm text-muted-foreground mt-8">
-            <Link href="/register" className="font-semibold text-[#003467] hover:text-[#3DDE59] transition-colors">Criar uma conta empresarial</Link>
+            Entre com sua conta corporativa usando um dos métodos acima.
           </p>
         </div>
       </div>
