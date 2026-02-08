@@ -510,6 +510,84 @@ auth_users, sessions
 
 ---
 
+## Fase 11: Leilão Reverso
+
+### 11.1 Módulo de Leilão Reverso (RF-18)
+**Data:** 2026-02-07  
+**Prompt:** "Implementar Leilão Reverso (RF-18) completo com criação, participação, lances e monitoramento"
+
+**Decisões tomadas:**
+- 3 tabelas: reverse_auctions, auction_bids, auction_participants
+- 13 métodos de storage para CRUD completo
+- 9 endpoints REST com validação de segurança
+- supplierId sempre derivado do usuário autenticado (req.appUser.id), nunca do request body
+- Somente roles admin/gestor/comprador podem criar/modificar leilões
+- Auto-extensão de prazo quando lance nos últimos minutos
+- Decremento mínimo configurável (valor absoluto ou porcentagem)
+- Reserve price opcional
+- Ranking de lances anonimizado para compradores (Fornecedor A, B, C)
+- Lances próprios destacados para fornecedores
+- Countdown timer com atualização a cada segundo
+
+**Arquivos criados:**
+- `client/src/pages/auctions/AuctionsPage.tsx` - Listagem de leilões (comprador)
+- `client/src/pages/auctions/CreateAuctionPage.tsx` - Criação de leilão
+- `client/src/pages/auctions/AuctionDetailPage.tsx` - Detalhes e monitoramento
+- `client/src/pages/supplier/SupplierAuctionsPage.tsx` - Listagem de leilões (fornecedor)
+- `client/src/pages/supplier/SupplierAuctionBidPage.tsx` - Participação e lances
+
+**Arquivos alterados:**
+- `shared/schema.ts` - 3 tabelas adicionadas
+- `server/storage.ts` - 13 métodos de storage
+- `server/routes.ts` - 9 endpoints REST
+- `client/src/App.tsx` - 5 rotas adicionadas
+- `client/src/components/layout/AppSidebar.tsx` - Links de navegação
+
+**Testes E2E:** Fluxo completo comprador e fornecedor validados
+
+---
+
+### 11.2 Correção de Segurança - Leilão Reverso
+**Data:** 2026-02-07  
+**Prompt:** Revisão de segurança do módulo de leilão reverso
+
+**Decisões tomadas:**
+- Eliminado spoofing de supplier ID nos lances
+- Adicionados checks de role para criação/modificação de leilões
+- Validação server-side de todos os parâmetros de leilão
+
+**Arquivos alterados:**
+- `server/routes.ts` - Middleware de segurança nos endpoints de leilão
+
+---
+
+## Fase 12: Métricas Reais do Fornecedor
+
+### 12.1 Métricas Reais do Dashboard do Fornecedor (RF-98)
+**Data:** 2026-02-08  
+**Prompt:** "Métricas reais do fornecedor (RF-98) - Dashboard existe com dados mock"
+
+**Decisões tomadas:**
+- Criar endpoint GET /api/supplier/metrics que agrega dados reais do banco
+- Resolver usuário por email (via claims OIDC) em vez de sub ID para compatibilidade com demo login
+- Escopo de dados restrito à empresa primária do fornecedor (não todas as empresas da organização)
+- Early return com valores zerados quando empresa não encontrada
+- Métricas calculadas: oportunidades abertas, propostas enviadas/pendentes, taxa de conversão, faturamento YTD, histórico mensal (won/lost), oportunidades recentes, alertas de documentos
+- Meses em português (Jan, Fev, Mar, Abr, Mai, Jun, Jul, Ago, Set, Out, Nov, Dez)
+- Formatação de moeda BRL com Intl.NumberFormat compact
+
+**Arquivos alterados:**
+- `server/routes.ts` - Endpoint GET /api/supplier/metrics adicionado
+- `client/src/pages/supplier/SupplierDashboardPage.tsx` - Refatorado para useQuery, removido todos os dados mock, adicionado loading/empty states e data-testid
+
+**Correção de Segurança:**
+- Dados restritos à empresa primária do fornecedor (não expõe métricas de outros fornecedores da organização)
+- Resolução de usuário por email em vez de claims.sub para evitar 404 com demo profiles
+
+**Testes E2E:** Dashboard do fornecedor com dados reais validado
+
+---
+
 ## Próximos Passos Planejados
 
 1. ~~Add real-time notifications with WebSocket~~ ✅
@@ -518,8 +596,14 @@ auth_users, sessions
 4. ~~Configurable Evaluation Criteria (RF-21)~~ ✅
 5. ~~Análise de Propostas (RF-30 a RF-35)~~ ✅
 6. ~~Comunicação (RF-36 a RF-40)~~ ✅
-7. Implement AI-assisted negotiation features
-8. Add deadline reminder notifications (cron job)
+7. ~~Leilão Reverso (RF-18)~~ ✅
+8. ~~Métricas Reais do Fornecedor (RF-98)~~ ✅
+9. Importação CSV/Excel em massa (RF-76, RF-77)
+10. Busca avançada com fuzzy search (RF-105 a RF-111)
+11. Onboarding tour interativo (RF-112 a RF-118)
+12. Bloqueio automático por orçamento excedido (RF-70)
+13. Implement AI-assisted negotiation features
+14. Add deadline reminder notifications (cron job)
 
 ---
 
