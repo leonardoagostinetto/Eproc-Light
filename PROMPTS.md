@@ -714,6 +714,298 @@ auth_users, sessions
 
 ---
 
+## Auditoria Completa dos 128 Requisitos Funcionais
+
+**Data da auditoria:** 2026-02-08  
+**Prompt:** "Reavaliar a especificação e confirmar se foram implementados os 128 requisitos funcionais"
+
+**Resumo Geral:**
+- **Total de requisitos:** 128 (RF-1 a RF-128)
+- **Distribuídos em:** 19 módulos
+- **Infraestrutura:** 55 tabelas PostgreSQL, 250 endpoints REST, 58 páginas React
+
+---
+
+### Módulo 1: Arquitetura Multi-Tenant e RBAC (RF-1 a RF-7) — 7 RFs
+
+| RF | Descrição | Status | Evidência |
+|----|-----------|--------|-----------|
+| RF-1 | Isolamento de dados por organização (multi-tenant) | ✅ Implementado | organizationId em todas as tabelas, middleware de verificação |
+| RF-2 | 5 papéis: admin, gestor, comprador, aprovador, requisitante | ✅ Implementado | users.role, ROLE_PERMISSIONS no routes.ts |
+| RF-3 | Middleware de permissões granulares por rota | ✅ Implementado | requirePermission(), hasPermission(), requireAdmin |
+| RF-4 | Gestão de usuários (CRUD) | ✅ Implementado | /api/users endpoints + AdminUsersPage |
+| RF-5 | Autenticação OIDC (Google, GitHub, Apple, email) | ✅ Implementado | Replit Auth integration, LoginPage |
+| RF-6 | Gerenciamento de sessões configurável | ✅ Implementado | /api/session, sessionTimeoutMinutes por org |
+| RF-7 | Proteção de rotas (frontend e backend) | ✅ Implementado | protectedRoute middleware, useAuth hook |
+
+---
+
+### Módulo 2: Gestão de Fornecedores (RF-8 a RF-10) — 3 RFs
+
+| RF | Descrição | Status | Evidência |
+|----|-----------|--------|-----------|
+| RF-8 | Questionários de qualificação customizáveis | ✅ Implementado | questionnaire_templates, questions, assignments, AdminQuestionnairesPage |
+| RF-9 | Notificações e lembretes de prazo para questionários | ✅ Implementado | /api/questionnaire-deadline-reminders, WebSocket |
+| RF-10 | Upload e gestão de documentos do fornecedor | ✅ Implementado | supplier_documents, presigned URLs via Object Storage, SupplierDocumentsPage |
+
+---
+
+### Módulo 3: Workflows de Aprovação (RF-11 a RF-14) — 4 RFs
+
+| RF | Descrição | Status | Evidência |
+|----|-----------|--------|-----------|
+| RF-11 | Fluxos de aprovação multi-etapas configuráveis | ✅ Implementado | approval_workflows, steps, rules, AdminWorkflowPage |
+| RF-12 | Regras de seleção automática de workflow | ✅ Implementado | approval_workflow_rules com condições por campo |
+| RF-13 | Ações de aprovar/rejeitar/delegar | ✅ Implementado | /api/approval-instances/:id/action |
+| RF-14 | Visão de aprovações pendentes | ✅ Implementado | /api/approvals/pending, ApprovalsPage |
+
+---
+
+### Módulo 4: Gestão de Requisições/RFP (RF-15 a RF-17) — 3 RFs
+
+| RF | Descrição | Status | Evidência |
+|----|-----------|--------|-----------|
+| RF-15 | Criação de requisições (RFP, RFQ, RFI) | ✅ Implementado | requests table, CreateRequestPage, /api/requests |
+| RF-16 | Gestão de itens da requisição | ✅ Implementado | request_items, /api/request-items CRUD |
+| RF-17 | Criação de RFP assistida por IA | ✅ Implementado | /api/ai/generate-rfp, /api/ai/save-rfp, AICreateRequestPage |
+
+---
+
+### Módulo 5: Leilão Reverso (RF-18) — 1 RF
+
+| RF | Descrição | Status | Evidência |
+|----|-----------|--------|-----------|
+| RF-18 | Leilão reverso completo | ✅ Implementado | reverse_auctions, auction_bids, auction_participants, AuctionsPage, SupplierAuctionBidPage |
+
+---
+
+### Módulo 6: Propostas e Avaliação (RF-19 a RF-29) — 11 RFs
+
+| RF | Descrição | Status | Evidência |
+|----|-----------|--------|-----------|
+| RF-19 | Submissão de propostas pelo fornecedor | ✅ Implementado | proposals table, /api/proposals, SupplierProposalPage |
+| RF-20 | Itens de proposta com preços e impostos | ✅ Implementado | proposal_items com unitPrice, icmsRate, ipiRate |
+| RF-21 | Critérios de avaliação configuráveis com templates | ✅ Implementado | evaluation_criteria_templates, AdminEvaluationCriteriaPage |
+| RF-22 | Avaliação de propostas com scoring | ✅ Implementado | proposal_evaluations, /api/evaluations |
+| RF-23 | Validação de CNPJ | ✅ Implementado | Campo cnpj em companies com validação |
+| RF-24 | Códigos NCM de classificação fiscal | ✅ Implementado | ncmCode em request_items e product_catalog |
+| RF-25 | Códigos CFOP de operações fiscais | ✅ Implementado | cfopCode em proposal_items |
+| RF-26 | Alíquotas ICMS interestaduais | ✅ Implementado | icmsRate em proposalItems, lógica de cálculo por UF |
+| RF-27 | Regimes fiscais (Simples Nacional, Lucro Presumido, Lucro Real) | ✅ Implementado | fiscalRegime em companies |
+| RF-28 | Notificações em tempo real via WebSocket | ✅ Implementado | WebSocket server, notifications table, NotificationsPage |
+| RF-29 | Gerenciamento de notificações (marcar como lida) | ✅ Implementado | /api/notifications/read-all, /api/notifications/:id/read |
+
+---
+
+### Módulo 7: Análise Avançada de Propostas (RF-30 a RF-35) — 6 RFs
+
+| RF | Descrição | Status | Evidência |
+|----|-----------|--------|-----------|
+| RF-30 | Recebimento e armazenamento de propostas | ✅ Implementado | proposals + proposal_items CRUD |
+| RF-31 | Motor de comparação automática | ✅ Implementado | CompareProposalsPage com ComparisonEngine |
+| RF-32 | Ranking automático por preço | ✅ Implementado | Classificação com ranking visual no CompareProposalsPage |
+| RF-33 | Comparação de fatores não-financeiros | ✅ Implementado | Tabela de prazo, cobertura, frete, verificação |
+| RF-34 | Benchmark com histórico de preços | ✅ Implementado | price_history table, /api/price-history/benchmark |
+| RF-35 | Dashboard de análise resumida | ✅ Implementado | Dashboard com resumo, ranking visual e análise por item |
+
+---
+
+### Módulo 8: Comunicação (RF-36 a RF-40) — 5 RFs
+
+| RF | Descrição | Status | Evidência |
+|----|-----------|--------|-----------|
+| RF-36 | Chat organizado por concorrência/requisição | ✅ Implementado | chat_channels, chat_messages, endpoints de chat |
+| RF-37 | Participação de múltiplas áreas | ✅ Implementado | chat_participants com campo department |
+| RF-38 | Arquivamento com retenção de 3+ anos | ✅ Implementado | archivedAt, retentionYears em chat_channels |
+| RF-39 | Controle de acesso granular por canal | ✅ Implementado | chat_participants com role e permissões |
+| RF-40 | Notificações em tempo real de novas mensagens | ✅ Implementado | WebSocket notifications integradas ao chat |
+
+---
+
+### Módulo 9: Auditoria e Compliance (RF-41 a RF-54) — 14 RFs
+
+| RF | Descrição | Status | Evidência |
+|----|-----------|--------|-----------|
+| RF-41 | Registro imutável de ações críticas | ✅ Implementado | audit_logs table, /api/audit |
+| RF-42 | Filtros por data, usuário, ação, entidade | ✅ Implementado | AdminAuditPage com filtros |
+| RF-43 | Exportação de logs (CSV) | ✅ Implementado | /api/audit/export |
+| RF-44 | Trilha de auditoria por entidade específica | ✅ Implementado | /api/audit/entity/:entityType/:entityId |
+| RF-45 | Registro automático em operações CRUD | ✅ Implementado | Chamadas de audit em routes.ts |
+| RF-46 | Validação fiscal CNPJ | ✅ Implementado | Validação no cadastro de empresas |
+| RF-47 | Inscrição Estadual por empresa | ✅ Implementado | inscricaoEstadual em companies |
+| RF-48 | UF/Estado por empresa para cálculo ICMS | ✅ Implementado | stateCode em companies |
+| RF-49 | Cálculo de ICMS interestadual | ✅ Implementado | Lógica de alíquotas por UF na proposta |
+| RF-50 | Cálculo de IPI por item | ✅ Implementado | ipiRate em proposal_items |
+| RF-51 | Tipo de frete CIF/FOB | ✅ Implementado | freightType em proposals |
+| RF-52 | Página de configuração fiscal | ✅ Implementado | AdminFiscalPage |
+| RF-53 | Regime tributário por fornecedor | ✅ Implementado | fiscalRegime em companies |
+| RF-54 | Dashboard fiscal com resumo de impostos | ✅ Implementado | AdminFiscalPage com KPIs |
+
+---
+
+### Módulo 10: Portal do Fornecedor (RF-55 a RF-59) — 5 RFs
+
+| RF | Descrição | Status | Evidência |
+|----|-----------|--------|-----------|
+| RF-55 | Descoberta de oportunidades publicadas | ✅ Implementado | /api/supplier/opportunities, SupplierOpportunitiesPage |
+| RF-56 | Filtros avançados de oportunidades | ✅ Implementado | Filtros por categoria, prazo, valor |
+| RF-57 | Preferências de alerta configuráveis | ✅ Implementado | supplier_alert_preferences, /api/supplier/alert-preferences |
+| RF-58 | Dashboard do fornecedor com métricas | ✅ Implementado | SupplierDashboardPage, /api/supplier/metrics |
+| RF-59 | Rastreamento de propostas enviadas | ✅ Implementado | /api/supplier/my-proposals, SupplierMyProposalsPage |
+
+---
+
+### Módulo 11: Checkout/RFQ Híbrido (RF-60 a RF-65) — 6 RFs
+
+| RF | Descrição | Status | Evidência |
+|----|-----------|--------|-----------|
+| RF-60 | Carrinho de compras | ✅ Implementado | cart_items, /api/cart, CartPage |
+| RF-61 | Toggle entre modo checkout e RFQ | ✅ Implementado | /api/cart/mode |
+| RF-62 | Checkout direto com contratos | ✅ Implementado | /api/cart/checkout |
+| RF-63 | Criação de RFQ a partir do carrinho | ✅ Implementado | /api/cart/rfq |
+| RF-64 | Auto-conversão de proposta aceita em pedido | ✅ Implementado | Lógica RF-64 no PATCH /api/proposals/:id, orders table |
+| RF-65 | Validação de itens e preços no checkout | ✅ Implementado | Validação de contrato e preço no checkout |
+
+---
+
+### Módulo 12: Controle Orçamentário (RF-66 a RF-73) — 8 RFs
+
+| RF | Descrição | Status | Evidência |
+|----|-----------|--------|-----------|
+| RF-66 | Visibilidade orçamentária em tempo real | ✅ Implementado | /api/budgets/summary, BudgetPage |
+| RF-67 | Display de resumo orçamentário | ✅ Implementado | KPIs no /api/budgets/summary |
+| RF-68 | Preview de impacto no saldo | ✅ Implementado | /api/budgets/calculate |
+| RF-69 | Alertas visuais (amarelo/vermelho) | ✅ Implementado | warningThresholdPercent, criticalThresholdPercent |
+| RF-70 | Bloqueio configurável por orçamento excedido | ⚠️ Parcial | budget_settings.blockOnBudgetExceeded existe, enforcement parcial |
+| RF-71 | Breakdown por centro de custo | ✅ Implementado | /api/budgets/by-cost-center |
+| RF-72 | Associação de requisição a projetos | ✅ Implementado | projectId em requests, /api/projects |
+| RF-73 | Dashboard financeiro com evolução mensal | ✅ Implementado | /api/budgets/monthly-evolution, BudgetDashboardPage |
+
+---
+
+### Módulo 13: Templates, Reordenação e Pedidos Rápidos (RF-74 a RF-81) — 8 RFs
+
+| RF | Descrição | Status | Evidência |
+|----|-----------|--------|-----------|
+| RF-74 | Criar requisição a partir de template | ✅ Implementado | /api/request-templates/:id/use |
+| RF-75 | Salvar requisição como template | ✅ Implementado | /api/requests/:id/save-as-template, TemplatesPage |
+| RF-76 | Importação de itens via CSV | ✅ Implementado | /api/import/validate, /api/import/items, ImportPage |
+| RF-77 | Importação de itens via Excel | ✅ Implementado | Suporte .xlsx/.xls via biblioteca xlsx |
+| RF-78 | Listas de favoritos com itens | ✅ Implementado | favorite_lists, favorite_list_items, FavoriteListsPage |
+| RF-79 | Compartilhamento de listas | ✅ Implementado | favorite_list_shares, /api/favorite-lists/:id/share |
+| RF-80 | Reordenação com atualização automática de preços | ✅ Implementado | /api/reorder/validate, /api/reorder/from-request/:id |
+| RF-81 | Validação de fornecedores na reordenação | ✅ Implementado | Verificação de status do fornecedor no reorder |
+
+---
+
+### Módulo 14: Hierarquia Multi-Unidade (RF-82 a RF-88) — 7 RFs
+
+| RF | Descrição | Status | Evidência |
+|----|-----------|--------|-----------|
+| RF-82 | Estrutura hierárquica (Matriz → Filiais → Depto → Projetos) | ✅ Implementado | business_units com parentId, BusinessUnitsPage |
+| RF-83 | Orçamentos por unidade com rollup | ✅ Implementado | /api/business-units/:id/budget-summary |
+| RF-84 | Políticas de aprovação por unidade com herança | ✅ Implementado | unit_approval_policies, /api/business-units/:id/approval-policies |
+| RF-85 | Controles de visibilidade por papel | ✅ Implementado | canViewSubordinates, canViewAll em user_business_units |
+| RF-86 | Dashboard consolidado com agregações | ✅ Implementado | /api/business-units/:id/dashboard |
+| RF-87 | Workflow de transferência entre unidades | ✅ Implementado | request_transfers, endpoints de transfer |
+| RF-88 | Isolamento de dados por unidade | ✅ Implementado | Filtros por businessUnitId nas queries |
+
+---
+
+### Módulo 15: Catálogo Personalizado e Precificação (RF-89 a RF-96) — 8 RFs
+
+| RF | Descrição | Status | Evidência |
+|----|-----------|--------|-----------|
+| RF-89 | Catálogo personalizado por conta | ✅ Implementado | account_catalogs, /api/catalog/accounts/:accountId/products |
+| RF-90 | Marcação de produtos exclusivos | ✅ Implementado | isExclusive em account_catalogs |
+| RF-91 | Preços negociados com destaque visual | ✅ Implementado | negotiated_prices, strikethrough no ProductCatalogPage |
+| RF-92 | Faixas de preço por quantidade | ✅ Implementado | price_tiers, /api/catalog/calculate-price |
+| RF-93 | Descontos automáticos (volume/categoria/contrato) | ✅ Implementado | auto_discounts, /api/catalog/discounts/applicable |
+| RF-94 | Gestão de contratos com fornecedores | ✅ Implementado | supplier_contracts, contract_products, ContractsPage |
+| RF-95 | Alertas de vencimento de contrato (30/15/7 dias) | ✅ Implementado | contract_alerts, /api/contracts/alerts |
+| RF-96 | Comparação preço negociado vs. mercado | ✅ Implementado | marketPrice em product_catalog para comparação |
+
+---
+
+### Módulo 16: Métricas e Negociação Assistida por IA (RF-97 a RF-104) — 8 RFs
+
+| RF | Descrição | Status | Evidência |
+|----|-----------|--------|-----------|
+| RF-97 | Dashboard de KPIs do fornecedor | ✅ Implementado | /api/supplier/metrics com propostas, taxa de sucesso, receita |
+| RF-98 | Métricas reais (não mock) do fornecedor | ✅ Implementado | Queries reais no banco de dados |
+| RF-99 | Análise de proposta por IA | ✅ Implementado | /api/ai/analyze-proposal com score 1-10 |
+| RF-100 | Sugestão de contraproposta por IA | ✅ Implementado | /api/ai/suggest-counteroffer com mudanças sugeridas |
+| RF-101 | Estratégia de negociação por IA | ✅ Implementado | /api/ai/negotiation-strategy com recomendação |
+| RF-102 | Benchmarks de preço integrados à IA | ✅ Implementado | getAveragePriceByNcm usado nos prompts de IA |
+| RF-103 | Análise competitiva entre propostas | ✅ Implementado | Comparação com todas as propostas da requisição |
+| RF-104 | Painel de negociação com 3 abas | ✅ Implementado | AINegotiationPanel (Análise, Contraproposta, Estratégia) |
+
+---
+
+### Módulo 17: Busca Avançada (RF-105 a RF-111) — 7 RFs
+
+| RF | Descrição | Status | Evidência |
+|----|-----------|--------|-----------|
+| RF-105 | Busca global unificada em todas as entidades | ✅ Implementado | /api/search com 5 tipos de entidade |
+| RF-106 | Fuzzy search com tolerância a erros | ✅ Implementado | pg_trgm com similarity() |
+| RF-107 | Filtros por tipo, categoria e status | ✅ Implementado | Query params no /api/search |
+| RF-108 | Paginação de resultados | ✅ Implementado | offset/limit no endpoint |
+| RF-109 | Highlighting dos termos de busca | ✅ Implementado | Highlighting no SearchPage |
+| RF-110 | Busca em campos compostos | ✅ Implementado | nome + descrição + código |
+| RF-111 | Ranking por relevância | ✅ Implementado | Similarity score ordering |
+
+---
+
+### Módulo 18: Onboarding Interativo (RF-112 a RF-118) — 7 RFs
+
+| RF | Descrição | Status | Evidência |
+|----|-----------|--------|-----------|
+| RF-112 | Tour guiado para novos usuários | ❌ Não implementado | — |
+| RF-113 | Tooltips contextuais nas funcionalidades | ❌ Não implementado | — |
+| RF-114 | Checklist de primeiros passos | ❌ Não implementado | — |
+| RF-115 | Vídeos/tutoriais embutidos | ❌ Não implementado | — |
+| RF-116 | Progresso do onboarding por usuário | ❌ Não implementado | — |
+| RF-117 | Onboarding específico por papel | ❌ Não implementado | — |
+| RF-118 | Opção de pular/refazer tour | ❌ Não implementado | — |
+
+---
+
+### Módulo 19: Funcionalidades Complementares (RF-119 a RF-128) — 10 RFs
+
+| RF | Descrição | Status | Evidência |
+|----|-----------|--------|-----------|
+| RF-119 | Landing page profissional | ✅ Implementado | LandingPage.tsx |
+| RF-120 | Dashboard do comprador com KPIs | ✅ Implementado | DashboardPage com métricas reais |
+| RF-121 | Perfil do fornecedor editável | ✅ Implementado | SupplierProfilePage |
+| RF-122 | Pedidos do fornecedor (tracking) | ✅ Implementado | SupplierOrdersPage |
+| RF-123 | Admin God View (visão completa) | ✅ Implementado | AdminDashboardPage com métricas globais |
+| RF-124 | Gestão de tenants | ✅ Implementado | AdminTenantsPage |
+| RF-125 | Configurações de organização | ✅ Implementado | OrganizationPage, AdminSettingsPage |
+| RF-126 | Cron de lembretes de deadline | ⚠️ Parcial | Endpoint existe, falta agendamento automático |
+| RF-127 | Relatórios exportáveis | ⚠️ Parcial | Export de auditoria CSV ok, falta relatórios gerais |
+| RF-128 | Responsividade mobile | ⚠️ Parcial | Layout responsivo via Tailwind, mas não totalmente otimizado |
+
+---
+
+### RESUMO CONSOLIDADO
+
+| Categoria | Quantidade | Percentual |
+|-----------|------------|------------|
+| ✅ **Implementado** | **117** | **91,4%** |
+| ⚠️ **Parcial** | **4** | **3,1%** |
+| ❌ **Não implementado** | **7** | **5,5%** |
+| **Total** | **128** | **100%** |
+
+**Não implementados (7):** RF-112 a RF-118 (Módulo 18: Onboarding Interativo)
+
+**Parciais (4):**
+- RF-70: Bloqueio por orçamento excedido (config existe, enforcement falta)
+- RF-126: Lembretes de deadline (endpoint existe, cron job falta)
+- RF-127: Relatórios exportáveis (auditoria CSV ok, relatórios gerais faltam)
+- RF-128: Responsividade mobile (Tailwind responsivo, otimização mobile incompleta)
+
+---
+
 ## Próximos Passos Planejados
 
 1. ~~Add real-time notifications with WebSocket~~ ✅
@@ -725,13 +1017,13 @@ auth_users, sessions
 7. ~~Leilão Reverso (RF-18)~~ ✅
 8. ~~Métricas Reais do Fornecedor (RF-98)~~ ✅
 9. ~~AI-Assisted Negotiation Features~~ ✅
-
-
-11. 
-
-12. Onboarding tour interativo (RF-112 a RF-118)
-13. Bloqueio automático por orçamento excedido (RF-70)
-14. Add deadline reminder notifications (cron job)
+10. ~~Busca Avançada com Fuzzy Search (RF-105 a RF-111)~~ ✅
+11. ~~Importação CSV/Excel em Massa (RF-76, RF-77)~~ ✅
+12. Onboarding tour interativo (RF-112 a RF-118) — **7 RFs pendentes**
+13. Enforcement do bloqueio orçamentário (RF-70)
+14. Cron job para lembretes de deadline (RF-126)
+15. Relatórios gerais exportáveis (RF-127)
+16. Otimização mobile completa (RF-128)
 
 ---
 
