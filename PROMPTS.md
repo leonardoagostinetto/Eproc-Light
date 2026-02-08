@@ -640,6 +640,80 @@ auth_users, sessions
 
 ---
 
+## Fase 15: Busca Avançada com Fuzzy Search (RF-105 a RF-111)
+
+### 15.1 Busca Global com pg_trgm e Fuzzy Search
+**Data:** 2026-02-08  
+**Prompt:** Implementar busca avançada com fuzzy search em toda a plataforma.
+
+**Decisões tomadas:**
+- Habilitada extensão pg_trgm no PostgreSQL para busca por similaridade
+- Busca unificada em 5 entidades: requisições, empresas/fornecedores, propostas, produtos do catálogo e usuários
+- Filtros por tipo de entidade, categoria e status
+- Paginação com offset/limit
+- Highlighting dos termos encontrados nos resultados
+- Endpoint único GET /api/search com query params
+
+**Arquivos criados:**
+- `client/src/pages/search/SearchPage.tsx` - Página de busca avançada com filtros e resultados agrupados
+
+**Arquivos alterados:**
+- `server/routes.ts` - Endpoint GET /api/search com busca fuzzy via pg_trgm
+- `client/src/components/layout/AppSidebar.tsx` - Link "Busca Avançada" adicionado
+
+**Funcionalidades:**
+- RF-105: Busca global unificada em todas as entidades
+- RF-106: Fuzzy search com pg_trgm para tolerância a erros de digitação
+- RF-107: Filtros por tipo, categoria e status
+- RF-108: Paginação de resultados
+- RF-109: Highlighting dos termos de busca
+- RF-110: Busca em campos compostos (nome + descrição + código)
+- RF-111: Ranking por relevância via similarity score
+
+---
+
+## Fase 16: Importação CSV/Excel em Massa (RF-76, RF-77)
+
+### 16.1 Backend de Importação CSV/Excel
+**Data:** 2026-02-08  
+**Prompt:** Implementar importação em massa de itens via CSV e Excel para requisições, templates e listas de favoritos.
+
+**Decisões tomadas:**
+- Multer com memory storage para upload (limite 5MB)
+- Biblioteca xlsx para parsing de arquivos .xlsx e .xls
+- Parsing nativo de CSV com split por vírgula e tratamento de aspas
+- Função compartilhada parseImportFile() que detecta formato automaticamente
+- Validação: nome obrigatório, quantidade deve ser número positivo, NCM no formato 9999.99.99
+- Auto-criação de entidades (request/template/favorite list) quando targetId não fornecido
+- Geração de código único para requests via `IMP-${timestamp.base36}`
+- Org scoping em todas as operações para isolamento multi-tenant
+
+**Arquivos criados:**
+- `client/src/pages/import/ImportPage.tsx` - Página standalone de importação com fluxo em 3 etapas (upload → validação → resultado)
+
+**Arquivos alterados:**
+- `server/routes.ts` - Endpoints POST /api/import/validate e POST /api/import/items
+- `client/src/components/ImportCSVDialog.tsx` - Dialog atualizado para suportar CSV e Excel com botões de download separados
+- `client/src/components/layout/AppSidebar.tsx` - Link "Importação" adicionado sob Ferramentas
+- `client/src/App.tsx` - Rota /import registrada
+
+**Funcionalidades:**
+- RF-76: Upload e parsing de CSV com validação de campos
+- RF-77: Upload e parsing de Excel (.xlsx/.xls) com mesmo fluxo de validação
+- Seletor de destino: "Criar Novo" vs "Existente" com carregamento dinâmico de targets
+- Download de templates CSV e Excel de exemplo
+- Validação prévia com relatório visual (OK/Erro por linha)
+- Suporte a 3 tipos de destino: Requisição, Template, Lista de Favoritos
+- Importação para target existente com verificação de propriedade
+
+**Bugs corrigidos:**
+- Campo deadline precisava ser Date object, não string ISO (TypeError: toISOString is not a function)
+- Campo code (notNull) faltando ao criar request automaticamente (causava 502)
+
+**Testes E2E:** Upload de CSV com 2 itens, validação, importação e verificação no banco — 2 request_items criados com sucesso
+
+---
+
 ## Próximos Passos Planejados
 
 1. ~~Add real-time notifications with WebSocket~~ ✅
