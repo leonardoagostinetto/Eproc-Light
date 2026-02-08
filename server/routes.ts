@@ -1512,7 +1512,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
     proposalId: z.string().min(1),
   });
 
-  app.post("/api/ai/analyze-proposal", protectedRoute, async (req: Request, res: Response) => {
+  app.post("/api/ai/analyze-proposal", [...protectedRoute, requirePermission('proposals:read')], async (req: Request, res: Response) => {
     try {
       const { proposalId } = analyzeProposalSchema.parse(req.body);
       const organizationId = req.organizationId!;
@@ -1529,6 +1529,10 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
 
       if (!request) {
         return res.status(404).json({ error: "Requisição não encontrada" });
+      }
+
+      if (request.organizationId !== organizationId) {
+        return res.status(403).json({ error: "Acesso negado" });
       }
 
       const [requestItemsList, company] = await Promise.all([
@@ -1649,9 +1653,11 @@ Total com impostos: R$ ${proposal.totalWithTaxes || proposal.totalAmount}`;
     instructions: z.string().min(1),
   });
 
-  app.post("/api/ai/suggest-counteroffer", protectedRoute, async (req: Request, res: Response) => {
+  app.post("/api/ai/suggest-counteroffer", [...protectedRoute, requirePermission('proposals:read')], async (req: Request, res: Response) => {
     try {
       const { proposalId, instructions } = suggestCounterofferSchema.parse(req.body);
+
+      const organizationId = req.organizationId!;
 
       const proposal = await storage.getProposal(proposalId);
       if (!proposal) {
@@ -1665,6 +1671,10 @@ Total com impostos: R$ ${proposal.totalWithTaxes || proposal.totalAmount}`;
 
       if (!request) {
         return res.status(404).json({ error: "Requisição não encontrada" });
+      }
+
+      if (request.organizationId !== organizationId) {
+        return res.status(403).json({ error: "Acesso negado" });
       }
 
       const [requestItemsList, company] = await Promise.all([
@@ -1747,9 +1757,11 @@ Gere uma contraproposta detalhada baseada nas instruções acima.`;
     proposalId: z.string().min(1),
   });
 
-  app.post("/api/ai/negotiation-strategy", protectedRoute, async (req: Request, res: Response) => {
+  app.post("/api/ai/negotiation-strategy", [...protectedRoute, requirePermission('proposals:read')], async (req: Request, res: Response) => {
     try {
       const { proposalId } = negotiationStrategySchema.parse(req.body);
+
+      const organizationId = req.organizationId!;
 
       const proposal = await storage.getProposal(proposalId);
       if (!proposal) {
@@ -1763,6 +1775,10 @@ Gere uma contraproposta detalhada baseada nas instruções acima.`;
 
       if (!request) {
         return res.status(404).json({ error: "Requisição não encontrada" });
+      }
+
+      if (request.organizationId !== organizationId) {
+        return res.status(403).json({ error: "Acesso negado" });
       }
 
       const [requestItemsList, allProposals, company] = await Promise.all([
