@@ -1025,6 +1025,8 @@ export interface ImportResult {
 export const importApi = {
   downloadTemplate: (): Promise<Blob> =>
     apiFetch(`${API_BASE}/import/template`).then((res) => res.blob()),
+  downloadExcelTemplate: (): Promise<Blob> =>
+    apiFetch(`${API_BASE}/import/template/excel`).then((res) => res.blob()),
   
   validateItems: (file: File, target: { type: "request" | "template" | "favorite_list"; id?: string }): Promise<ImportResult> => {
     const formData = new FormData();

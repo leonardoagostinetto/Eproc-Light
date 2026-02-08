@@ -30,6 +30,7 @@ import {
   Upload, 
   Download, 
   FileText, 
+  FileSpreadsheet,
   CheckCircle2, 
   XCircle, 
   Loader2,
@@ -102,13 +103,36 @@ export default function ImportCSVDialog({
     }
   }
 
+  async function handleDownloadExcelTemplate() {
+    try {
+      const blob = await importApi.downloadExcelTemplate();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "template_importacao.xlsx";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+    } catch (error: any) {
+      console.error("Error downloading Excel template:", error);
+      toast({
+        title: "Erro",
+        description: "Não foi possível baixar o template Excel.",
+        variant: "destructive",
+      });
+    }
+  }
+
   function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const selectedFile = e.target.files?.[0];
     if (selectedFile) {
-      if (!selectedFile.name.endsWith(".csv")) {
+      const validExtensions = ['.csv', '.xlsx', '.xls'];
+      const ext = '.' + selectedFile.name.split('.').pop()?.toLowerCase();
+      if (!validExtensions.includes(ext)) {
         toast({
           title: "Arquivo inválido",
-          description: "Por favor, selecione um arquivo CSV.",
+          description: "Por favor, selecione um arquivo CSV ou Excel (.xlsx, .xls).",
           variant: "destructive",
         });
         return;
@@ -173,32 +197,53 @@ export default function ImportCSVDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Importar Itens via CSV</DialogTitle>
+          <DialogTitle>Importar Itens via CSV/Excel</DialogTitle>
           <DialogDescription>
-            Importe múltiplos itens de uma vez usando um arquivo CSV.
+            Importe múltiplos itens de uma vez usando um arquivo CSV ou Excel (.xlsx).
           </DialogDescription>
         </DialogHeader>
 
         {step === "upload" && (
           <div className="space-y-6">
-            <div className="flex items-center justify-between p-4 border rounded-lg bg-muted/30">
-              <div className="flex items-center gap-3">
-                <FileText className="h-8 w-8 text-muted-foreground" />
-                <div>
-                  <p className="font-medium">Baixar Template</p>
-                  <p className="text-sm text-muted-foreground">
-                    Use nosso template CSV para garantir o formato correto
-                  </p>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between p-4 border rounded-lg bg-muted/30">
+                <div className="flex items-center gap-3">
+                  <FileText className="h-8 w-8 text-muted-foreground" />
+                  <div>
+                    <p className="font-medium">Template CSV</p>
+                    <p className="text-sm text-muted-foreground">
+                      Formato CSV separado por vírgulas
+                    </p>
+                  </div>
                 </div>
+                <Button 
+                  variant="outline" 
+                  onClick={handleDownloadTemplate}
+                  data-testid="button-download-template-csv"
+                >
+                  <Download className="h-4 w-4 mr-2" />
+                  CSV
+                </Button>
               </div>
-              <Button 
-                variant="outline" 
-                onClick={handleDownloadTemplate}
-                data-testid="button-download-template"
-              >
-                <Download className="h-4 w-4 mr-2" />
-                Baixar Template
-              </Button>
+              <div className="flex items-center justify-between p-4 border rounded-lg bg-muted/30">
+                <div className="flex items-center gap-3">
+                  <FileSpreadsheet className="h-8 w-8 text-muted-foreground" />
+                  <div>
+                    <p className="font-medium">Template Excel</p>
+                    <p className="text-sm text-muted-foreground">
+                      Formato Excel (.xlsx) para uso no Microsoft Excel ou Google Sheets
+                    </p>
+                  </div>
+                </div>
+                <Button 
+                  variant="outline" 
+                  onClick={handleDownloadExcelTemplate}
+                  data-testid="button-download-template-excel"
+                >
+                  <Download className="h-4 w-4 mr-2" />
+                  Excel
+                </Button>
+              </div>
             </div>
 
             {!initialTargetType && (
@@ -221,7 +266,7 @@ export default function ImportCSVDialog({
             )}
 
             <div className="space-y-2">
-              <Label>Arquivo CSV</Label>
+              <Label>Arquivo CSV ou Excel</Label>
               <div 
                 className="border-2 border-dashed rounded-lg p-8 text-center hover:border-primary/50 transition-colors cursor-pointer"
                 onClick={() => fileInputRef.current?.click()}
@@ -229,7 +274,7 @@ export default function ImportCSVDialog({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".csv"
+                  accept=".csv,.xlsx,.xls"
                   onChange={handleFileSelect}
                   className="hidden"
                   data-testid="input-file-upload"
@@ -249,7 +294,7 @@ export default function ImportCSVDialog({
                     <Upload className="h-10 w-10 mx-auto text-muted-foreground mb-3" />
                     <p className="font-medium">Clique para selecionar</p>
                     <p className="text-sm text-muted-foreground mt-1">
-                      ou arraste e solte um arquivo CSV aqui
+                      Suporta arquivos CSV e Excel (.xlsx)
                     </p>
                   </div>
                 )}

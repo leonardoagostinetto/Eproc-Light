@@ -6,6 +6,8 @@ import { sql } from "drizzle-orm";
 import { isAuthenticated } from "./replit_integrations/auth";
 import OpenAI from "openai";
 import { z } from "zod";
+import multer from "multer";
+import * as XLSX from "xlsx";
 import { 
   insertUserSchema, 
   insertOrganizationSchema,
@@ -214,6 +216,17 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 5 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => {
+      const allowed = ['.csv', '.xlsx', '.xls'];
+      const ext = '.' + file.originalname.split('.').pop()?.toLowerCase();
+      if (allowed.includes(ext)) cb(null, true);
+      else cb(new Error('Formato de arquivo não suportado. Use CSV ou Excel (.xlsx/.xls)'));
+    }
+  });
 
   // Initialize WebSocket server for real-time notifications
   wsServer.setup(httpServer);
@@ -5731,172 +5744,6 @@ Determine a melhor estratégia de negociação.`;
 
   // ============ CSV/EXCEL IMPORT (RF-76, RF-77) ============
 
-  // GET /api/import/template - Download CSV template for bulk import (RF-77)
-  app.get("/api/import/template", protectedRoute, (req: Request, res: Response) => {
-    const csvTemplate = `nome,descricao,categoria,ncm_code,quantidade,unidade,especificacoes
-"Papel A4 500 folhas","Resma de papel sulfite A4 branco 75g/m²","Material de Escritório","4802.56.10",10,"pacote","Gramatura: 75g/m², Cor: Branco"
-"Caneta esferográfica azul","Caneta BIC Cristal ponta média","Material de Escritório","9608.10.00",100,"unidade","Cor: Azul, Ponta: Média"
-"Toner HP 85A","Cartucho de toner original HP LaserJet","Suprimentos de TI","8443.99.33",5,"unidade","Modelo: CE285A, Rendimento: 1600 páginas"`;
-    
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="template_importacao_itens.csv"');
-    res.send(csvTemplate);
-  });
-
-  // POST /api/import/items - Import items from CSV (RF-76)
-  app.post("/api/import/items", protectedRoute, async (req: Request, res: Response) => {
-    try {
-      const { csvData, targetType, targetId } = req.body;
-      
-      if (!csvData || typeof csvData !== 'string') {
-        return res.status(400).json({ error: "CSV data is required" });
-      }
-      
-      const lines = csvData.trim().split('\n');
-      if (lines.length < 2) {
-        return res.status(400).json({ error: "CSV must have at least a header and one data row" });
-      }
-      
-      const headers = lines[0].split(',').map(h => h.trim().toLowerCase().replace(/"/g, ''));
-      const requiredHeaders = ['nome'];
-      const missingHeaders = requiredHeaders.filter(h => !headers.includes(h));
-      
-      if (missingHeaders.length > 0) {
-        return res.status(400).json({ 
-          error: `Missing required headers: ${missingHeaders.join(', ')}`,
-          validationErrors: [{ line: 1, error: `Missing required headers: ${missingHeaders.join(', ')}` }]
-        });
-      }
-      
-      const validationErrors: Array<{ line: number; error: string; data?: any }> = [];
-      const validItems: Array<{
-        name: string;
-        description: string | null;
-        category: string | null;
-        ncmCode: string | null;
-        quantity: number;
-        unit: string;
-        specifications: string | null;
-      }> = [];
-      
-      for (let i = 1; i < lines.length; i++) {
-        const line = lines[i].trim();
-        if (!line) continue;
-        
-        const values = parseCSVLine(line);
-        const item: Record<string, string> = {};
-        
-        headers.forEach((header, index) => {
-          item[header] = values[index]?.replace(/^"|"$/g, '').trim() || '';
-        });
-        
-        if (!item.nome) {
-          validationErrors.push({ line: i + 1, error: 'Nome é obrigatório', data: item });
-          continue;
-        }
-        
-        const quantity = parseInt(item.quantidade || item.quantity || '1', 10);
-        if (isNaN(quantity) || quantity <= 0) {
-          validationErrors.push({ line: i + 1, error: 'Quantidade deve ser um número positivo', data: item });
-          continue;
-        }
-        
-        if (item.ncm_code && !/^\d{4}\.\d{2}\.\d{2}$/.test(item.ncm_code) && !/^\d{8}$/.test(item.ncm_code.replace(/\./g, ''))) {
-          validationErrors.push({ line: i + 1, error: 'Código NCM inválido (formato: 9999.99.99)', data: item });
-          continue;
-        }
-        
-        validItems.push({
-          name: item.nome,
-          description: item.descricao || null,
-          category: item.categoria || null,
-          ncmCode: item.ncm_code || null,
-          quantity: quantity,
-          unit: item.unidade || 'unidade',
-          specifications: item.especificacoes || null,
-        });
-      }
-      
-      let createdItems: any[] = [];
-      
-      if (targetType === 'request' && targetId) {
-        const request = await storage.getRequest(targetId);
-        if (!request || request.organizationId !== req.organizationId) {
-          return res.status(404).json({ error: "Request not found" });
-        }
-        
-        for (const item of validItems) {
-          const requestItem = await storage.createRequestItem({
-            requestId: targetId,
-            name: item.name,
-            description: item.description,
-            category: item.category,
-            ncmCode: item.ncmCode,
-            quantity: item.quantity,
-            unit: item.unit,
-            specifications: item.specifications ? { details: item.specifications } : undefined,
-          } as any);
-          createdItems.push(requestItem);
-        }
-      } else if (targetType === 'template' && targetId) {
-        const template = await storage.getRequestTemplate(targetId);
-        if (!template || template.organizationId !== req.organizationId) {
-          return res.status(404).json({ error: "Template not found" });
-        }
-        
-        for (const item of validItems) {
-          const templateItem = await storage.createRequestTemplateItem({
-            templateId: targetId,
-            name: item.name,
-            description: item.description,
-            category: item.category,
-            ncmCode: item.ncmCode,
-            defaultQuantity: item.quantity,
-            unit: item.unit,
-            specifications: item.specifications,
-          });
-          createdItems.push(templateItem);
-        }
-      } else if (targetType === 'favorite-list' && targetId) {
-        const list = await storage.getFavoriteList(targetId);
-        if (!list || list.organizationId !== req.organizationId) {
-          return res.status(404).json({ error: "Favorite list not found" });
-        }
-        
-        for (const item of validItems) {
-          const listItem = await storage.createFavoriteListItem({
-            listId: targetId,
-            productName: item.name,
-            productCategory: item.category,
-            ncmCode: item.ncmCode,
-            defaultQuantity: item.quantity,
-            unit: item.unit,
-            notes: item.specifications,
-          });
-          createdItems.push(listItem);
-        }
-        await storage.updateFavoriteListItemCount(targetId);
-      } else {
-        return res.json({
-          validItems,
-          validationErrors,
-          message: "Validation complete. Provide targetType and targetId to create items.",
-        });
-      }
-      
-      res.json({
-        success: true,
-        imported: createdItems.length,
-        errors: validationErrors.length,
-        validationErrors: validationErrors.length > 0 ? validationErrors : undefined,
-        items: createdItems,
-      });
-    } catch (error) {
-      console.error("Error importing items:", error);
-      res.status(500).json({ error: "Failed to import items" });
-    }
-  });
-
   function parseCSVLine(line: string): string[] {
     const result: string[] = [];
     let current = '';
@@ -5923,6 +5770,327 @@ Determine a melhor estratégia de negociação.`;
     result.push(current);
     return result;
   }
+
+  interface ParsedItem {
+    name: string;
+    description: string | null;
+    category: string | null;
+    ncmCode: string | null;
+    quantity: number;
+    unit: string;
+    specifications: string | null;
+  }
+
+  interface ValidationResult {
+    line: number;
+    valid: boolean;
+    errors?: string[];
+    data?: any;
+  }
+
+  interface ParseFileResult {
+    validItems: ParsedItem[];
+    validationErrors: Array<{ line: number; error: string; data?: any }>;
+    totalLines: number;
+    validLines: number;
+    invalidLines: number;
+    validationResults: ValidationResult[];
+  }
+
+  function parseImportFile(file: Express.Multer.File): ParseFileResult {
+    const ext = '.' + file.originalname.split('.').pop()?.toLowerCase();
+    let rows: Record<string, string>[] = [];
+    let headers: string[] = [];
+
+    if (ext === '.csv') {
+      const csvContent = file.buffer.toString('utf-8');
+      const lines = csvContent.trim().split('\n');
+      if (lines.length < 2) {
+        return { validItems: [], validationErrors: [], totalLines: 0, validLines: 0, invalidLines: 0, validationResults: [] };
+      }
+      headers = parseCSVLine(lines[0]).map(h => h.trim().toLowerCase().replace(/"/g, ''));
+      for (let i = 1; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) continue;
+        const values = parseCSVLine(line);
+        const row: Record<string, string> = {};
+        headers.forEach((header, index) => {
+          row[header] = values[index]?.replace(/^"|"$/g, '').trim() || '';
+        });
+        row._line = String(i + 1);
+        rows.push(row);
+      }
+    } else {
+      const workbook = XLSX.read(file.buffer, { type: 'buffer' });
+      const sheetName = workbook.SheetNames[0];
+      if (!sheetName) {
+        return { validItems: [], validationErrors: [], totalLines: 0, validLines: 0, invalidLines: 0, validationResults: [] };
+      }
+      const sheet = workbook.Sheets[sheetName];
+      const jsonRows = XLSX.utils.sheet_to_json<Record<string, any>>(sheet, { defval: '' });
+      if (jsonRows.length === 0) {
+        return { validItems: [], validationErrors: [], totalLines: 0, validLines: 0, invalidLines: 0, validationResults: [] };
+      }
+      headers = Object.keys(jsonRows[0]).map(h => h.trim().toLowerCase());
+      rows = jsonRows.map((row, idx) => {
+        const mapped: Record<string, string> = {};
+        Object.entries(row).forEach(([key, value]) => {
+          mapped[key.trim().toLowerCase()] = String(value ?? '').trim();
+        });
+        mapped._line = String(idx + 2);
+        return mapped;
+      });
+    }
+
+    const validItems: ParsedItem[] = [];
+    const validationErrors: Array<{ line: number; error: string; data?: any }> = [];
+    const validationResults: ValidationResult[] = [];
+
+    for (const row of rows) {
+      const lineNum = parseInt(row._line, 10);
+      const errors: string[] = [];
+
+      if (!row.nome) {
+        errors.push('Nome é obrigatório');
+      }
+
+      const rawQty = row.quantidade || row.quantity || '1';
+      const quantity = parseInt(String(rawQty), 10);
+      if (isNaN(quantity) || quantity <= 0) {
+        errors.push('Quantidade deve ser um número positivo');
+      }
+
+      if (row.ncm_code && !/^\d{4}\.\d{2}\.\d{2}$/.test(row.ncm_code) && !/^\d{8}$/.test(row.ncm_code.replace(/\./g, ''))) {
+        errors.push('Código NCM inválido (formato: 9999.99.99)');
+      }
+
+      if (errors.length > 0) {
+        validationErrors.push({ line: lineNum, error: errors.join('; '), data: row });
+        validationResults.push({ line: lineNum, valid: false, errors, data: row });
+      } else {
+        const item: ParsedItem = {
+          name: row.nome,
+          description: row.descricao || null,
+          category: row.categoria || null,
+          ncmCode: row.ncm_code || null,
+          quantity: quantity,
+          unit: row.unidade || 'unidade',
+          specifications: row.especificacoes || null,
+        };
+        validItems.push(item);
+        validationResults.push({ line: lineNum, valid: true, data: { name: item.name, quantity: item.quantity, unit: item.unit } });
+      }
+    }
+
+    return {
+      validItems,
+      validationErrors,
+      totalLines: rows.length,
+      validLines: validItems.length,
+      invalidLines: validationErrors.length,
+      validationResults,
+    };
+  }
+
+  // GET /api/import/template - Download CSV template for bulk import (RF-77)
+  app.get("/api/import/template", protectedRoute, (_req: Request, res: Response) => {
+    const csvTemplate = `nome,descricao,categoria,ncm_code,quantidade,unidade,especificacoes
+"Papel A4 500 folhas","Resma de papel sulfite A4 branco 75g/m²","Material de Escritório","4802.56.10",10,"pacote","Gramatura: 75g/m², Cor: Branco"
+"Caneta esferográfica azul","Caneta BIC Cristal ponta média","Material de Escritório","9608.10.00",100,"unidade","Cor: Azul, Ponta: Média"
+"Toner HP 85A","Cartucho de toner original HP LaserJet","Suprimentos de TI","8443.99.33",5,"unidade","Modelo: CE285A, Rendimento: 1600 páginas"`;
+    
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="template_importacao_itens.csv"');
+    res.send(csvTemplate);
+  });
+
+  // GET /api/import/template/excel - Download Excel template for bulk import (RF-77)
+  app.get("/api/import/template/excel", protectedRoute, (_req: Request, res: Response) => {
+    try {
+      const templateData = [
+        { nome: 'Papel A4 500 folhas', descricao: 'Resma de papel sulfite A4 branco 75g/m²', categoria: 'Material de Escritório', ncm_code: '4802.56.10', quantidade: 10, unidade: 'pacote', especificacoes: 'Gramatura: 75g/m², Cor: Branco' },
+        { nome: 'Caneta esferográfica azul', descricao: 'Caneta BIC Cristal ponta média', categoria: 'Material de Escritório', ncm_code: '9608.10.00', quantidade: 100, unidade: 'unidade', especificacoes: 'Cor: Azul, Ponta: Média' },
+        { nome: 'Toner HP 85A', descricao: 'Cartucho de toner original HP LaserJet', categoria: 'Suprimentos de TI', ncm_code: '8443.99.33', quantidade: 5, unidade: 'unidade', especificacoes: 'Modelo: CE285A, Rendimento: 1600 páginas' },
+      ];
+      const worksheet = XLSX.utils.json_to_sheet(templateData);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Itens');
+      const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+      
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', 'attachment; filename="template_importacao_itens.xlsx"');
+      res.send(buffer);
+    } catch (error) {
+      console.error("Error generating Excel template:", error);
+      res.status(500).json({ error: "Failed to generate Excel template" });
+    }
+  });
+
+  // POST /api/import/validate - Validate import file without creating items (RF-76)
+  app.post("/api/import/validate", protectedRoute, upload.single('file'), async (req: Request, res: Response) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ error: "Arquivo é obrigatório" });
+      }
+
+      const result = parseImportFile(req.file);
+
+      res.json({
+        success: true,
+        totalLines: result.totalLines,
+        validLines: result.validLines,
+        invalidLines: result.invalidLines,
+        validationResults: result.validationResults,
+      });
+    } catch (error) {
+      console.error("Error validating import file:", error);
+      res.status(500).json({ error: "Failed to validate file" });
+    }
+  });
+
+  // POST /api/import/items - Import items from CSV/Excel (RF-76)
+  app.post("/api/import/items", protectedRoute, upload.single('file'), async (req: Request, res: Response) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ error: "Arquivo é obrigatório" });
+      }
+
+      const { targetType, targetId } = req.body;
+      const result = parseImportFile(req.file);
+
+      if (result.validItems.length === 0) {
+        return res.json({
+          success: false,
+          totalLines: result.totalLines,
+          validLines: 0,
+          invalidLines: result.invalidLines,
+          validationResults: result.validationResults,
+          importedCount: 0,
+        });
+      }
+
+      let createdItems: any[] = [];
+      const normalizedTargetType = targetType?.replace(/_/g, '-');
+      let resolvedTargetId = targetId;
+
+      if (normalizedTargetType === 'request' && !resolvedTargetId) {
+        const importCode = `IMP-${Date.now().toString(36).toUpperCase()}`;
+        const newRequest = await storage.createRequest({
+          organizationId: req.organizationId!,
+          createdById: req.appUser!.id,
+          code: importCode,
+          title: `Importação em massa - ${new Date().toLocaleDateString('pt-BR')}`,
+          description: `Requisição criada via importação de ${result.validItems.length} itens`,
+          type: 'rfp',
+          status: 'draft',
+          deadline: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
+        } as any);
+        resolvedTargetId = newRequest.id;
+      } else if (normalizedTargetType === 'template' && !resolvedTargetId) {
+        const newTemplate = await storage.createRequestTemplate({
+          organizationId: req.organizationId!,
+          createdById: req.appUser!.id,
+          name: `Importação - ${new Date().toLocaleDateString('pt-BR')}`,
+          description: `Template criado via importação de ${result.validItems.length} itens`,
+          type: 'rfp',
+          category: result.validItems[0]?.category || 'Geral',
+          isPublic: false,
+        } as any);
+        resolvedTargetId = String(newTemplate.id);
+      } else if ((normalizedTargetType === 'favorite-list' || normalizedTargetType === 'favorite_list') && !resolvedTargetId) {
+        const newList = await storage.createFavoriteList({
+          organizationId: req.organizationId!,
+          createdById: req.appUser!.id,
+          name: `Importação - ${new Date().toLocaleDateString('pt-BR')}`,
+          description: `Lista criada via importação de ${result.validItems.length} itens`,
+        } as any);
+        resolvedTargetId = String(newList.id);
+      }
+
+      if (normalizedTargetType === 'request' && resolvedTargetId) {
+        if (targetId) {
+          const request = await storage.getRequest(resolvedTargetId);
+          if (!request || request.organizationId !== req.organizationId) {
+            return res.status(404).json({ error: "Request not found" });
+          }
+        }
+        for (const item of result.validItems) {
+          const requestItem = await storage.createRequestItem({
+            requestId: resolvedTargetId,
+            name: item.name,
+            description: item.description,
+            category: item.category,
+            ncmCode: item.ncmCode,
+            quantity: item.quantity,
+            unit: item.unit,
+            specifications: item.specifications ? { details: item.specifications } : undefined,
+          } as any);
+          createdItems.push(requestItem);
+        }
+      } else if (normalizedTargetType === 'template' && resolvedTargetId) {
+        if (targetId) {
+          const template = await storage.getRequestTemplate(resolvedTargetId);
+          if (!template || template.organizationId !== req.organizationId) {
+            return res.status(404).json({ error: "Template not found" });
+          }
+        }
+        for (const item of result.validItems) {
+          const templateItem = await storage.createRequestTemplateItem({
+            templateId: resolvedTargetId,
+            name: item.name,
+            description: item.description,
+            category: item.category,
+            ncmCode: item.ncmCode,
+            defaultQuantity: item.quantity,
+            unit: item.unit,
+            specifications: item.specifications,
+          });
+          createdItems.push(templateItem);
+        }
+      } else if ((normalizedTargetType === 'favorite-list' || normalizedTargetType === 'favorite_list') && resolvedTargetId) {
+        if (targetId) {
+          const list = await storage.getFavoriteList(resolvedTargetId);
+          if (!list || list.organizationId !== req.organizationId) {
+            return res.status(404).json({ error: "Favorite list not found" });
+          }
+        }
+        for (const item of result.validItems) {
+          const listItem = await storage.createFavoriteListItem({
+            listId: resolvedTargetId,
+            productName: item.name,
+            productCategory: item.category,
+            ncmCode: item.ncmCode,
+            defaultQuantity: item.quantity,
+            unit: item.unit,
+            notes: item.specifications,
+          });
+          createdItems.push(listItem);
+        }
+        await storage.updateFavoriteListItemCount(resolvedTargetId);
+      } else {
+        return res.json({
+          success: true,
+          totalLines: result.totalLines,
+          validLines: result.validLines,
+          invalidLines: result.invalidLines,
+          validationResults: result.validationResults,
+          importedCount: 0,
+        });
+      }
+
+      res.json({
+        success: true,
+        totalLines: result.totalLines,
+        validLines: result.validLines,
+        invalidLines: result.invalidLines,
+        validationResults: result.validationResults,
+        importedCount: createdItems.length,
+      });
+    } catch (error) {
+      console.error("Error importing items:", error);
+      res.status(500).json({ error: "Failed to import items" });
+    }
+  });
 
   // ============ FAVORITE LISTS (RF-78, RF-79) ============
 

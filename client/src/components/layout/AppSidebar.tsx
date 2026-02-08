@@ -39,7 +39,8 @@ import {
   Heart,
   Search,
   FileBarChart,
-  Network
+  Network,
+  Upload
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -100,6 +101,7 @@ export function AppSidebar() {
     { title: "Orçamento", icon: PieChart, url: "/budget" },
     { title: "Templates", icon: Copy, url: "/templates" },
     { title: "Favoritos", icon: Heart, url: "/favorites" },
+    { title: "Importação", icon: Upload, url: "/import" },
     { title: "Busca Avançada", icon: Search, url: "/search" },
     { title: "Notificações", icon: Bell, url: "/notifications" },
     { title: "Organização", icon: Users, url: "/settings/organization" },
