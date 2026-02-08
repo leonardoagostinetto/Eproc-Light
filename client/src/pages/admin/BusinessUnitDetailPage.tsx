@@ -402,14 +402,14 @@ export default function BusinessUnitDetailPage() {
                     <div className="space-y-2">
                       <Label>Gestor</Label>
                       <Select
-                        value={formData.managerId}
-                        onValueChange={(v) => setFormData({ ...formData, managerId: v })}
+                        value={formData.managerId || "__none__"}
+                        onValueChange={(v) => setFormData({ ...formData, managerId: v === "__none__" ? "" : v })}
                       >
                         <SelectTrigger data-testid="select-detail-manager">
                           <SelectValue placeholder="Selecione" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="">Nenhum</SelectItem>
+                          <SelectItem value="__none__">Nenhum</SelectItem>
                           {allUsers.map((u: any) => (
                             <SelectItem key={u.id} value={u.id}>
                               {u.name}

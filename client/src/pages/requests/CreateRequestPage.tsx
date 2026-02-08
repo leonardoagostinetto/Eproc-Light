@@ -465,7 +465,7 @@ export default function CreateRequestPage() {
                         </SelectTrigger>
                         <SelectContent>
                           {businessUnits.length === 0 && !loadingBusinessUnits && (
-                            <SelectItem value="" disabled>Nenhuma unidade disponível</SelectItem>
+                            <SelectItem value="__none__" disabled>Nenhuma unidade disponível</SelectItem>
                           )}
                           {businessUnits.map((unit) => (
                             <SelectItem key={unit.id} value={unit.id}>
@@ -491,7 +491,7 @@ export default function CreateRequestPage() {
                         </SelectTrigger>
                         <SelectContent>
                           {costCenters.length === 0 && !loadingCostCenters && (
-                            <SelectItem value="" disabled>Nenhum centro de custo disponível</SelectItem>
+                            <SelectItem value="__none__" disabled>Nenhum centro de custo disponível</SelectItem>
                           )}
                           {costCenters.map((cc) => (
                             <SelectItem key={cc.id} value={cc.id}>
@@ -514,7 +514,7 @@ export default function CreateRequestPage() {
                         </SelectTrigger>
                         <SelectContent>
                           {projects.length === 0 ? (
-                            <SelectItem value="" disabled>Nenhum projeto disponível</SelectItem>
+                            <SelectItem value="__none__" disabled>Nenhum projeto disponível</SelectItem>
                           ) : (
                             projects.map((project) => (
                               <SelectItem key={project.id} value={project.id}>
@@ -840,7 +840,7 @@ export default function CreateRequestPage() {
                                </SelectTrigger>
                                <SelectContent>
                                   {evaluationTemplates.length === 0 && !loadingTemplates && (
-                                     <SelectItem value="" disabled>Nenhum template disponível</SelectItem>
+                                     <SelectItem value="__none__" disabled>Nenhum template disponível</SelectItem>
                                   )}
                                   {evaluationTemplates.map((template) => (
                                      <SelectItem key={template.id} value={template.id}>

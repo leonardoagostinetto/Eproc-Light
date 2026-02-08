@@ -331,14 +331,14 @@ export default function BusinessUnitsPage() {
             <div className="grid gap-2">
               <Label>Unidade Pai</Label>
               <Select
-                value={formData.parentId}
-                onValueChange={(v) => setFormData({ ...formData, parentId: v })}
+                value={formData.parentId || "__none__"}
+                onValueChange={(v) => setFormData({ ...formData, parentId: v === "__none__" ? "" : v })}
               >
                 <SelectTrigger data-testid="select-parent-unit">
                   <SelectValue placeholder="Nenhuma (raiz)" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">Nenhuma (raiz)</SelectItem>
+                  <SelectItem value="__none__">Nenhuma (raiz)</SelectItem>
                   {allUnits.map((unit) => (
                     <SelectItem key={unit.id} value={unit.id}>
                       {unit.name} ({unit.code})
@@ -360,14 +360,14 @@ export default function BusinessUnitsPage() {
             <div className="grid gap-2">
               <Label>Gestor Responsável</Label>
               <Select
-                value={formData.managerId}
-                onValueChange={(v) => setFormData({ ...formData, managerId: v })}
+                value={formData.managerId || "__none__"}
+                onValueChange={(v) => setFormData({ ...formData, managerId: v === "__none__" ? "" : v })}
               >
                 <SelectTrigger data-testid="select-manager">
                   <SelectValue placeholder="Selecione o gestor" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">Nenhum</SelectItem>
+                  <SelectItem value="__none__">Nenhum</SelectItem>
                   {users.map((u: any) => (
                     <SelectItem key={u.id} value={u.id}>
                       {u.name} ({u.email})
@@ -442,14 +442,14 @@ export default function BusinessUnitsPage() {
             <div className="grid gap-2">
               <Label>Unidade Pai</Label>
               <Select
-                value={formData.parentId}
-                onValueChange={(v) => setFormData({ ...formData, parentId: v })}
+                value={formData.parentId || "__none__"}
+                onValueChange={(v) => setFormData({ ...formData, parentId: v === "__none__" ? "" : v })}
               >
                 <SelectTrigger data-testid="select-edit-parent">
                   <SelectValue placeholder="Nenhuma (raiz)" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">Nenhuma (raiz)</SelectItem>
+                  <SelectItem value="__none__">Nenhuma (raiz)</SelectItem>
                   {allUnits
                     .filter((u) => u.id !== selectedUnit?.id)
                     .map((unit) => (
@@ -472,14 +472,14 @@ export default function BusinessUnitsPage() {
             <div className="grid gap-2">
               <Label>Gestor Responsável</Label>
               <Select
-                value={formData.managerId}
-                onValueChange={(v) => setFormData({ ...formData, managerId: v })}
+                value={formData.managerId || "__none__"}
+                onValueChange={(v) => setFormData({ ...formData, managerId: v === "__none__" ? "" : v })}
               >
                 <SelectTrigger data-testid="select-edit-manager">
                   <SelectValue placeholder="Selecione o gestor" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">Nenhum</SelectItem>
+                  <SelectItem value="__none__">Nenhum</SelectItem>
                   {users.map((u: any) => (
                     <SelectItem key={u.id} value={u.id}>
                       {u.name} ({u.email})
