@@ -3526,9 +3526,19 @@ Determine a melhor estratégia de negociação.`;
       }
       
       // Verify user can approve this step
-      const canApprove = 
+      let canApprove = 
         (currentStep.approverType === "user" && currentStep.approverUserId === req.appUser!.id) ||
         (currentStep.approverType === "role" && currentStep.approverRole === req.appUser!.role);
+      
+      if (!canApprove && currentStep.approverType === "cost_center_manager") {
+        const relatedRequest = await storage.getRequest(instance.requestId);
+        if (relatedRequest?.costCenterId) {
+          const costCenter = await storage.getCostCenter(relatedRequest.costCenterId);
+          if (costCenter && costCenter.managerId === req.appUser!.id) {
+            canApprove = true;
+          }
+        }
+      }
       
       if (!canApprove) {
         return res.status(403).json({ error: "Você não tem permissão para aprovar esta etapa" });

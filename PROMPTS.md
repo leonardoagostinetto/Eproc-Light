@@ -1041,6 +1041,23 @@ auth_users, sessions
 - Considerar usar toast notifications em vez de alert() para UX mais moderna
 - Eventual padronização de error handling em todas as operações da API
 
+### 21. Suporte a cost_center_manager no Workflow de Aprovação
+**Data:** 2026-02-10  
+**Prompt:** "Incluir caso cost_center_manager na verificação canApprove em POST /api/approval-instances/:id/action e listPendingApprovals"
+
+**Decisões tomadas:**
+- Adicionado terceiro caso de `approverType === "cost_center_manager"` em ambos os locais de verificação
+- Lógica: busca a requisição (instance.requestId), obtém o costCenterId, busca o centro de custo e compara managerId com o userId do aprovador
+- Verificação só executa se os tipos "user" e "role" não matcharam (lazy evaluation)
+- Variável renomeada para `relatedRequest` em routes.ts para evitar shadowing com `const request` existente abaixo
+
+**Arquivos alterados/criados:**
+- `server/routes.ts` - canApprove no endpoint POST /api/approval-instances/:id/action
+- `server/storage.ts` - canApprove no método listPendingApprovals
+
+**Próximos passos / Riscos:**
+- Nenhum risco identificado; alteração é aditiva e não altera comportamento existente
+
 ## Formato para Novos Registros
 
 ```markdown

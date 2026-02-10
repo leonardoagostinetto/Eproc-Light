@@ -1240,10 +1240,20 @@ export class DatabaseStorage implements IStorage {
       
       if (!currentStep) continue;
       
-      const canApprove = 
+      let canApprove = 
         (currentStep.approverType === "user" && currentStep.approverUserId === userId) ||
         (currentStep.approverType === "role" && currentStep.approverRole === userRole) ||
         (currentStep.approverType === "role" && currentStep.approverRole === "aprovador" && userRole === "aprovador");
+      
+      if (!canApprove && currentStep.approverType === "cost_center_manager") {
+        const request = await this.getRequest(instance.requestId);
+        if (request?.costCenterId) {
+          const cc = await this.getCostCenter(request.costCenterId);
+          if (cc && cc.managerId === userId) {
+            canApprove = true;
+          }
+        }
+      }
       
       if (canApprove) {
         result.push(instance);
