@@ -191,6 +191,12 @@ export const proposalsApi = {
     fetch(`${API_BASE}/proposals/${id}/submit`, {
       method: "POST",
     }).then(handleResponse),
+  evaluate: (id: string, action: string, comment?: string) =>
+    fetch(`${API_BASE}/proposals/${id}/evaluate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, comment }),
+    }).then(handleResponse),
   getItems: (proposalId: string) =>
     fetch(`${API_BASE}/proposals/${proposalId}/items`).then(handleResponse),
 };

@@ -1074,6 +1074,11 @@ export async function registerRoutes(
     }
   });
 
+  // PATCH /api/proposals/:id — update proposal fields (status changes NOT allowed here)
+  // Status transitions must use dedicated endpoints:
+  //   POST /api/proposals/:id/submit   (draft -> submitted)         requires proposals:submit
+  //   POST /api/proposals/:id/evaluate (submitted -> under_review,
+  //                                     under_review -> accepted/rejected) requires proposals:evaluate
   app.patch("/api/proposals/:id", [...protectedRoute, requirePermission('proposals:update')], async (req: Request, res: Response) => {
     try {
       const existingProposal = await storage.getProposal(req.params.id as string);
@@ -1084,85 +1089,162 @@ export async function registerRoutes(
       if (!request || request.organizationId !== req.organizationId) {
         return res.status(403).json({ error: "Access denied" });
       }
+      const { status, ...bodyWithoutStatus } = req.body;
+      if (status !== undefined) {
+        return res.status(400).json({
+          error: "Alteração de status não é permitida via PATCH. Use POST /api/proposals/:id/submit ou POST /api/proposals/:id/evaluate."
+        });
+      }
       const partialSchema = insertProposalSchema.partial();
-      const validated = partialSchema.parse(req.body);
+      const validated = partialSchema.parse(bodyWithoutStatus);
       const proposal = await storage.updateProposal(req.params.id as string, validated);
+      res.json(proposal);
+    } catch (error) {
+      console.error("Error updating proposal:", error);
+      res.status(400).json({ error: "Invalid proposal data" });
+    }
+  });
+
+  // POST /api/proposals/:id/evaluate — controlled status transitions for proposal evaluation
+  // Allowed transitions:
+  //   submitted    -> under_review
+  //   under_review -> accepted
+  //   under_review -> rejected
+  // Requires proposals:evaluate permission (comprador, aprovador, gestor, admin)
+  app.post("/api/proposals/:id/evaluate", [...protectedRoute, requirePermission('proposals:evaluate')], async (req: Request, res: Response) => {
+    try {
+      const { action, comment } = req.body;
+      if (!action || !["under_review", "accepted", "rejected"].includes(action)) {
+        return res.status(400).json({ error: "Ação inválida. Use: under_review, accepted ou rejected" });
+      }
+
+      const existingProposal = await storage.getProposal(req.params.id as string);
+      if (!existingProposal) {
+        return res.status(404).json({ error: "Proposal not found" });
+      }
+      const request = await storage.getRequest(existingProposal.requestId);
+      if (!request || request.organizationId !== req.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+
+      const allowedTransitions: Record<string, string[]> = {
+        "submitted": ["under_review"],
+        "under_review": ["accepted", "rejected"],
+      };
+      const allowed = allowedTransitions[existingProposal.status];
+      if (!allowed || !allowed.includes(action)) {
+        return res.status(400).json({
+          error: `Transição inválida: ${existingProposal.status} -> ${action}. Transições permitidas: ${allowed?.join(", ") || "nenhuma"}`
+        });
+      }
+
+      const proposal = await storage.updateProposal(req.params.id as string, { status: action });
+
+      // Audit log
+      try {
+        await auditService.logFromRequest(req, "evaluate", "proposal", req.params.id as string, {
+          oldData: { status: existingProposal.status },
+          newData: { status: action },
+          description: `Proposta ${existingProposal.code} avaliada: ${existingProposal.status} -> ${action}${comment ? ` (${comment})` : ''}`
+        });
+      } catch (auditError) {
+        console.error("Audit log error:", auditError);
+      }
 
       // RF-64: Auto-convert accepted proposal to order
-      if (validated.status === "accepted" && existingProposal.status !== "accepted" && proposal) {
+      if (action === "accepted" && proposal) {
         try {
-          // Check if order already exists for this proposal (prevent duplicate creation)
           const existingOrders = await storage.listOrders(req.organizationId!, { limit: 1 });
           const orderAlreadyExists = existingOrders.some(o => o.proposalId === proposal.id);
           if (orderAlreadyExists) {
             console.log(`[RF-64] Order already exists for proposal ${proposal.id}, skipping creation`);
           } else {
-          const proposalItems = await storage.listProposalItems(proposal.id);
-          const requestItems = await storage.listRequestItems(proposal.requestId);
-          const requestItemsMap = new Map(requestItems.map(item => [item.id, item]));
-          const orderCode = await storage.generateOrderCode(req.organizationId!);
-          
-          let totalAmount = 0;
-          for (const item of proposalItems) {
-            totalAmount += parseFloat(item.unitPrice) * item.quantity;
-          }
+            const proposalItems = await storage.listProposalItems(proposal.id);
+            const requestItems = await storage.listRequestItems(proposal.requestId);
+            const requestItemsMap = new Map(requestItems.map(item => [item.id, item]));
+            const orderCode = await storage.generateOrderCode(req.organizationId!);
 
-          const company = await storage.getCompany(proposal.companyId);
+            let totalAmount = 0;
+            for (const item of proposalItems) {
+              totalAmount += parseFloat(item.unitPrice) * item.quantity;
+            }
 
-          const order = await storage.createOrder({
-            code: orderCode,
-            organizationId: req.organizationId!,
-            buyerId: req.appUser!.id,
-            supplierId: proposal.companyId,
-            supplierName: company?.name || "Fornecedor",
-            status: "pending",
-            subtotal: totalAmount.toString(),
-            totalAmount: totalAmount.toString(),
-            deliveryAddress: request.deliveryLocation || "Brasil",
-            proposalId: proposal.id,
-            requestId: request.id,
-          });
+            const company = await storage.getCompany(proposal.companyId);
 
-          for (const item of proposalItems) {
-            const requestItem = requestItemsMap.get(item.requestItemId);
-            const itemTotal = parseFloat(item.unitPrice) * item.quantity;
-            await storage.createOrderItem({
-              orderId: order.id,
-              productName: requestItem?.name || "Produto",
-              productCategory: requestItem?.category || null,
-              ncmCode: item.ncmCode || requestItem?.ncmCode || null,
-              quantity: item.quantity,
-              unitPrice: item.unitPrice,
-              totalPrice: itemTotal.toString(),
+            const order = await storage.createOrder({
+              code: orderCode,
+              organizationId: req.organizationId!,
+              buyerId: req.appUser!.id,
+              supplierId: proposal.companyId,
+              supplierName: company?.name || "Fornecedor",
+              status: "pending",
+              subtotal: totalAmount.toString(),
+              totalAmount: totalAmount.toString(),
+              deliveryAddress: request.deliveryLocation || "Brasil",
+              proposalId: proposal.id,
+              requestId: request.id,
             });
+
+            for (const item of proposalItems) {
+              const requestItem = requestItemsMap.get(item.requestItemId);
+              const itemTotal = parseFloat(item.unitPrice) * item.quantity;
+              await storage.createOrderItem({
+                orderId: order.id,
+                productName: requestItem?.name || "Produto",
+                productCategory: requestItem?.category || null,
+                ncmCode: item.ncmCode || requestItem?.ncmCode || null,
+                quantity: item.quantity,
+                unitPrice: item.unitPrice,
+                totalPrice: itemTotal.toString(),
+              });
+            }
+
+            console.log(`[RF-64] Created order ${order.code} from accepted proposal ${proposal.code}`);
+
+            const notification = await storage.createNotification({
+              organizationId: req.organizationId!,
+              userId: request.createdById,
+              type: "order_created",
+              title: "Pedido Criado Automaticamente",
+              message: `Pedido ${order.code} foi criado a partir da proposta aceita para "${request.title}"`,
+              link: `/orders/${order.id}`,
+              metadata: { orderId: order.id, proposalId: proposal.id },
+              read: false,
+            });
+            wsServer.broadcast(notification);
+
+            console.log(`[RF-64] Order ${order.code} created successfully`);
           }
-
-          console.log(`[RF-64] Created order ${order.code} from accepted proposal ${proposal.code}`);
-
-          // Create notification for buyer
-          const notification = await storage.createNotification({
-            organizationId: req.organizationId!,
-            userId: request.createdById,
-            type: "order_created",
-            title: "Pedido Criado Automaticamente",
-            message: `Pedido ${order.code} foi criado a partir da proposta aceita para "${request.title}"`,
-            link: `/orders/${order.id}`,
-            metadata: { orderId: order.id, proposalId: proposal.id },
-            read: false,
-          });
-          wsServer.broadcast(notification);
-
-          console.log(`[RF-64] Order ${order.code} created successfully`);
-          } // close else block
         } catch (orderError) {
           console.error("[RF-64] Error creating order from accepted proposal:", orderError);
         }
       }
 
+      // Notify supplier about evaluation result
+      if (proposal && (action === "accepted" || action === "rejected") && request) {
+        try {
+          const company = await storage.getCompany(proposal.companyId);
+          const statusLabel = action === "accepted" ? "aceita" : "rejeitada";
+          const notification = await storage.createNotification({
+            organizationId: req.organizationId!,
+            userId: proposal.submittedById || request.createdById,
+            type: action === "accepted" ? "proposal_accepted" : "proposal_rejected",
+            title: `Proposta ${statusLabel}`,
+            message: `Sua proposta ${proposal.code} para "${request.title}" foi ${statusLabel}${comment ? `: ${comment}` : ''}`,
+            link: `/proposals/${proposal.id}`,
+            metadata: { proposalId: proposal.id, requestId: request.id },
+            read: false,
+          });
+          wsServer.broadcast(notification);
+        } catch (notifError) {
+          console.error("Notification error:", notifError);
+        }
+      }
+
       res.json(proposal);
     } catch (error) {
-      console.error("Error updating proposal:", error);
-      res.status(400).json({ error: "Invalid proposal data" });
+      console.error("Error evaluating proposal:", error);
+      res.status(400).json({ error: "Erro ao avaliar proposta" });
     }
   });
 

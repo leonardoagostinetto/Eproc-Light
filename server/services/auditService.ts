@@ -14,6 +14,7 @@ export type AuditAction =
   | "approve"
   | "reject"
   | "delegate"
+  | "evaluate"
   | "export"
   | "import";
 

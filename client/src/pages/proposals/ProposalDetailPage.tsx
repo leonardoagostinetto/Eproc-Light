@@ -178,7 +178,7 @@ export default function ProposalDetailPage() {
 
     try {
       setUpdating(true);
-      await proposalsApi.update(proposal.id, { status: newStatus });
+      await proposalsApi.evaluate(proposal.id, newStatus);
       setProposal({ ...proposal, status: newStatus });
       toast({
         title: "Sucesso",

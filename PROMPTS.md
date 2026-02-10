@@ -1076,6 +1076,30 @@ auth_users, sessions
 **Próximos passos / Riscos:**
 - Para concorrência extrema, considerar retry com unique constraint violation catch
 
+### 23. Controle de Transição de Status em Propostas (Endpoint Evaluate)
+**Data:** 2026-02-10  
+**Prompt:** "Remover status do PATCH /api/proposals/:id, criar endpoint dedicado POST /api/proposals/:id/evaluate com transições controladas"
+
+**Decisões tomadas:**
+- PATCH /api/proposals/:id agora rejeita qualquer tentativa de alterar status (retorna 400 com mensagem orientativa)
+- Novo endpoint POST /api/proposals/:id/evaluate criado com permissão proposals:evaluate
+- Transições permitidas: submitted→under_review, under_review→accepted, under_review→rejected
+- RF-64 (auto-criação de pedido) movido para o evaluate endpoint
+- Notificações de aceitação/rejeição adicionadas ao evaluate
+- Audit log com action "evaluate" adicionado
+- Frontend atualizado: ProposalDetailPage e CompareProposalsPage agora usam proposalsApi.evaluate()
+- API client: novo método proposalsApi.evaluate(id, action, comment?)
+
+**Arquivos alterados/criados:**
+- `server/routes.ts` - PATCH simplificado + novo endpoint evaluate
+- `server/services/auditService.ts` - Adicionado "evaluate" ao AuditAction
+- `client/src/lib/api.ts` - Novo método evaluate no proposalsApi
+- `client/src/pages/proposals/ProposalDetailPage.tsx` - Usa evaluate em vez de update
+- `client/src/pages/requests/CompareProposalsPage.tsx` - Usa evaluate em vez de update
+
+**Próximos passos / Riscos:**
+- Considerar adicionar campo `evaluatedById` e `evaluationComment` ao schema de proposals para rastrear quem avaliou
+
 ## Formato para Novos Registros
 
 ```markdown

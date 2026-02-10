@@ -385,7 +385,7 @@ export default function CompareProposalsPage() {
   const handleStatusUpdate = async (proposalId: string, newStatus: ProposalStatus) => {
     try {
       setUpdatingStatus(proposalId);
-      await proposalsApi.update(proposalId, { status: newStatus });
+      await proposalsApi.evaluate(proposalId, newStatus);
       setProposals((prev) =>
         prev.map((p) => (p.id === proposalId ? { ...p, status: newStatus } : p))
       );
