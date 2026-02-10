@@ -1100,6 +1100,19 @@ auth_users, sessions
 **Próximos passos / Riscos:**
 - Considerar adicionar campo `evaluatedById` e `evaluationComment` ao schema de proposals para rastrear quem avaliou
 
+### 24. Validação de Status Draft ao Publicar Requisição
+**Data:** 2026-02-10  
+**Prompt:** "publishRequest deve verificar status === 'draft' antes de publicar; retornar 400 se já publicada"
+
+**Decisões tomadas:**
+- `publishRequest` em storage.ts agora busca a requisição e verifica `status === 'draft'` antes de atualizar
+- Se não existir ou status não for draft, retorna undefined
+- Route retorna 400 com mensagem "Requisição não está em rascunho ou já foi publicada"
+
+**Arquivos alterados/criados:**
+- `server/storage.ts` - Verificação de status em publishRequest
+- `server/routes.ts` - Retorno 400 quando publishRequest retorna undefined
+
 ## Formato para Novos Registros
 
 ```markdown

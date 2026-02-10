@@ -771,6 +771,10 @@ export class DatabaseStorage implements IStorage {
   }
 
   async publishRequest(id: string): Promise<Request | undefined> {
+    const [existing] = await db.select().from(requests).where(eq(requests.id, id));
+    if (!existing || existing.status !== "draft") {
+      return undefined;
+    }
     const [request] = await db.update(requests)
       .set({ status: "published", publishedAt: new Date() })
       .where(eq(requests.id, id))

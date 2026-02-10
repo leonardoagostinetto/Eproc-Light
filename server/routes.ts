@@ -858,6 +858,10 @@ export async function registerRoutes(
 
       const request = await storage.publishRequest(req.params.id as string);
       
+      if (!request) {
+        return res.status(400).json({ error: "Requisição não está em rascunho ou já foi publicada" });
+      }
+
       // Create notification for all organization users about new RFP
       if (request) {
         const notification = await storage.createNotification({
