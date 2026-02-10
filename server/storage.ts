@@ -206,6 +206,7 @@ export interface IStorage {
   updateCostCenter(id: string, updates: Partial<InsertCostCenter>): Promise<CostCenter | undefined>;
   
   // ============ REQUESTS/RFPs ============
+  generateRequestCode(organizationId: string, prefix?: string): Promise<string>;
   getRequest(id: string): Promise<Request | undefined>;
   createRequest(request: InsertRequest): Promise<Request>;
   listRequests(organizationId: string, filters?: { status?: string; createdById?: string }): Promise<Request[]>;
@@ -717,6 +718,29 @@ export class DatabaseStorage implements IStorage {
   }
 
   // ============ REQUESTS/RFPs ============
+  async generateRequestCode(organizationId: string, prefix: string = "RFP"): Promise<string> {
+    const year = new Date().getFullYear();
+    const codePattern = `${prefix}-${year}-%`;
+    const result = await db.select({
+      maxCode: sql<string>`MAX(${requests.code})`
+    }).from(requests).where(
+      and(
+        eq(requests.organizationId, organizationId),
+        sql`${requests.code} LIKE ${codePattern}`
+      )
+    );
+    let nextNum = 1;
+    const maxCode = result[0]?.maxCode;
+    if (maxCode) {
+      const parts = maxCode.split('-');
+      const lastNum = parseInt(parts[parts.length - 1], 10);
+      if (!isNaN(lastNum)) {
+        nextNum = lastNum + 1;
+      }
+    }
+    return `${prefix}-${year}-${String(nextNum).padStart(3, '0')}`;
+  }
+
   async getRequest(id: string): Promise<Request | undefined> {
     const [request] = await db.select().from(requests).where(eq(requests.id, id));
     return request || undefined;

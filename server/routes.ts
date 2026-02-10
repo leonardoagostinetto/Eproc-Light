@@ -1985,11 +1985,7 @@ Determine a melhor estratégia de negociação.`;
       const validated = saveAiRfpSchema.parse(req.body);
       const { rfp, type, costCenterId, deadline, desiredDeliveryDate, deliveryLocation } = validated;
 
-      // Generate unique code with timestamp to avoid race conditions
-      const year = new Date().getFullYear();
-      const timestamp = Date.now().toString(36).toUpperCase().slice(-4);
-      const randomSuffix = Math.random().toString(36).substring(2, 5).toUpperCase();
-      const code = `RFP-${year}-${timestamp}${randomSuffix}`;
+      const code = await storage.generateRequestCode(req.organizationId!);
 
       // Create the request using validated data
       const requestData = {
@@ -5285,10 +5281,7 @@ Determine a melhor estratégia de negociação.`;
         return res.status(400).json({ error: "Carrinho vazio" });
       }
       
-      const year = new Date().getFullYear();
-      const timestamp = Date.now().toString(36).toUpperCase().slice(-4);
-      const randomSuffix = Math.random().toString(36).substring(2, 5).toUpperCase();
-      const code = `RFQ-${year}-${timestamp}${randomSuffix}`;
+      const code = await storage.generateRequestCode(req.organizationId!, "RFQ");
       
       const requestTitle = title || `Solicitação de Cotação - ${items.length} item(s)`;
       const requestDescription = description || items.map(item => 
@@ -5759,9 +5752,7 @@ Determine a melhor estratégia de negociação.`;
       
       const templateItems = await storage.getRequestTemplateItems(template.id);
       
-      const year = new Date().getFullYear();
-      const existingRequests = await storage.listRequests(req.organizationId!);
-      const nextCode = `RFP-${year}-${String(existingRequests.length + 1).padStart(3, '0')}`;
+      const nextCode = await storage.generateRequestCode(req.organizationId!);
       
       const deadline = template.defaultDeadlineDays 
         ? new Date(Date.now() + template.defaultDeadlineDays * 24 * 60 * 60 * 1000)
@@ -6090,7 +6081,7 @@ Determine a melhor estratégia de negociação.`;
       let resolvedTargetId = targetId;
 
       if (normalizedTargetType === 'request' && !resolvedTargetId) {
-        const importCode = `IMP-${Date.now().toString(36).toUpperCase()}`;
+        const importCode = await storage.generateRequestCode(req.organizationId!, "IMP");
         const newRequest = await storage.createRequest({
           organizationId: req.organizationId!,
           createdById: req.appUser!.id,
@@ -6657,9 +6648,7 @@ Determine a melhor estratégia de negociação.`;
       }
       
       // Create new request
-      const year = new Date().getFullYear();
-      const existingRequests = await storage.listRequests(req.organizationId!);
-      const nextCode = `RFP-${year}-${String(existingRequests.length + 1).padStart(3, '0')}`;
+      const nextCode = await storage.generateRequestCode(req.organizationId!);
       
       const newRequest = await storage.createRequest({
         organizationId: req.organizationId!,

@@ -1058,6 +1058,24 @@ auth_users, sessions
 **Próximos passos / Riscos:**
 - Nenhum risco identificado; alteração é aditiva e não altera comportamento existente
 
+### 22. Geração Centralizada de Códigos de Requisição (generateRequestCode)
+**Data:** 2026-02-10  
+**Prompt:** "Centralizar geração de códigos RFP/RFQ/IMP em storage.generateRequestCode usando MAX(code) por ano e organização"
+
+**Decisões tomadas:**
+- Criado método `generateRequestCode(organizationId, prefix)` em storage.ts usando `MAX(code)` filtrado por organização e pattern `PREFIX-YYYY-%`
+- Extrai o número sequencial do maior código existente e incrementa
+- Substitui 5 gerações de código em routes.ts: template, recompra, AI RFP, carrinho/RFQ, importação CSV
+- Formato padronizado: `PREFIX-YYYY-NNN` (ex: RFP-2026-001, RFQ-2026-001, IMP-2026-001)
+- Unique constraint em `requests.code` no schema serve como proteção contra race conditions
+
+**Arquivos alterados/criados:**
+- `server/storage.ts` - Interface IStorage + implementação generateRequestCode
+- `server/routes.ts` - 5 locais substituídos para usar storage.generateRequestCode
+
+**Próximos passos / Riscos:**
+- Para concorrência extrema, considerar retry com unique constraint violation catch
+
 ## Formato para Novos Registros
 
 ```markdown
