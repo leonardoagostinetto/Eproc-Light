@@ -1113,6 +1113,22 @@ auth_users, sessions
 - `server/storage.ts` - Verificação de status em publishRequest
 - `server/routes.ts` - Retorno 400 quando publishRequest retorna undefined
 
+### 25. Guards Defensivos para req.appUser e req.organizationId
+**Data:** 2026-02-10  
+**Prompt:** "Adicionar guards defensivos em todos os handlers que usam req.appUser! ou req.organizationId!"
+
+**Decisões tomadas:**
+- Criadas funções helper `requireAppUser(req, res)` e `requireOrgContext(req, res)` dentro de `registerRoutes`
+- `requireOrgContext` verifica ambos appUser e organizationId, retornando 401/403
+- `requireAppUser` verifica apenas appUser, retornando 401
+- Guards adicionados como primeira instrução dentro do `try` de cada handler
+- 98 rotas receberam `requireOrgContext`, 32 receberam `requireAppUser`, 4 receberam guard para `req.userId`
+- Non-null assertions (`!`) preservadas — guards servem como proteção adicional
+- Middleware arrays e lógica dos handlers não foram alterados
+
+**Arquivos alterados/criados:**
+- `server/routes.ts` - Helpers + 134 guards adicionados
+
 ## Formato para Novos Registros
 
 ```markdown

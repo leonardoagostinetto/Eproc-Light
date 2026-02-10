@@ -257,6 +257,27 @@ export async function registerRoutes(
     res.json(DEMO_PROFILES);
   });
 
+  function requireAppUser(req: Request, res: Response): req is Request & { appUser: NonNullable<Request['appUser']> } {
+    if (!req.appUser) {
+      res.status(401).json({ error: "Unauthorized" });
+      return false;
+    }
+    return true;
+  }
+
+  function requireOrgContext(req: Request, res: Response): boolean {
+    if (!req.appUser) {
+      res.status(401).json({ error: "Unauthorized" });
+      return false;
+    }
+    if (!req.organizationId) {
+      res.status(403).json({ error: "No organization context" });
+      return false;
+    }
+    return true;
+  }
+
+
   // Demo login - authenticates with a demo profile (no password required)
   app.post("/api/demo/login/:profileId", async (req: Request, res: Response) => {
     try {
@@ -340,6 +361,7 @@ export async function registerRoutes(
   // ============ CURRENT USER (ME) ============
   app.get("/api/me", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const organization = await storage.getOrganization(req.organizationId!);
 
       res.json({
@@ -360,6 +382,7 @@ export async function registerRoutes(
   // ============ SESSION MANAGEMENT ============
   app.get("/api/session", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const session = req.session as any;
       const org = await storage.getOrganization(req.organizationId!);
       const timeoutMinutes = org?.sessionTimeoutMinutes || 30;
@@ -390,6 +413,7 @@ export async function registerRoutes(
 
   app.post("/api/session/refresh", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const session = req.session as any;
       const org = await storage.getOrganization(req.organizationId!);
       const timeoutMinutes = org?.sessionTimeoutMinutes || 30;
@@ -415,6 +439,7 @@ export async function registerRoutes(
   // Update organization session timeout settings (admin only)
   app.patch("/api/organizations/:id/session-settings", [...protectedRoute, requireAdmin], async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       if (req.organizationId !== req.params.id && !hasPermission(req.appUser!.role, 'admin:access')) {
         return res.status(403).json({ error: "Can only modify your own organization" });
       }
@@ -459,6 +484,7 @@ export async function registerRoutes(
 
   app.get("/api/organizations/:id", [...protectedRoute, requirePermission('organization:read')], async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       // Users can only view their own organization unless admin
       if (req.organizationId !== req.params.id && !hasPermission(req.appUser!.role, 'admin:access')) {
         return res.status(403).json({ error: "Access denied" });
@@ -506,6 +532,7 @@ export async function registerRoutes(
   // ============ USERS ============
   app.get("/api/users", [...protectedRoute, requirePermission('users:read')], async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const users = await storage.getUsersByOrganization(req.organizationId!);
       res.json(users);
     } catch (error) {
@@ -546,6 +573,7 @@ export async function registerRoutes(
 
   app.patch("/api/users/:id", [...protectedRoute, requirePermission('users:update')], async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const existingUser = await storage.getUser(req.params.id as string);
       if (!existingUser || existingUser.organizationId !== req.organizationId) {
         return res.status(404).json({ error: "User not found" });
@@ -570,6 +598,7 @@ export async function registerRoutes(
   
   app.delete("/api/users/:id", [...protectedRoute, requirePermission('users:delete')], async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const existingUser = await storage.getUser(req.params.id as string);
       if (!existingUser || existingUser.organizationId !== req.organizationId) {
         return res.status(404).json({ error: "User not found" });
@@ -592,6 +621,7 @@ export async function registerRoutes(
   // ============ COMPANIES ============
   app.get("/api/companies", [...protectedRoute, requirePermission('companies:read')], async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { type, category } = req.query;
       const filters: any = {};
       if (type) filters.type = type;
@@ -654,6 +684,7 @@ export async function registerRoutes(
   // ============ COST CENTERS ============
   app.get("/api/cost-centers", [...protectedRoute, requirePermission('cost_centers:read')], async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const costCenters = await storage.listCostCenters(req.organizationId!);
       res.json(costCenters);
     } catch (error) {
@@ -711,6 +742,7 @@ export async function registerRoutes(
   // ============ REQUESTS/RFPs ============
   app.get("/api/requests", [...protectedRoute, requirePermission('requests:read')], async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { status, createdById } = req.query;
       
       const filters: any = {};
@@ -743,6 +775,7 @@ export async function registerRoutes(
 
   app.post("/api/requests", [...protectedRoute, requirePermission('requests:create')], async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const body = { ...req.body };
       if (typeof body.deadline === 'string') body.deadline = new Date(body.deadline);
       if (typeof body.desiredDeliveryDate === 'string') body.desiredDeliveryDate = new Date(body.desiredDeliveryDate);
@@ -805,6 +838,7 @@ export async function registerRoutes(
 
   app.post("/api/requests/:id/publish", [...protectedRoute, requirePermission('requests:publish')], async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const existingRequest = await storage.getRequest(req.params.id as string);
       if (!existingRequest || existingRequest.organizationId !== req.organizationId) {
         return res.status(404).json({ error: "Request not found" });
@@ -1051,6 +1085,7 @@ export async function registerRoutes(
 
   app.post("/api/proposals", [...protectedRoute, requirePermission('proposals:create')], async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const request = await storage.getRequest(req.body.requestId);
       if (!request) {
         return res.status(404).json({ error: "Request not found" });
@@ -1117,6 +1152,7 @@ export async function registerRoutes(
   // Requires proposals:evaluate permission (comprador, aprovador, gestor, admin)
   app.post("/api/proposals/:id/evaluate", [...protectedRoute, requirePermission('proposals:evaluate')], async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { action, comment } = req.body;
       if (!action || !["under_review", "accepted", "rejected"].includes(action)) {
         return res.status(400).json({ error: "Ação inválida. Use: under_review, accepted ou rejected" });
@@ -1158,6 +1194,7 @@ export async function registerRoutes(
       // RF-64: Auto-convert accepted proposal to order
       if (action === "accepted" && proposal) {
         try {
+          if (!requireOrgContext(req, res)) return;
           const existingOrders = await storage.listOrders(req.organizationId!, { limit: 1 });
           const orderAlreadyExists = existingOrders.some(o => o.proposalId === proposal.id);
           if (orderAlreadyExists) {
@@ -1227,6 +1264,7 @@ export async function registerRoutes(
       // Notify supplier about evaluation result
       if (proposal && (action === "accepted" || action === "rejected") && request) {
         try {
+          if (!requireOrgContext(req, res)) return;
           const company = await storage.getCompany(proposal.companyId);
           const statusLabel = action === "accepted" ? "aceita" : "rejeitada";
           const notification = await storage.createNotification({
@@ -1488,6 +1526,7 @@ export async function registerRoutes(
 
   app.post("/api/evaluations", [...protectedRoute, requirePermission('proposals:evaluate')], async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const proposal = await storage.getProposal(req.body.proposalId);
       if (!proposal) {
         return res.status(404).json({ error: "Proposal not found" });
@@ -1694,6 +1733,7 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
 
   app.post("/api/ai/analyze-proposal", [...protectedRoute, requirePermission('proposals:read')], async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { proposalId } = analyzeProposalSchema.parse(req.body);
       const organizationId = req.organizationId!;
 
@@ -1835,6 +1875,7 @@ Total com impostos: R$ ${proposal.totalWithTaxes || proposal.totalAmount}`;
 
   app.post("/api/ai/suggest-counteroffer", [...protectedRoute, requirePermission('proposals:read')], async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { proposalId, instructions } = suggestCounterofferSchema.parse(req.body);
 
       const organizationId = req.organizationId!;
@@ -1939,6 +1980,7 @@ Gere uma contraproposta detalhada baseada nas instruções acima.`;
 
   app.post("/api/ai/negotiation-strategy", [...protectedRoute, requirePermission('proposals:read')], async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { proposalId } = negotiationStrategySchema.parse(req.body);
 
       const organizationId = req.organizationId!;
@@ -2067,6 +2109,7 @@ Determine a melhor estratégia de negociação.`;
   // Save AI-generated RFP to database
   app.post("/api/ai/save-rfp", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       // Validate request body with Zod
       const validated = saveAiRfpSchema.parse(req.body);
       const { rfp, type, costCenterId, deadline, desiredDeliveryDate, deliveryLocation } = validated;
@@ -2133,6 +2176,7 @@ Determine a melhor estratégia de negociação.`;
   // Get notifications for current user
   app.get("/api/notifications", isAuthenticated, requireOrganization, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { unreadOnly } = req.query;
       const notifications = await storage.listNotifications(
         req.organizationId!,
@@ -2149,6 +2193,7 @@ Determine a melhor estratégia de negociação.`;
   // Get unread count
   app.get("/api/notifications/count", isAuthenticated, requireOrganization, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const count = await storage.getUnreadCount(req.organizationId!, req.appUser!.id);
       res.json({ count });
     } catch (error) {
@@ -2175,6 +2220,7 @@ Determine a melhor estratégia de negociação.`;
   // Mark all notifications as read
   app.post("/api/notifications/read-all", isAuthenticated, requireOrganization, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const count = await storage.markAllNotificationsRead(req.organizationId!, req.appUser!.id);
       res.json({ success: true, count });
     } catch (error) {
@@ -2220,6 +2266,7 @@ Determine a melhor estratégia de negociação.`;
 
   app.get("/api/search", [...protectedRoute, requireAnyPermission('requests:read', 'proposals:read', 'companies:read')], async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const parsed = searchQuerySchema.safeParse(req.query);
       if (!parsed.success) {
         return res.status(400).json({ error: "Invalid search parameters", details: parsed.error.errors });
@@ -2527,6 +2574,7 @@ Determine a melhor estratégia de negociação.`;
   // List questionnaire templates
   app.get("/api/questionnaire-templates", protectedRoute, requirePermission("questionnaires:read"), async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { status, category } = req.query;
       const templates = await storage.listQuestionnaireTemplates(req.organizationId!, {
         status: status as string | undefined,
@@ -2557,6 +2605,7 @@ Determine a melhor estratégia de negociação.`;
   // Create questionnaire template
   app.post("/api/questionnaire-templates", protectedRoute, requirePermission("questionnaires:create"), async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const validatedData = insertQuestionnaireTemplateSchema.parse({
         ...req.body,
         organizationId: req.organizationId,
@@ -2670,6 +2719,7 @@ Determine a melhor estratégia de negociação.`;
   // List assignments
   app.get("/api/questionnaire-assignments", protectedRoute, requirePermission("questionnaires:read"), async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { companyId, templateId, status } = req.query;
       const assignments = await storage.listSupplierQuestionnaireAssignments(req.organizationId!, {
         companyId: companyId as string | undefined,
@@ -2709,6 +2759,7 @@ Determine a melhor estratégia de negociação.`;
   // Create assignment (assign questionnaire to supplier)
   app.post("/api/questionnaire-assignments", protectedRoute, requirePermission("questionnaires:assign"), async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       // Verify template exists and belongs to org
       const template = await storage.getQuestionnaireTemplate(req.body.templateId);
       if (!template || template.organizationId !== req.organizationId) {
@@ -2801,6 +2852,7 @@ Determine a melhor estratégia de negociação.`;
   // Submit assignment for review
   app.post("/api/questionnaire-assignments/:id/submit", protectedRoute, requirePermission("questionnaires:respond"), async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const assignment = await storage.getSupplierQuestionnaireAssignment(getParam(req.params.id));
       if (!assignment || assignment.organizationId !== req.organizationId) {
         return res.status(404).json({ error: "Atribuição não encontrada" });
@@ -2839,6 +2891,7 @@ Determine a melhor estratégia de negociação.`;
   // Review assignment (score responses)
   app.post("/api/questionnaire-assignments/:id/review", protectedRoute, requirePermission("questionnaires:review"), async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const assignment = await storage.getSupplierQuestionnaireAssignment(getParam(req.params.id));
       if (!assignment || assignment.organizationId !== req.organizationId) {
         return res.status(404).json({ error: "Atribuição não encontrada" });
@@ -2909,6 +2962,7 @@ Determine a melhor estratégia de negociação.`;
   // RF-09: Check for upcoming deadlines and send reminders (called on dashboard load or periodically)
   app.post("/api/questionnaire-deadline-reminders", protectedRoute, requirePermission("questionnaires:read"), async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const assignments = await storage.listSupplierQuestionnaireAssignments(req.organizationId!);
       const now = new Date();
       const threeDaysFromNow = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
@@ -2963,6 +3017,7 @@ Determine a melhor estratégia de negociação.`;
   // Request upload URL for supplier document
   app.post("/api/supplier-documents/request-upload", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { name, size, contentType, companyId, type, displayName, expiresAt } = req.body;
 
       if (!name || !companyId || !type) {
@@ -3001,6 +3056,7 @@ Determine a melhor estratégia de negociação.`;
   // Confirm upload and save document metadata
   app.post("/api/supplier-documents", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const result = insertSupplierDocumentSchema.safeParse({
         ...req.body,
         organizationId: req.organizationId,
@@ -3056,6 +3112,7 @@ Determine a melhor estratégia de negociação.`;
   // List supplier documents
   app.get("/api/supplier-documents", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { companyId, type, status } = req.query;
       
       let filters: { companyId?: string; type?: string; status?: string } = {};
@@ -3084,6 +3141,7 @@ Determine a melhor estratégia de negociação.`;
   // Get single document
   app.get("/api/supplier-documents/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const documentId = getParam(req.params.id);
       const document = await storage.getSupplierDocument(documentId);
       
@@ -3110,6 +3168,7 @@ Determine a melhor estratégia de negociação.`;
   // Download document (stream from object storage)
   app.get("/api/supplier-documents/:id/download", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const documentId = getParam(req.params.id);
       const document = await storage.getSupplierDocument(documentId);
       
@@ -3164,6 +3223,7 @@ Determine a melhor estratégia de negociação.`;
   // Delete document
   app.delete("/api/supplier-documents/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const documentId = getParam(req.params.id);
       const document = await storage.getSupplierDocument(documentId);
       
@@ -3193,6 +3253,7 @@ Determine a melhor estratégia de negociação.`;
   // List approval workflows
   app.get("/api/approval-workflows", protectedRoute, requirePermission("requests:update"), async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { isActive } = req.query;
       const filters: { isActive?: boolean } = {};
       if (isActive !== undefined) {
@@ -3229,6 +3290,7 @@ Determine a melhor estratégia de negociação.`;
   // Create approval workflow
   app.post("/api/approval-workflows", protectedRoute, requirePermission("requests:update"), async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const result = insertApprovalWorkflowSchema.safeParse({
         ...req.body,
         organizationId: req.organizationId,
@@ -3257,6 +3319,7 @@ Determine a melhor estratégia de negociação.`;
   // Update approval workflow
   app.patch("/api/approval-workflows/:id", protectedRoute, requirePermission("requests:update"), async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const workflowId = getParam(req.params.id);
       const workflow = await storage.getApprovalWorkflow(workflowId);
       
@@ -3430,6 +3493,7 @@ Determine a melhor estratégia de negociação.`;
   // Submit request for approval
   app.post("/api/approval-instances", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { requestId, workflowId } = req.body;
       
       if (!requestId) {
@@ -3558,6 +3622,7 @@ Determine a melhor estratégia de negociação.`;
   // List pending approvals for current user
   app.get("/api/approvals/pending", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const instances = await storage.listPendingApprovals(
         req.organizationId!,
         req.appUser!.id,
@@ -3584,6 +3649,7 @@ Determine a melhor estratégia de negociação.`;
   // Approve or reject
   app.post("/api/approval-instances/:id/action", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const instanceId = getParam(req.params.id);
       const { action, comment, delegatedToId } = req.body;
       
@@ -3778,6 +3844,7 @@ Determine a melhor estratégia de negociação.`;
   
   app.get("/api/price-history/benchmark", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const parseResult = benchmarkQuerySchema.safeParse(req.query);
       if (!parseResult.success) {
         return res.status(400).json({ 
@@ -3819,6 +3886,7 @@ Determine a melhor estratégia de negociação.`;
   
   app.post("/api/price-history/backfill", adminRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const organizationId = req.organizationId!;
       const allRequests = await storage.listRequests(organizationId, {});
       
@@ -3878,6 +3946,7 @@ Determine a melhor estratégia de negociação.`;
   // List all templates for organization
   app.get("/api/evaluation-templates", protectedRoute, requirePermission("requests:update"), async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const templates = await storage.listEvaluationCriteriaTemplates(req.organizationId!);
       
       // Enrich templates with criteria
@@ -3916,6 +3985,7 @@ Determine a melhor estratégia de negociação.`;
   // Create new template
   app.post("/api/evaluation-templates", protectedRoute, requirePermission("requests:update"), async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { criteria, ...templateData } = req.body;
       
       // If setting as default, unset other defaults
@@ -3953,6 +4023,7 @@ Determine a melhor estratégia de negociação.`;
   // Update template
   app.patch("/api/evaluation-templates/:id", protectedRoute, requirePermission("requests:update"), async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const templateId = getParam(req.params.id);
       const template = await storage.getEvaluationCriteriaTemplate(templateId);
       if (!template) {
@@ -4032,6 +4103,7 @@ Determine a melhor estratégia de negociação.`;
   // Get default template
   app.get("/api/evaluation-templates/default", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const template = await storage.getDefaultEvaluationTemplate(req.organizationId!);
       if (!template) {
         return res.json(null);
@@ -4048,6 +4120,7 @@ Determine a melhor estratégia de negociação.`;
   // Get request evaluation config
   app.get("/api/requests/:id/evaluation-config", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const requestId = getParam(req.params.id);
       const request = await storage.getRequest(requestId);
       if (!request) {
@@ -4173,6 +4246,7 @@ Determine a melhor estratégia de negociação.`;
   // Get channels for a request
   app.get("/api/requests/:requestId/chat/channels", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const requestId = getParam(req.params.requestId);
       const request = await storage.getRequest(requestId);
       
@@ -4217,6 +4291,7 @@ Determine a melhor estratégia de negociação.`;
   // Create a new channel
   app.post("/api/requests/:requestId/chat/channels", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const requestId = getParam(req.params.requestId);
       const request = await storage.getRequest(requestId);
       
@@ -4261,6 +4336,7 @@ Determine a melhor estratégia de negociação.`;
   // Get single channel details
   app.get("/api/chat/channels/:channelId", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const channelId = parseInt(req.params.channelId as string, 10);
       if (isNaN(channelId)) {
         return res.status(400).json({ error: "ID do canal inválido" });
@@ -4295,6 +4371,7 @@ Determine a melhor estratégia de negociação.`;
   // Get messages for a channel
   app.get("/api/chat/channels/:channelId/messages", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const channelId = parseInt(req.params.channelId as string, 10);
       if (isNaN(channelId)) {
         return res.status(400).json({ error: "ID do canal inválido" });
@@ -4326,6 +4403,7 @@ Determine a melhor estratégia de negociação.`;
   // Send a message
   app.post("/api/chat/channels/:channelId/messages", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const channelId = parseInt(req.params.channelId as string, 10);
       if (isNaN(channelId)) {
         return res.status(400).json({ error: "ID do canal inválido" });
@@ -4414,6 +4492,7 @@ Determine a melhor estratégia de negociação.`;
   // Edit a message
   app.patch("/api/chat/messages/:messageId", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const messageId = parseInt(req.params.messageId as string, 10);
       if (isNaN(messageId)) {
         return res.status(400).json({ error: "ID da mensagem inválido" });
@@ -4456,6 +4535,7 @@ Determine a melhor estratégia de negociação.`;
   // Delete a message (soft)
   app.delete("/api/chat/messages/:messageId", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const messageId = parseInt(req.params.messageId as string, 10);
       if (isNaN(messageId)) {
         return res.status(400).json({ error: "ID da mensagem inválido" });
@@ -4493,6 +4573,7 @@ Determine a melhor estratégia de negociação.`;
   // Get participants
   app.get("/api/chat/channels/:channelId/participants", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const channelId = parseInt(req.params.channelId as string, 10);
       if (isNaN(channelId)) {
         return res.status(400).json({ error: "ID do canal inválido" });
@@ -4520,6 +4601,7 @@ Determine a melhor estratégia de negociação.`;
   // Add participant
   app.post("/api/chat/channels/:channelId/participants", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const channelId = parseInt(req.params.channelId as string, 10);
       if (isNaN(channelId)) {
         return res.status(400).json({ error: "ID do canal inválido" });
@@ -4570,6 +4652,7 @@ Determine a melhor estratégia de negociação.`;
   // Update participant
   app.patch("/api/chat/participants/:participantId", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const participantId = parseInt(req.params.participantId as string, 10);
       if (isNaN(participantId)) {
         return res.status(400).json({ error: "ID do participante inválido" });
@@ -4612,6 +4695,7 @@ Determine a melhor estratégia de negociação.`;
   // Remove participant
   app.delete("/api/chat/participants/:participantId", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const participantId = parseInt(req.params.participantId as string, 10);
       if (isNaN(participantId)) {
         return res.status(400).json({ error: "ID do participante inválido" });
@@ -4649,6 +4733,7 @@ Determine a melhor estratégia de negociação.`;
   // Mark channel as read
   app.post("/api/chat/channels/:channelId/read", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const channelId = parseInt(req.params.channelId as string, 10);
       if (isNaN(channelId)) {
         return res.status(400).json({ error: "ID do canal inválido" });
@@ -4677,6 +4762,7 @@ Determine a melhor estratégia de negociação.`;
   // List audit logs for organization
   app.get("/api/audit", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { entityType, entityId, userId, action, startDate, endDate, limit, offset } = req.query;
       
       const filters: any = {};
@@ -4704,6 +4790,7 @@ Determine a melhor estratégia de negociação.`;
   // Export audit logs as CSV
   app.get("/api/audit/export", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { entityType, entityId, userId, action, startDate, endDate } = req.query;
       
       const filters: any = { limit: 10000 };
@@ -4835,6 +4922,7 @@ Determine a melhor estratégia de negociação.`;
   // RF-57: Supplier alert preferences
   app.get("/api/supplier/alert-preferences", isAuthenticated, extractUserId, async (req: Request, res: Response) => {
     try {
+      if (!req.userId) return res.status(401).json({ error: "Unauthorized" });
       const userId = req.userId!;
       const prefs = await storage.getSupplierAlertPreferences(userId);
       res.json(prefs || null);
@@ -4846,6 +4934,7 @@ Determine a melhor estratégia de negociação.`;
   
   app.post("/api/supplier/alert-preferences", isAuthenticated, extractUserId, async (req: Request, res: Response) => {
     try {
+      if (!req.userId) return res.status(401).json({ error: "Unauthorized" });
       const userId = req.userId!;
       const { companyId, categories, regions, types, minVolume, maxVolume, active } = req.body;
       
@@ -4884,6 +4973,7 @@ Determine a melhor estratégia de negociação.`;
   
   app.put("/api/supplier/alert-preferences", isAuthenticated, extractUserId, async (req: Request, res: Response) => {
     try {
+      if (!req.userId) return res.status(401).json({ error: "Unauthorized" });
       const userId = req.userId!;
       const { categories, regions, types, minVolume, maxVolume, active } = req.body;
       
@@ -5021,6 +5111,7 @@ Determine a melhor estratégia de negociação.`;
   // RF-59: Supplier's proposals tracking
   app.get("/api/supplier/my-proposals", isAuthenticated, extractUserId, async (req: Request, res: Response) => {
     try {
+      if (!req.userId) return res.status(401).json({ error: "Unauthorized" });
       const userId = req.userId!;
       
       // Get user to find their company
@@ -5067,6 +5158,7 @@ Determine a melhor estratégia de negociação.`;
   // GET /api/cart - Get all cart items for the current user with summary
   app.get("/api/cart", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const userId = req.appUser!.id;
       const organizationId = req.organizationId!;
       
@@ -5086,6 +5178,7 @@ Determine a melhor estratégia de negociação.`;
   // POST /api/cart - Add item to cart
   app.post("/api/cart", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const userId = req.appUser!.id;
       const organizationId = req.organizationId!;
       
@@ -5143,6 +5236,7 @@ Determine a melhor estratégia de negociação.`;
   // PUT /api/cart/:id - Update cart item
   app.put("/api/cart/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const userId = req.appUser!.id;
       const organizationId = req.organizationId!;
       const id = req.params.id as string;
@@ -5192,6 +5286,7 @@ Determine a melhor estratégia de negociação.`;
   // DELETE /api/cart/:id - Remove item from cart
   app.delete("/api/cart/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const userId = req.appUser!.id;
       const organizationId = req.organizationId!;
       const id = req.params.id as string;
@@ -5216,6 +5311,7 @@ Determine a melhor estratégia de negociação.`;
   // DELETE /api/cart - Clear entire cart
   app.delete("/api/cart", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const userId = req.appUser!.id;
       const organizationId = req.organizationId!;
       
@@ -5230,6 +5326,7 @@ Determine a melhor estratégia de negociação.`;
   // PATCH /api/cart/mode - Change cart mode between 'checkout' and 'rfq'
   app.patch("/api/cart/mode", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const userId = req.appUser!.id;
       const organizationId = req.organizationId!;
       const { mode } = req.body;
@@ -5258,6 +5355,7 @@ Determine a melhor estratégia de negociação.`;
   // POST /api/cart/checkout - Create order from cart (direct checkout for contract items)
   app.post("/api/cart/checkout", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const userId = req.appUser!.id;
       const organizationId = req.organizationId!;
       
@@ -5357,6 +5455,7 @@ Determine a melhor estratégia de negociação.`;
   // POST /api/cart/rfq - Create RFQ/Request from cart
   app.post("/api/cart/rfq", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const userId = req.appUser!.id;
       const organizationId = req.organizationId!;
       const { title, description, deadline, deliveryLocation } = req.body;
@@ -5420,6 +5519,7 @@ Determine a melhor estratégia de negociação.`;
   // GET /api/budgets/summary - Get budget summary with KPIs (must come before :id route)
   app.get("/api/budgets/summary", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { costCenterId, year } = req.query;
       const summary = await storage.getBudgetSummary(
         req.organizationId!,
@@ -5436,6 +5536,7 @@ Determine a melhor estratégia de negociação.`;
   // GET /api/budgets/by-cost-center - Get budget breakdown by cost center (RF-71)
   app.get("/api/budgets/by-cost-center", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { year } = req.query;
       const budgetsByCostCenter = await storage.getBudgetsByCostCenter(
         req.organizationId!,
@@ -5451,6 +5552,7 @@ Determine a melhor estratégia de negociação.`;
   // GET /api/budgets/monthly-evolution - Get monthly budget evolution data (RF-73)
   app.get("/api/budgets/monthly-evolution", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { year } = req.query;
       const targetYear = year ? parseInt(year as string) : new Date().getFullYear();
       const monthlyData = await storage.getMonthlyBudgetEvolution(
@@ -5467,6 +5569,7 @@ Determine a melhor estratégia de negociação.`;
   // POST /api/budgets/calculate - Calculate budget impact for a request
   app.post("/api/budgets/calculate", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { costCenterId, estimatedValue } = req.body;
       
       if (!costCenterId || estimatedValue === undefined) {
@@ -5488,6 +5591,7 @@ Determine a melhor estratégia de negociação.`;
   // GET /api/budgets - List budgets with filters
   app.get("/api/budgets", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { costCenterId, department, year, month } = req.query;
       const filters: any = {};
       
@@ -5579,6 +5683,7 @@ Determine a melhor estratégia de negociação.`;
   // GET /api/projects - List projects
   app.get("/api/projects", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { costCenterId, status, department } = req.query;
       const filters: any = {};
       
@@ -5669,6 +5774,7 @@ Determine a melhor estratégia de negociação.`;
   // GET /api/budget-settings - Get budget settings
   app.get("/api/budget-settings", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const settings = await storage.getBudgetSettings(req.organizationId!);
       if (!settings) {
         return res.json({
@@ -5707,6 +5813,7 @@ Determine a melhor estratégia de negociação.`;
   // GET /api/request-templates - List templates
   app.get("/api/request-templates", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { category, createdById, isPublic } = req.query;
       const filters: any = {};
       if (category) filters.category = category as string;
@@ -5724,6 +5831,7 @@ Determine a melhor estratégia de negociação.`;
   // POST /api/request-templates - Create template
   app.post("/api/request-templates", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const { items, ...templateData } = req.body;
       const validated = insertRequestTemplateSchema.parse({
         ...templateData,
@@ -5828,6 +5936,7 @@ Determine a melhor estratégia de negociação.`;
   // POST /api/request-templates/:id/use - Create new request from template (RF-74)
   app.post("/api/request-templates/:id/use", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const template = await storage.getRequestTemplate(req.params.id as string);
       if (!template) {
         return res.status(404).json({ error: "Template not found" });
@@ -5887,6 +5996,7 @@ Determine a melhor estratégia de negociação.`;
   // POST /api/requests/:id/save-as-template - Save existing request as template (RF-75)
   app.post("/api/requests/:id/save-as-template", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const request = await storage.getRequest(req.params.id as string);
       if (!request) {
         return res.status(404).json({ error: "Request not found" });
@@ -6144,6 +6254,7 @@ Determine a melhor estratégia de negociação.`;
   // POST /api/import/items - Import items from CSV/Excel (RF-76)
   app.post("/api/import/items", protectedRoute, upload.single('file'), async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       if (!req.file) {
         return res.status(400).json({ error: "Arquivo é obrigatório" });
       }
@@ -6290,6 +6401,7 @@ Determine a melhor estratégia de negociação.`;
   // GET /api/favorite-lists - List user's favorite lists (owned + shared + public)
   app.get("/api/favorite-lists", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const lists = await storage.listFavoriteLists(req.organizationId!, req.appUser!.id);
       res.json(lists);
     } catch (error) {
@@ -6301,6 +6413,7 @@ Determine a melhor estratégia de negociação.`;
   // POST /api/favorite-lists - Create new favorite list
   app.post("/api/favorite-lists", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const validated = insertFavoriteListSchema.parse({
         ...req.body,
         organizationId: req.organizationId,
@@ -6318,6 +6431,7 @@ Determine a melhor estratégia de negociação.`;
   // GET /api/favorite-lists/:id - Get list with items
   app.get("/api/favorite-lists/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const list = await storage.getFavoriteList(req.params.id as string);
       if (!list) {
         return res.status(404).json({ error: "Favorite list not found" });
@@ -6346,6 +6460,7 @@ Determine a melhor estratégia de negociação.`;
   // PUT /api/favorite-lists/:id - Update list
   app.put("/api/favorite-lists/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const existingList = await storage.getFavoriteList(req.params.id as string);
       if (!existingList) {
         return res.status(404).json({ error: "Favorite list not found" });
@@ -6375,6 +6490,7 @@ Determine a melhor estratégia de negociação.`;
   // DELETE /api/favorite-lists/:id - Delete list
   app.delete("/api/favorite-lists/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const existingList = await storage.getFavoriteList(req.params.id as string);
       if (!existingList) {
         return res.status(404).json({ error: "Favorite list not found" });
@@ -6397,6 +6513,7 @@ Determine a melhor estratégia de negociação.`;
   // POST /api/favorite-lists/:id/items - Add item to list
   app.post("/api/favorite-lists/:id/items", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const list = await storage.getFavoriteList(req.params.id as string);
       if (!list) {
         return res.status(404).json({ error: "Favorite list not found" });
@@ -6429,6 +6546,7 @@ Determine a melhor estratégia de negociação.`;
   // PUT /api/favorite-lists/:id/items/:itemId - Update item
   app.put("/api/favorite-lists/:id/items/:itemId", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const list = await storage.getFavoriteList(req.params.id as string);
       if (!list) {
         return res.status(404).json({ error: "Favorite list not found" });
@@ -6462,6 +6580,7 @@ Determine a melhor estratégia de negociação.`;
   // DELETE /api/favorite-lists/:id/items/:itemId - Remove item from list
   app.delete("/api/favorite-lists/:id/items/:itemId", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const list = await storage.getFavoriteList(req.params.id as string);
       if (!list) {
         return res.status(404).json({ error: "Favorite list not found" });
@@ -6489,6 +6608,7 @@ Determine a melhor estratégia de negociação.`;
   // POST /api/favorite-lists/:id/share - Share list with user (RF-79)
   app.post("/api/favorite-lists/:id/share", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const list = await storage.getFavoriteList(req.params.id as string);
       if (!list) {
         return res.status(404).json({ error: "Favorite list not found" });
@@ -6536,6 +6656,7 @@ Determine a melhor estratégia de negociação.`;
   // DELETE /api/favorite-lists/:id/share/:shareId - Remove share
   app.delete("/api/favorite-lists/:id/share/:shareId", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const list = await storage.getFavoriteList(req.params.id as string);
       if (!list) {
         return res.status(404).json({ error: "Favorite list not found" });
@@ -6558,6 +6679,7 @@ Determine a melhor estratégia de negociação.`;
   // POST /api/favorite-lists/:id/add-to-cart - Add all items to cart
   app.post("/api/favorite-lists/:id/add-to-cart", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const list = await storage.getFavoriteList(req.params.id as string);
       if (!list) {
         return res.status(404).json({ error: "Favorite list not found" });
@@ -6612,6 +6734,7 @@ Determine a melhor estratégia de negociação.`;
   // POST /api/reorder/validate - Validate items with updated prices and supplier status
   app.post("/api/reorder/validate", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { items } = req.body;
       
       if (!items || !Array.isArray(items)) {
@@ -6695,6 +6818,7 @@ Determine a melhor estratégia de negociação.`;
   // POST /api/reorder/from-request/:id - Reorder from previous request with price updates (RF-74, RF-80, RF-81)
   app.post("/api/reorder/from-request/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const originalRequest = await storage.getRequest(req.params.id as string);
       if (!originalRequest) {
         return res.status(404).json({ error: "Request not found" });
@@ -6792,6 +6916,7 @@ Determine a melhor estratégia de negociação.`;
   // GET /api/business-units - List all units (with hierarchy info)
   app.get("/api/business-units", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { parentId } = req.query;
       const units = await storage.listBusinessUnits(
         req.organizationId!, 
@@ -6807,6 +6932,7 @@ Determine a melhor estratégia de negociação.`;
   // GET /api/business-units/hierarchy - Get full hierarchy
   app.get("/api/business-units/hierarchy", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const units = await storage.getBusinessUnitHierarchy(req.organizationId!);
       res.json(units);
     } catch (error) {
@@ -7070,6 +7196,7 @@ Determine a melhor estratégia de negociação.`;
   // GET /api/request-transfers - List transfers
   app.get("/api/request-transfers", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { status, fromUnitId, toUnitId } = req.query;
       const filters: { status?: string; fromUnitId?: string; toUnitId?: string } = {};
       if (status) filters.status = status as string;
@@ -7087,6 +7214,7 @@ Determine a melhor estratégia de negociação.`;
   // POST /api/request-transfers - Create transfer request
   app.post("/api/request-transfers", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const validated = insertRequestTransferSchema.parse({
         ...req.body,
         transferredById: req.appUser!.id,
@@ -7137,6 +7265,7 @@ Determine a melhor estratégia de negociação.`;
   // POST /api/request-transfers/:id/approve - Approve transfer
   app.post("/api/request-transfers/:id/approve", [...protectedRoute, requireAnyPermission('requests:approve', 'admin:access')], async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const transfer = await storage.getRequestTransfer(req.params.id as string);
       if (!transfer) {
         return res.status(404).json({ error: "Request transfer not found" });
@@ -7162,6 +7291,7 @@ Determine a melhor estratégia de negociação.`;
   // POST /api/request-transfers/:id/reject - Reject transfer
   app.post("/api/request-transfers/:id/reject", [...protectedRoute, requireAnyPermission('requests:approve', 'admin:access')], async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const transfer = await storage.getRequestTransfer(req.params.id as string);
       if (!transfer) {
         return res.status(404).json({ error: "Request transfer not found" });
@@ -7272,6 +7402,7 @@ Determine a melhor estratégia de negociação.`;
   // GET /api/business-units/:id/dashboard - Get dashboard data for unit
   app.get("/api/business-units/:id/dashboard", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const unit = await storage.getBusinessUnit(req.params.id as string);
       if (!unit || unit.organizationId !== req.organizationId) {
         return res.status(404).json({ error: "Business unit not found" });
@@ -7318,6 +7449,7 @@ Determine a melhor estratégia de negociação.`;
   // GET /api/business-units/:id/budget-summary - Get budget summary with allocations from children
   app.get("/api/business-units/:id/budget-summary", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const unit = await storage.getBusinessUnit(req.params.id as string);
       if (!unit || unit.organizationId !== req.organizationId) {
         return res.status(404).json({ error: "Business unit not found" });
@@ -7373,6 +7505,7 @@ Determine a melhor estratégia de negociação.`;
   // GET /api/my/visible-business-units - Get visible units for current user
   app.get("/api/my/visible-business-units", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const visibleUnits = await storage.getVisibleBusinessUnits(req.appUser!.id);
       res.json(visibleUnits);
     } catch (error) {
@@ -7386,6 +7519,7 @@ Determine a melhor estratégia de negociação.`;
   // GET /api/catalog/products - List products
   app.get("/api/catalog/products", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { category, supplierId, search, isActive } = req.query;
       const filters: { category?: string; supplierId?: string; search?: string; isActive?: boolean } = {};
       if (category) filters.category = category as string;
@@ -7483,6 +7617,7 @@ Determine a melhor estratégia de negociação.`;
   // POST /api/catalog/accounts/:accountId/products - Add product to account catalog (admin only)
   app.post("/api/catalog/accounts/:accountId/products", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const validated = insertAccountCatalogSchema.parse({
         ...req.body,
         organizationId: req.organizationId,
@@ -7533,6 +7668,7 @@ Determine a melhor estratégia de negociação.`;
   // GET /api/catalog/products/:productId/prices - List negotiated prices for product
   app.get("/api/catalog/products/:productId/prices", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const prices = await storage.listNegotiatedPrices(req.organizationId!, { productId: req.params.productId as string });
       res.json(prices);
     } catch (error) {
@@ -7666,6 +7802,7 @@ Determine a melhor estratégia de negociação.`;
   // GET /api/catalog/discounts - List auto discounts
   app.get("/api/catalog/discounts", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { discountType, isActive } = req.query;
       const filters: { discountType?: string; isActive?: boolean } = {};
       if (discountType) filters.discountType = discountType as string;
@@ -7724,6 +7861,7 @@ Determine a melhor estratégia de negociação.`;
   // GET /api/catalog/discounts/applicable - Get applicable discounts
   app.get("/api/catalog/discounts/applicable", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { orderTotal, category, accountId } = req.query;
       if (!orderTotal) {
         return res.status(400).json({ error: "orderTotal is required" });
@@ -7747,6 +7885,7 @@ Determine a melhor estratégia de negociação.`;
   // GET /api/contracts - List contracts
   app.get("/api/contracts", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { status, supplierId } = req.query;
       const filters: { status?: string; supplierId?: string } = {};
       if (status) filters.status = status as string;
@@ -7774,6 +7913,7 @@ Determine a melhor estratégia de negociação.`;
   // GET /api/contracts/expiring - Get expiring contracts (must be before :id route)
   app.get("/api/contracts/expiring", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { daysAhead } = req.query;
       const days = daysAhead ? parseInt(daysAhead as string, 10) : 30;
       const contracts = await storage.getExpiringContracts(req.organizationId!, days);
@@ -7952,6 +8092,7 @@ Determine a melhor estratégia de negociação.`;
   // POST /api/contracts/:id/alerts/:alertId/acknowledge - Acknowledge alert
   app.post("/api/contracts/:id/alerts/:alertId/acknowledge", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const contract = await storage.getSupplierContract(req.params.id as string);
       if (!contract) {
         return res.status(404).json({ error: "Contract not found" });
@@ -7976,6 +8117,7 @@ Determine a melhor estratégia de negociação.`;
   // GET /api/auctions - List auctions for the organization
   app.get("/api/auctions", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const auctions = await storage.getReverseAuctions(req.organizationId!);
       res.json(auctions);
     } catch (error) {
@@ -8014,6 +8156,7 @@ Determine a melhor estratégia de negociação.`;
   // POST /api/auctions - Create a new reverse auction
   app.post("/api/auctions", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const allowedRoles = ['admin', 'gestor', 'comprador'];
       if (!allowedRoles.includes(req.appUser!.role)) {
         return res.status(403).json({ error: "Insufficient permissions to create auctions" });
@@ -8035,6 +8178,7 @@ Determine a melhor estratégia de negociação.`;
   // PATCH /api/auctions/:id - Update auction (status, extend time, etc.)
   app.patch("/api/auctions/:id", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const allowedRoles = ['admin', 'gestor', 'comprador'];
       if (!allowedRoles.includes(req.appUser!.role)) {
         return res.status(403).json({ error: "Insufficient permissions to modify auctions" });
@@ -8057,6 +8201,7 @@ Determine a melhor estratégia de negociação.`;
   // POST /api/auctions/:id/bids - Place a bid
   app.post("/api/auctions/:id/bids", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const auction = await storage.getReverseAuction(req.params.id as string);
       if (!auction) {
         return res.status(404).json({ error: "Auction not found" });
@@ -8291,6 +8436,7 @@ Determine a melhor estratégia de negociação.`;
 
   app.get("/api/reports/requests", [...protectedRoute, requirePermission('requests:read')], async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { status, dateFrom, dateTo } = req.query;
       const conditions = [eq(requests.organizationId, req.organizationId!)];
       if (status && typeof status === 'string') conditions.push(eq(requests.status, status));
@@ -8317,6 +8463,7 @@ Determine a melhor estratégia de negociação.`;
 
   app.get("/api/reports/proposals", [...protectedRoute, requirePermission('proposals:read')], async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { status, requestId, dateFrom, dateTo } = req.query;
       const orgRequestIds = (await db.select({ id: requests.id }).from(requests).where(eq(requests.organizationId, req.organizationId!))).map(r => r.id);
       
@@ -8354,6 +8501,7 @@ Determine a melhor estratégia de negociação.`;
 
   app.get("/api/reports/budgets", [...protectedRoute, requirePermission('reports:view')], async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { year } = req.query;
       const conditions = [eq(budgets.organizationId, req.organizationId!)];
       if (year) conditions.push(eq(budgets.year, parseInt(year as string)));
@@ -8378,6 +8526,7 @@ Determine a melhor estratégia de negociação.`;
 
   app.get("/api/reports/orders", [...protectedRoute, requirePermission('requests:read')], async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { status, dateFrom, dateTo } = req.query;
       const conditions = [eq(orders.organizationId, req.organizationId!)];
       if (status && typeof status === 'string') conditions.push(eq(orders.status, status));
@@ -8404,6 +8553,7 @@ Determine a melhor estratégia de negociação.`;
 
   app.get("/api/reports/suppliers", [...protectedRoute, requirePermission('companies:read')], async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const data = await db.select().from(companies).where(and(
         eq(companies.organizationId, req.organizationId!),
         eq(companies.type, 'supplier')
@@ -8428,6 +8578,7 @@ Determine a melhor estratégia de negociação.`;
   // ============ ONBOARDING PROGRESS ============
   app.get("/api/onboarding/progress", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const progress = await storage.getOnboardingProgress(req.appUser!.id);
       if (!progress) {
         return res.json({
@@ -8448,6 +8599,7 @@ Determine a melhor estratégia de negociação.`;
 
   app.put("/api/onboarding/progress", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const progress = await storage.upsertOnboardingProgress(req.appUser!.id, req.organizationId!, {
         ...req.body,
         role: req.appUser!.role,
@@ -8462,6 +8614,7 @@ Determine a melhor estratégia de negociação.`;
   // ============ HELP TOPICS (Public for authenticated users) ============
   app.get("/api/help/topics", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { type, category, role } = req.query;
       const filters: any = { isActive: true, organizationId: req.organizationId! };
       if (type && typeof type === 'string') filters.type = type;
@@ -8510,6 +8663,7 @@ Determine a melhor estratégia de negociação.`;
   // ============ HELP TOPICS ADMIN CRUD ============
   app.post("/api/help/topics", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const topic = await storage.createHelpTopic({
         ...req.body,
         organizationId: req.organizationId!,
@@ -8575,6 +8729,7 @@ Determine a melhor estratégia de negociação.`;
 
   app.post("/api/help/topics/:topicId/feedback", protectedRoute, async (req: Request, res: Response) => {
     try {
+      if (!requireAppUser(req, res)) return;
       const feedback = await storage.createHelpFeedback({
         ...req.body,
         topicId: req.params.topicId as string,
