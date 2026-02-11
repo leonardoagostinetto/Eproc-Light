@@ -1471,3 +1471,23 @@ auth_users, sessions
 - Validar que requestItemId pertence à request referenciada (integridade referencial)
 - Implementar upload de anexos na proposta
 - Adicionar funcionalidade de rascunho (save draft)
+
+---
+
+### Validação do Carrinho Híbrido (Checkout/RFQ)
+**Data:** 2026-02-11  
+**Prompt:** Validar botões no carrinho (Finalizar Compra vs Solicitar Orçamento), criação de RFQ a partir do carrinho e preservação de itens ao alternar.
+
+**Decisões tomadas:**
+- Removido toggle switch (Checkout/RFQ) em favor de ambos os botões visíveis simultaneamente
+- "Finalizar Compra" (verde) aparece primeiro, desabilitado se itens sem contrato
+- "Solicitar Orçamento" (azul) aparece abaixo, sempre habilitado
+- Avisos de contrato/orçamento sempre visíveis (não mais condicionados ao modo)
+- Removidos imports e estado `isRfqMode`, `updateModeMutation`, `Switch`, `Label` que não eram mais necessários
+
+**Arquivos alterados:**
+- `client/src/pages/cart/CartPage.tsx` - Reescrita da seção de ações com botões simultâneos
+
+**Resultados de testes:**
+- E2E: Login como Carlos Silva (admin), navegação ao /cart, verificação de ambos botões visíveis, checkout desabilitado para itens sem contrato, criação de RFQ com sucesso (RFQ-2026-003), carrinho limpo após criação
+- Todos os casos CT-CART-001 a CT-CART-006 passaram

@@ -1,10 +1,7 @@
-import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
-import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -60,7 +57,6 @@ export default function CartPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [, navigate] = useLocation();
-  const [isRfqMode, setIsRfqMode] = useState(false);
 
   const { data: cartData, isLoading, error } = useQuery<CartResponse>({
     queryKey: ["/api/cart"],
@@ -68,23 +64,6 @@ export default function CartPage() {
       const res = await fetch("/api/cart", { credentials: "include" });
       if (!res.ok) throw new Error("Erro ao carregar carrinho");
       return res.json();
-    },
-  });
-
-  const updateModeMutation = useMutation({
-    mutationFn: async (mode: string) => {
-      const res = await apiRequest("PATCH", "/api/cart/mode", { mode });
-      return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/cart"] });
-    },
-    onError: () => {
-      toast({
-        title: "Erro",
-        description: "Não foi possível alterar o modo do carrinho.",
-        variant: "destructive",
-      });
     },
   });
 
@@ -199,11 +178,6 @@ export default function CartPage() {
     },
   });
 
-  const handleModeToggle = (checked: boolean) => {
-    const newMode = checked ? "rfq" : "checkout";
-    setIsRfqMode(checked);
-    updateModeMutation.mutate(newMode);
-  };
 
   const handleQuantityChange = (itemId: string, newQuantity: number) => {
     if (newQuantity < 1) return;
@@ -342,7 +316,7 @@ export default function CartPage() {
             </CardContent>
           </Card>
 
-          {summary.hasNonContractItems && !isRfqMode && (
+          {summary.hasNonContractItems && (
             <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 flex gap-3" data-testid="contract-warning">
               <AlertCircle className="h-5 w-5 text-amber-600 shrink-0" />
               <div>
@@ -355,7 +329,7 @@ export default function CartPage() {
             </div>
           )}
 
-          {exceedsBudget && !isRfqMode && (
+          {exceedsBudget && (
             <div className="bg-red-50 border border-red-200 rounded-lg p-4 flex gap-3" data-testid="budget-warning">
               <XCircle className="h-5 w-5 text-red-600 shrink-0" />
               <div>
@@ -368,7 +342,7 @@ export default function CartPage() {
             </div>
           )}
 
-          {!summary.hasNonContractItems && !exceedsBudget && !isRfqMode && (
+          {!summary.hasNonContractItems && !exceedsBudget && (
             <div className="bg-green-50 border border-green-200 rounded-lg p-4 flex gap-3" data-testid="checkout-ready">
               <CheckCircle2 className="h-5 w-5 text-green-600 shrink-0" />
               <div>
@@ -382,40 +356,6 @@ export default function CartPage() {
         </div>
 
         <div className="space-y-6">
-          <Card className="border-none shadow-md bg-white">
-            <CardHeader className="bg-[#003467] text-white rounded-t-lg pb-4">
-              <CardTitle className="text-lg">Modo de Compra</CardTitle>
-            </CardHeader>
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between p-4 bg-slate-50 rounded-lg" data-testid="mode-toggle">
-                <div className="flex items-center gap-2">
-                  <CreditCard className={`h-5 w-5 ${!isRfqMode ? "text-[#003467]" : "text-muted-foreground"}`} />
-                  <Label htmlFor="mode-toggle" className={!isRfqMode ? "font-semibold" : ""}>
-                    Checkout
-                  </Label>
-                </div>
-                <Switch
-                  id="mode-toggle"
-                  checked={isRfqMode}
-                  onCheckedChange={handleModeToggle}
-                  disabled={updateModeMutation.isPending}
-                  data-testid="mode-switch"
-                />
-                <div className="flex items-center gap-2">
-                  <Label htmlFor="mode-toggle" className={isRfqMode ? "font-semibold" : ""}>
-                    RFQ
-                  </Label>
-                  <FileText className={`h-5 w-5 ${isRfqMode ? "text-[#003467]" : "text-muted-foreground"}`} />
-                </div>
-              </div>
-              <p className="text-xs text-muted-foreground mt-3 text-center">
-                {isRfqMode
-                  ? "Modo RFQ: Solicite cotações de múltiplos fornecedores"
-                  : "Modo Checkout: Compra direta de itens com contrato"}
-              </p>
-            </CardContent>
-          </Card>
-
           <Card className="border-none shadow-md bg-white">
             <CardHeader className="bg-[#003467] text-white rounded-t-lg pb-4">
               <CardTitle className="text-lg">Resumo do Pedido</CardTitle>
@@ -444,39 +384,25 @@ export default function CartPage() {
               </div>
             </CardContent>
             <CardFooter className="p-6 pt-0 flex flex-col gap-3">
-              {isRfqMode ? (
-                <Button
-                  className="w-full h-12 text-base bg-[#003467] hover:bg-[#002347] text-white font-bold shadow-sm"
-                  onClick={() => createRfqMutation.mutate()}
-                  disabled={createRfqMutation.isPending}
-                  data-testid="create-rfq-button"
-                >
-                  {createRfqMutation.isPending ? (
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  ) : (
-                    <FileText className="mr-2 h-4 w-4" />
-                  )}
-                  Criar Solicitação de Cotação
-                </Button>
-              ) : (
-                <Button
-                  className="w-full h-12 text-base bg-[#3DDE59] hover:bg-[#32c94d] text-[#003467] font-bold shadow-sm"
-                  onClick={() => checkoutMutation.mutate()}
-                  disabled={!canCheckout || checkoutMutation.isPending}
-                  data-testid="checkout-button"
-                >
-                  {checkoutMutation.isPending ? (
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  ) : (
-                    <CreditCard className="mr-2 h-4 w-4" />
-                  )}
-                  Finalizar Compra
-                </Button>
-              )}
+              <Button
+                className="w-full h-12 text-base bg-[#3DDE59] hover:bg-[#32c94d] text-[#003467] font-bold shadow-sm"
+                onClick={() => checkoutMutation.mutate()}
+                disabled={!canCheckout || checkoutMutation.isPending}
+                data-testid="checkout-button"
+              >
+                {checkoutMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <CreditCard className="mr-2 h-4 w-4" />
+                )}
+                Finalizar Compra
+              </Button>
 
-              {!isRfqMode && !canCheckout && (
-                <p className="text-xs text-center text-destructive">
-                  Checkout indisponível: itens sem contrato no carrinho
+              {!canCheckout && (
+                <p className="text-xs text-center text-muted-foreground" data-testid="checkout-hint">
+                  {summary.hasNonContractItems
+                    ? "Checkout indisponível: itens sem contrato no carrinho"
+                    : "Adicione itens com contrato para compra direta"}
                 </p>
               )}
 
@@ -489,8 +415,27 @@ export default function CartPage() {
                 </div>
               </div>
 
+              <Button
+                className="w-full h-12 text-base bg-[#003467] hover:bg-[#002347] text-white font-bold shadow-sm"
+                onClick={() => createRfqMutation.mutate()}
+                disabled={createRfqMutation.isPending}
+                data-testid="create-rfq-button"
+              >
+                {createRfqMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <FileText className="mr-2 h-4 w-4" />
+                )}
+                Solicitar Orçamento
+              </Button>
+              <p className="text-xs text-center text-muted-foreground">
+                Solicite cotações de múltiplos fornecedores
+              </p>
+
+              <Separator className="my-1" />
+
               <Link href="/catalog" className="w-full">
-                <Button variant="outline" className="w-full border-[#003467] text-[#003467]">
+                <Button variant="outline" className="w-full border-[#003467] text-[#003467]" data-testid="continue-shopping-button">
                   <Package className="mr-2 h-4 w-4" /> Continuar Comprando
                 </Button>
               </Link>
@@ -502,9 +447,7 @@ export default function CartPage() {
             <div>
               <h4 className="font-bold text-blue-800 text-sm">Dica</h4>
               <p className="text-sm text-blue-700 mt-1">
-                {isRfqMode
-                  ? "No modo RFQ, você pode negociar melhores condições com múltiplos fornecedores antes de decidir."
-                  : "Use o modo RFQ para itens sem contrato ou quando quiser comparar preços de diferentes fornecedores."}
+                Use "Finalizar Compra" para itens com contrato ativo. Para negociar preços ou itens sem contrato, use "Solicitar Orçamento" (RFQ).
               </p>
             </div>
           </div>
