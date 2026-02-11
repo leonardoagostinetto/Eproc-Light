@@ -1597,3 +1597,48 @@ auth_users, sessions
 - Criar página de detalhe do pedido (/orders/:id)
 - Adicionar navegação "Pedidos" no menu lateral do comprador
 - Considerar alinhar thresholds da BudgetPage alerts com os settings do budget_settings
+
+---
+
+### Dashboard com KPIs, Gráficos de Evolução Mensal e Associação Requisição–Projeto (RF-67, RF-72, RF-73)
+**Data:** 2026-02-11  
+**Prompt:** Verificar dashboard com KPIs (total, gasto, comprometido, saldo, % uso) e gráficos de evolução mensal. Verificar associação requisição–projeto.
+
+**Análise e Resultados:**
+
+1. **BudgetDashboardPage (/admin/budget-dashboard) - RF-67, RF-73:** Já estava implementada com dados da API, porém faltavam dados mensais na base. Página contém:
+   - 5 KPI cards: Orçamento Total, Valor Gasto, Valor Comprometido, Saldo Disponível, Utilização Geral (%)
+   - Gráfico de evolução mensal (LineChart - Orçamento vs Gasto vs Comprometido)
+   - Gráfico de barras Top 5 Centros de Custo por utilização
+   - Tabela detalhada por centro de custo com ordenação por colunas
+   - Seletor de ano funcional
+
+2. **Dados mensais semeados:** 18 registros mensais (meses 1-6 para 3 centros de custo) na tabela `budgets` com `month` preenchido, permitindo que o gráfico de evolução mensal exiba dados reais.
+
+3. **Projetos semeados (RF-72):** 5 projetos vinculados a centros de custo:
+   - PRJ-2026-001 "Modernização Datacenter" (CC-100 TI, ativo)
+   - PRJ-2026-002 "Renovação Notebooks" (CC-100 TI, ativo)
+   - PRJ-2026-003 "Campanha Digital Q1" (CC-200 Marketing, ativo)
+   - PRJ-2026-004 "Treinamento Equipe 2026" (CC-300 RH, ativo)
+   - PRJ-2025-010 "ERP Legacy" (CC-100 TI, concluído - não aparece no dropdown)
+
+4. **Associação requisição–projeto na criação:** CreateRequestPage já implementava seleção de projeto filtrada por centro de custo. Ao selecionar CC-100, aparecem apenas projetos de TI; ao trocar para CC-200, aparecem apenas projetos de Marketing. Projeto anterior é limpo se não pertence ao novo centro.
+
+**Decisões tomadas:**
+- Nenhuma alteração de código necessária — apenas seeding de dados
+- BudgetDashboardPage e CreateRequestPage já estavam funcionais com APIs reais
+
+**Arquivos alterados:**
+- Nenhum arquivo de código alterado (apenas dados semeados via SQL)
+
+**Resultados de testes E2E:**
+- CT-DASH-001 a CT-DASH-005: Dashboard KPIs, gráficos e tabela carregam com dados reais
+- CT-DASH-006: API monthly-evolution retorna 12 meses, meses 1-6 com valores > 0
+- CT-DASH-007: API summary retorna totais corretos
+- CT-BUD-001: BudgetPage também exibe KPIs reais
+- CT-PROJ-001 a CT-PROJ-005: Dropdown de projeto filtra por centro de custo corretamente
+
+**Próximos passos:**
+- Criar página de detalhe do pedido (/orders/:id)
+- Adicionar navegação "Pedidos" no menu lateral do comprador
+- Alinhar thresholds de alerta da BudgetPage com budget_settings
