@@ -28,6 +28,7 @@ import FavoriteListDetailPage from "@/pages/favorites/FavoriteListDetailPage";
 import SearchPage from "@/pages/search/SearchPage";
 import ProductCatalogPage from "@/pages/catalog/ProductCatalogPage";
 import CartPage from "@/pages/cart/CartPage";
+import OrdersPage from "@/pages/orders/OrdersPage";
 import SuppliersPage from "@/pages/suppliers/SuppliersPage";
 import SupplierDashboardPage from "@/pages/supplier/SupplierDashboardPage";
 import SupplierOpportunitiesPage from "@/pages/supplier/SupplierOpportunitiesPage";
@@ -95,6 +96,12 @@ function Router() {
       <Route path="/cart">
         <MainLayout>
           <CartPage />
+        </MainLayout>
+      </Route>
+
+      <Route path="/orders">
+        <MainLayout>
+          <OrdersPage />
         </MainLayout>
       </Route>
 

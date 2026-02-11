@@ -6106,6 +6106,49 @@ Determine a melhor estratégia de negociação.`;
     }
   });
 
+  // ============ BUYER ORDERS ============
+  app.get("/api/orders", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      if (!requireOrgContext(req, res)) return;
+      const organizationId = req.organizationId!;
+      const { status, limit, offset } = req.query;
+      const ordersList = await storage.listOrders(organizationId, {
+        status: status as string | undefined,
+        limit: limit ? parseInt(limit as string) : 50,
+        offset: offset ? parseInt(offset as string) : 0,
+      });
+      const ordersWithItems = await Promise.all(
+        ordersList.map(async (order) => {
+          const items = await storage.getOrderItems(order.id);
+          return { ...order, items };
+        })
+      );
+      res.json({ orders: ordersWithItems, total: ordersList.length });
+    } catch (error) {
+      console.error("Error listing orders:", error);
+      res.status(500).json({ error: "Falha ao listar pedidos" });
+    }
+  });
+
+  app.get("/api/orders/:id", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      if (!requireOrgContext(req, res)) return;
+      const organizationId = req.organizationId!;
+      const order = await storage.getOrder(req.params.id);
+      if (!order) {
+        return res.status(404).json({ error: "Pedido não encontrado" });
+      }
+      if (order.organizationId !== organizationId) {
+        return res.status(403).json({ error: "Acesso negado" });
+      }
+      const items = await storage.getOrderItems(order.id);
+      res.json({ ...order, items });
+    } catch (error) {
+      console.error("Error getting order:", error);
+      res.status(500).json({ error: "Falha ao buscar pedido" });
+    }
+  });
+
   // ============ BUDGET CONTROL (RF-66 to RF-73) ============
   
   // GET /api/budgets/summary - Get budget summary with KPIs (must come before :id route)

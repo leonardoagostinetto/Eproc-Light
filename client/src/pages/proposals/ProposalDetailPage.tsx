@@ -17,7 +17,8 @@ import {
   Building2,
   Paperclip,
   Download,
-  Sparkles
+  Sparkles,
+  Eye
 } from "lucide-react";
 import { Link, useRoute, useLocation } from "wouter";
 import { 
@@ -181,11 +182,14 @@ export default function ProposalDetailPage() {
       setUpdating(true);
       await proposalsApi.evaluate(proposal.id, newStatus);
       setProposal({ ...proposal, status: newStatus });
+      const messages: Record<string, string> = {
+        under_review: "Proposta em análise.",
+        accepted: "Proposta aceita com sucesso! Pedido criado automaticamente.",
+        rejected: "Proposta rejeitada.",
+      };
       toast({
         title: "Sucesso",
-        description: newStatus === "accepted" 
-          ? "Proposta aceita com sucesso!" 
-          : "Proposta rejeitada.",
+        description: messages[newStatus] || "Status atualizado.",
       });
     } catch (error) {
       console.error("Error updating proposal status:", error);
@@ -274,7 +278,17 @@ export default function ProposalDetailPage() {
               <ArrowLeft className="h-4 w-4" /> Voltar
             </Button>
           </Link>
-          {canUpdateStatus && (
+          {proposal.status === "submitted" && (
+            <Button 
+              className="gap-2 bg-[#003467] hover:bg-[#002347] text-white"
+              onClick={() => handleStatusUpdate("under_review")}
+              disabled={updating}
+              data-testid="button-start-review"
+            >
+              <Eye className="h-4 w-4" /> Iniciar Análise
+            </Button>
+          )}
+          {proposal.status === "under_review" && (
             <>
               <Button 
                 className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white"

@@ -1491,3 +1491,50 @@ auth_users, sessions
 **Resultados de testes:**
 - E2E: Login como Carlos Silva (admin), navegação ao /cart, verificação de ambos botões visíveis, checkout desabilitado para itens sem contrato, criação de RFQ com sucesso (RFQ-2026-003), carrinho limpo após criação
 - Todos os casos CT-CART-001 a CT-CART-006 passaram
+
+---
+
+### Validação de Critérios de Checkout Direto e Conversão RFQ → Pedido
+**Data:** 2026-02-11  
+**Prompt:** Validar critérios para exibir checkout direto e conversão de RFQ aprovado em pedido.
+
+**Análise e Documentação dos Critérios de Checkout Direto:**
+1. **hasContract**: Item deve ter contrato ativo (`hasContract: true` no cart_items). Definido no momento de adicionar ao carrinho a partir do catálogo.
+2. **Todos os itens com contrato**: `canCheckout = hasContractItems && !hasNonContractItems`. Se qualquer item não tem contrato, checkout é desabilitado.
+3. **Limite orçamentário**: Backend verifica `budgetSettings.blockOnBudgetExceeded`. Se total excede orçamento, pode bloquear ou requerer aprovação.
+4. **Botão "Finalizar Compra"**: Visível sempre, desabilitado quando critérios não atendidos. Mensagem explicativa exibida.
+
+**Conversão RFQ → Pedido (RF-64):**
+- Implementada no endpoint `POST /api/proposals/:id/evaluate`
+- Quando `action === "accepted"`, o backend automaticamente:
+  1. Cria um pedido via `storage.createOrder()` com código `PED-{YEAR}-{XXXX}`
+  2. Copia itens da proposta para `order_items`
+  3. Vincula pedido à proposta (`proposalId`) e requisição (`requestId`)
+  4. Envia notificação WebSocket ao criador da requisição
+  5. Envia notificação ao fornecedor sobre aceitação
+
+**Bug corrigido:** ProposalDetailPage mostrava botão "Aceitar Proposta" para propostas em status "submitted", mas o backend só aceita transição submitted→under_review→accepted. Corrigido para mostrar "Iniciar Análise" quando submitted e "Aceitar/Rejeitar" quando under_review.
+
+**Gap preenchido:** Criada página /orders (OrdersPage) e endpoints GET /api/orders, GET /api/orders/:id que não existiam, causando 404 ao redirecionar após checkout.
+
+**Decisões tomadas:**
+- Botões de avaliação condicionais ao status da proposta (submitted vs under_review)
+- Toast message diferenciada: "Proposta em análise", "Proposta aceita com sucesso! Pedido criado automaticamente.", "Proposta rejeitada."
+- OrdersPage sem link para detalhe (página de detalhe ainda não existe)
+
+**Arquivos alterados/criados:**
+- `client/src/pages/proposals/ProposalDetailPage.tsx` - Corrigido fluxo de botões de avaliação
+- `client/src/pages/orders/OrdersPage.tsx` - Criada página de pedidos do comprador
+- `server/routes.ts` - Adicionados GET /api/orders e GET /api/orders/:id
+- `client/src/App.tsx` - Registrada rota /orders
+
+**Resultados de testes:**
+- E2E: Proposta PROP-2026-idtwva: submitted → under_review → accepted com sucesso
+- Pedido PED-2026-0001 criado automaticamente do RF-64
+- Checkout direto com item sem contrato corretamente rejeitado (400)
+- Checkout direto com item com contrato criou pedido PED-2026-0002
+- Página /orders exibe todos os pedidos corretamente
+
+**Próximos passos:**
+- Criar página de detalhe do pedido (/orders/:id)
+- Adicionar navegação "Pedidos" no menu lateral do comprador
