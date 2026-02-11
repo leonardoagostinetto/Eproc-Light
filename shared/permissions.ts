@@ -73,7 +73,7 @@ const PERMISSIONS_MATRIX: Record<Role, Permission[]> = {
     'reports:view', 'reports:export',
   ],
   comprador: [
-    'requests:create', 'requests:read', 'requests:update',
+    'requests:create', 'requests:read', 'requests:update', 'requests:publish',
     'proposals:read', 'proposals:evaluate',
     'companies:create', 'companies:read', 'companies:update',
     'questionnaires:read', 'questionnaires:assign', 'questionnaires:review',

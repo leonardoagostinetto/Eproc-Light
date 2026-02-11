@@ -1191,6 +1191,17 @@ auth_users, sessions
 - Salvamento: requisição criada como rascunho (RFP-2026-798), redirecionou para listagem
 - Publicação retornou 403 (esperado — comprador não tem permissão requests:publish)
 
+### 29. Permissão de Publicação para Comprador
+**Data:** 2026-02-11  
+**Prompt:** "Ajustar regra colocando permissão para o comprador publicar requisições (requests:publish)"
+
+**Decisões tomadas:**
+- Adicionada permissão `requests:publish` ao array de permissões do role `comprador` em PERMISSIONS_MATRIX
+- Comprador agora pode publicar requisições, assim como admin e gestor
+
+**Arquivos alterados/criados:**
+- `shared/permissions.ts` - Adicionado 'requests:publish' ao role comprador (linha 79)
+
 ## Formato para Novos Registros
 
 ```markdown
