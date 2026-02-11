@@ -405,6 +405,58 @@ export default function CompareProposalsPage() {
     }
   };
 
+  const handleExportCSV = () => {
+    if (!request || proposals.length === 0) return;
+    const BOM = "\uFEFF";
+    const lines: string[] = [];
+    lines.push("Comparação de Propostas - " + request.code + " - " + request.title);
+    lines.push("");
+    const header = ["Fornecedor", "CNPJ", "Valor Total (" + (request.currency || "BRL") + ")", "ICMS Total", "IPI Total", "Frete", "Custo Frete", "Cond. Pagamento", "Status"];
+    lines.push(header.join(";"));
+    for (const p of proposals) {
+      const company = companies[p.companyId];
+      lines.push([
+        company?.name || p.companyId,
+        company?.cnpj || "",
+        Number(p.totalAmount || 0).toFixed(2),
+        Number(p.totalIcms || 0).toFixed(2),
+        Number(p.totalIpi || 0).toFixed(2),
+        p.freightType || "",
+        p.freightCost || "0",
+        p.paymentTerms || "",
+        statusConfig[p.status]?.label || p.status,
+      ].map(v => `"${v}"`).join(";"));
+    }
+    if (comparisonResult) {
+      lines.push("");
+      lines.push("Análise Comparativa");
+      lines.push("Fornecedor;Valor Total;Score Preço;Score Cobertura;Economia Potencial");
+      comparisonResult.proposalAnalysis.forEach((a: any) => {
+        const company = companies[a.companyId];
+        lines.push([
+          company?.name || a.companyId,
+          Number(a.totalAmount || 0).toFixed(2),
+          a.priceScore?.toFixed(2) || "N/A",
+          a.coverageScore?.toFixed(2) || "N/A",
+          a.isLowestPrice ? "Menor Preço" : "",
+        ].map(v => `"${v}"`).join(";"));
+      });
+      lines.push("");
+      lines.push(`Economia Potencial;${comparisonResult.summary.potentialSavings.toFixed(2)}`);
+      lines.push(`Variação Média de Preço;${comparisonResult.summary.averagePriceVariance.toFixed(2)}%`);
+    }
+    const blob = new Blob([BOM + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `comparacao_${request.code}_${new Date().toISOString().split("T")[0]}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast({ title: "Exportado", description: "Arquivo CSV gerado com sucesso." });
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]" data-testid="loading-spinner">
@@ -447,7 +499,7 @@ export default function CompareProposalsPage() {
             </h1>
           </div>
         </div>
-        <Button variant="outline" className="gap-2" data-testid="button-export">
+        <Button variant="outline" className="gap-2" data-testid="button-export" onClick={handleExportCSV}>
           <Download className="h-4 w-4" /> Exportar Comparação
         </Button>
       </div>

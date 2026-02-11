@@ -1313,6 +1313,48 @@ auth_users, sessions
 - `client/src/pages/proposals/ProposalDetailPage.tsx` — import e seção timeline no rodapé
 - `server/routes.ts` — endpoint entity audit com verificação de ownership
 
+### 34. Verificação — Exportação de Relatórios e Templates de Avaliação (RF-21, RF-44)
+**Data:** 2026-02-11  
+**Prompt:** "Verificar exportação de relatórios para auditoria e fluxos padronizados de avaliação"
+
+**Decisões tomadas:**
+- Implementar exportação CSV funcional no botão "Exportar Comparação" da CompareProposalsPage (era stub)
+- Usar proposal.totalAmount como fonte de valor total (incluindo impostos), não soma de itens
+- Incluir dados de análise comparativa (scores, economia potencial, variação média) no CSV
+
+**Resultado da validação:**
+
+**1. Exportação de Relatórios — IMPLEMENTADO:**
+- Página `/reports` com 5 tipos de relatórios (Requisições, Propostas, Orçamentos, Pedidos, Fornecedores)
+- Cada relatório tem: filtros (status, período), botão "Exportar CSV", botão "Visualizar"
+- API `/api/reports/{tipo}?format=csv` retorna CSV com BOM UTF-8 e Content-Disposition
+- API `/api/reports/{tipo}` (sem format) retorna JSON com {data, total}
+- Página `/admin/audit` com exportação CSV funcional de logs de auditoria
+- CompareProposalsPage: exportação CSV implementada com dados das propostas + análise comparativa
+
+**2. Templates de Avaliação — IMPLEMENTADO:**
+- Schema: `evaluation_criteria_templates` (name, evaluationMethod, isDefault, isActive)
+- Schema: `evaluation_criteria` (name, category, weight, minScore, maxScore, isRequired, sortOrder)
+- Schema: `request_evaluation_config` para vincular template a requisições
+- Métodos de avaliação: weighted_score, lowest_price, technical_only
+- Categorias de critérios: financial, quality, delivery, technical, custom
+- Pesos configuráveis (0-100) por critério, somando 100%
+- API CRUD completa: GET/POST/PATCH `/api/evaluation-templates`
+- Dados demo: 3 templates (Padrão-Bens com 5 critérios, Técnica-Preço com 5, Menor Preço)
+- Página admin: `/admin/evaluation-criteria`
+
+**Teste E2E (CT-EXPORT-001 a CT-EXPORT-007):**
+- CT-EXPORT-001: Página de relatórios carrega com 5 cards, botões CSV e Visualizar ✅
+- CT-EXPORT-002: API /api/reports/requests?format=csv retorna CSV válido ✅
+- CT-EXPORT-003: API /api/reports/requests retorna JSON com data e total ✅
+- CT-EXPORT-004: Botão "Exportar CSV" existe na página de auditoria ✅
+- CT-EXPORT-005: API /api/audit/export retorna CSV válido ✅
+- CT-EXPORT-006: API /api/evaluation-templates retorna templates com critérios ✅
+- CT-EXPORT-007: Comparação de propostas — não testável (sem propostas na org demo para comparação)
+
+**Arquivos alterados/criados:**
+- `client/src/pages/requests/CompareProposalsPage.tsx` — implementação handleExportCSV com dados completos
+
 ## Formato para Novos Registros
 
 ```markdown
