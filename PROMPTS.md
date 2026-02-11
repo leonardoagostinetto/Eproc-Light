@@ -1642,3 +1642,48 @@ auth_users, sessions
 - Criar página de detalhe do pedido (/orders/:id)
 - Adicionar navegação "Pedidos" no menu lateral do comprador
 - Alinhar thresholds de alerta da BudgetPage com budget_settings
+
+---
+
+### Validação "Comprar Novamente", "Salvar como Modelo" e Template de Importação (RF-74, RF-75, RF-77)
+**Data:** 2026-02-11  
+**Prompt:** Validar fluxos de "Comprar novamente", "Salvar como template" e download de template CSV/Excel.
+
+**Análise e Resultados:**
+
+1. **"Comprar Novamente" (RF-74):**
+   - Botão renomeado de "Reordenar" para "Comprar Novamente"
+   - Condição de visibilidade expandida: antes aparecia apenas para status closed/approved, agora aparece para qualquer status não-rascunho
+   - Adicionado ao menu dropdown da lista de requisições (/requests) como ação contextual
+   - Corrigido bug: `req.body.title` causava TypeError quando POST era enviado sem body (adicionado `const body = req.body || {}`)
+   - Corrigido formato de resposta do endpoint `/api/request-templates/:id/use` para retornar `{ success: true, request: {...} }`
+
+2. **"Salvar como Modelo" (RF-75):**
+   - Já implementado e funcional - botão sempre visível na página de detalhe
+   - Dialog com campos nome (pré-preenchido), descrição e categoria
+   - Template salvo aparece na página /templates com contagem de itens
+   - "Usar Modelo" cria nova requisição em rascunho com itens copiados
+
+3. **Template de Importação (RF-77):**
+   - Cards de download CSV e Excel na página /import
+   - CSV: GET /api/import/template → retorna arquivo com cabeçalho correto
+   - Excel: GET /api/import/template/excel → retorna arquivo .xlsx
+   - Tabela de formato de arquivo com colunas e obrigatoriedade documentada
+
+**Decisões tomadas:**
+- "Comprar Novamente" disponível para todos os status exceto rascunho (published, closed, approved, etc.)
+- Fluxo de reorder: salva como template temporário → usa template → cria nova requisição
+
+**Arquivos alterados:**
+- `client/src/pages/requests/RequestDetailPage.tsx`: condição de visibilidade e label do botão
+- `client/src/pages/requests/RequestsPage.tsx`: adição de ação "Comprar Novamente" no dropdown
+- `server/routes.ts`: correção de TypeError em req.body, formato de resposta do /use
+
+**Resultados de testes E2E:**
+- CT-REORD-001/002: "Comprar Novamente" funciona, nova requisição em rascunho criada
+- CT-TMPL-001 a 004: Salvar modelo, listar em /templates, usar modelo funcional
+- CT-IMPORT-001 a 003: Download CSV/Excel e página de importação validados
+
+**Próximos passos:**
+- Criar página de detalhe do pedido (/orders/:id)
+- Adicionar navegação "Pedidos" no menu lateral do comprador

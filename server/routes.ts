@@ -6588,12 +6588,13 @@ Determine a melhor estratégia de negociação.`;
         ? new Date(Date.now() + template.defaultDeadlineDays * 24 * 60 * 60 * 1000)
         : undefined;
       
+      const body = req.body || {};
       const requestData = {
         organizationId: req.organizationId!,
         createdById: req.appUser!.id,
         code: nextCode,
-        title: req.body.title || `Requisição baseada em: ${template.name}`,
-        description: req.body.description || template.description,
+        title: body.title || `Requisição baseada em: ${template.name}`,
+        description: body.description || template.description,
         type: template.type || 'rfp',
         deliveryLocation: template.deliveryLocation,
         deadline: deadline,
@@ -6621,10 +6622,10 @@ Determine a melhor estratégia de negociação.`;
       await storage.incrementTemplateUsage(template.id);
       
       const items = await storage.listRequestItems(newRequest.id);
-      res.status(201).json({ ...newRequest, items });
-    } catch (error) {
-      console.error("Error creating request from template:", error);
-      res.status(500).json({ error: "Failed to create request from template" });
+      res.status(201).json({ success: true, request: { ...newRequest, items } });
+    } catch (error: any) {
+      console.error("Error creating request from template:", error?.message || error, error?.stack);
+      res.status(500).json({ error: "Failed to create request from template", details: error?.message });
     }
   });
 
@@ -6674,9 +6675,9 @@ Determine a melhor estratégia de negociação.`;
       
       const templateItems = await storage.getRequestTemplateItems(template.id);
       res.status(201).json({ ...template, items: templateItems });
-    } catch (error) {
-      console.error("Error saving request as template:", error);
-      res.status(400).json({ error: "Failed to save request as template" });
+    } catch (error: any) {
+      console.error("Error saving request as template:", error?.message || error, error?.stack);
+      res.status(400).json({ error: "Failed to save request as template", details: error?.message });
     }
   });
 

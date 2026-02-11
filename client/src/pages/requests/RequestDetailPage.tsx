@@ -342,6 +342,7 @@ export default function RequestDetailPage() {
 
   const isCompleted = request?.status === "closed" || request?.status === "approved";
   const isDraft = request?.status === "draft";
+  const canReorder = !isDraft;
 
   return (
     <div className="space-y-6">
@@ -389,7 +390,7 @@ export default function RequestDetailPage() {
               Transferir
             </Button>
           )}
-          {isCompleted && (
+          {canReorder && (
             <Button
               variant="outline"
               onClick={handleReorder}
@@ -401,7 +402,7 @@ export default function RequestDetailPage() {
               ) : (
                 <RotateCcw className="h-4 w-4 mr-2" />
               )}
-              Reordenar
+              Comprar Novamente
             </Button>
           )}
           <Button

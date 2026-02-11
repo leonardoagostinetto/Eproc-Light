@@ -38,7 +38,10 @@ import {
   Send,
   Clock,
   CheckCircle2,
-  XCircle
+  XCircle,
+  RotateCcw,
+  BookmarkPlus,
+  Loader2
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -48,8 +51,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Link } from "wouter";
-import { requestsApi, approvalsApi } from "@/lib/api";
+import { Link, useLocation } from "wouter";
+import { requestsApi, approvalsApi, requestTemplatesApi } from "@/lib/api";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
@@ -61,8 +64,10 @@ export default function RequestsPage() {
   const [typeFilter, setTypeFilter] = useState("all");
   const [searchTerm, setSearchTerm] = useState("");
   const [submittingId, setSubmittingId] = useState<string | null>(null);
+  const [reorderingId, setReorderingId] = useState<string | null>(null);
   const { toast } = useToast();
   const { user } = useAuth();
+  const [, navigate] = useLocation();
 
   useEffect(() => {
     async function fetchRequests() {
@@ -113,6 +118,30 @@ export default function RequestsPage() {
       });
     } finally {
       setSubmittingId(null);
+    }
+  }
+
+  async function handleReorder(req: any) {
+    try {
+      setReorderingId(req.id);
+      const result = await requestTemplatesApi.saveFromRequest(req.id, {
+        name: `Reordenação - ${req.title}`,
+        description: `Reordenação automática da requisição ${req.code}`,
+      });
+      const useResult = await requestTemplatesApi.use(result.id);
+      toast({
+        title: "Sucesso",
+        description: `Nova requisição ${useResult.request.code} criada a partir de "${req.title}".`,
+      });
+      navigate(`/requests/${useResult.request.id}`);
+    } catch (err: any) {
+      toast({
+        title: "Erro",
+        description: err.message || "Não foi possível comprar novamente.",
+        variant: "destructive",
+      });
+    } finally {
+      setReorderingId(null);
     }
   }
 
@@ -288,6 +317,16 @@ export default function RequestsPage() {
                               >
                                 <Send className="h-4 w-4 mr-2" />
                                 {submittingId === req.id ? "Enviando..." : "Enviar para Aprovação"}
+                              </DropdownMenuItem>
+                            )}
+                            {req.status !== "draft" && (
+                              <DropdownMenuItem
+                                onClick={() => handleReorder(req)}
+                                disabled={reorderingId === req.id}
+                                data-testid={`btn-reorder-${req.id}`}
+                              >
+                                <RotateCcw className="h-4 w-4 mr-2" />
+                                {reorderingId === req.id ? "Criando..." : "Comprar Novamente"}
                               </DropdownMenuItem>
                             )}
                             <DropdownMenuSeparator />
