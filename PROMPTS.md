@@ -1202,6 +1202,21 @@ auth_users, sessions
 **Arquivos alterados/criados:**
 - `shared/permissions.ts` - Adicionado 'requests:publish' ao role comprador (linha 79)
 
+### 30. Teste E2E — Propostas e Comparação (RF-30, RF-32, RF-33, RF-35)
+**Data:** 2026-02-11  
+**Prompt:** "Teste 5.5.1 — Propostas e comparação: validar listagem, detalhe, aceitar/rejeitar, comparação com ranking e fatores não-financeiros"
+
+**Resultados dos testes (CT-PROP-001 a CT-PROP-006):**
+- CT-PROP-001 (Listagem de propostas): OK — /proposals carrega lista com código, status badge, valor BRL
+- CT-PROP-002 (Proposta não encontrada): OK — /proposals/00000000-... exibe "Proposta não encontrada" com botão voltar
+- CT-PROP-003 (Detalhe de proposta): OK — /proposals/prop-demo-001 exibe código PROP-001-TS, status "Enviada", valor total, itens, botões Aceitar/Rejeitar
+- CT-PROP-004 (Comparação de propostas): OK — /requests/req-demo-001/compare exibe resumo análise, ranking automático (2 propostas), fatores não-financeiros (prazo, cobertura, pagamento, frete)
+- CT-PROP-005 (Aceitar proposta): OK — Fluxo submitted → under_review → accepted via POST /evaluate; botão "Aceitar Proposta" funcionou; status atualizado para "Aceita"; botões desaparecem após aceitação
+- CT-PROP-006 (PATCH bloqueia status): COMPORTAMENTO CORRETO — Comprador recebe 403 (RBAC) antes de atingir validação 400, pois não tem permissão proposals:update; para roles com permissão (fornecedor), o PATCH retorna 400 ao tentar alterar status — defesa em profundidade
+
+**Arquivos alterados/criados:**
+- Nenhum — testes de validação apenas
+
 ## Formato para Novos Registros
 
 ```markdown
