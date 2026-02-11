@@ -1441,3 +1441,33 @@ auth_users, sessions
 **Próximos passos / Riscos:** (se aplicável)
 - [Lista]
 ```
+
+---
+
+## Sessão: Submissão de Propostas pelo Fornecedor
+
+### Implementação de Endpoints e Frontend para Propostas do Fornecedor
+**Data:** 2026-02-11  
+**Prompt:** Implementar fluxo completo de submissão de propostas pelo portal do fornecedor, incluindo validação de formulário, integração com API real e testes E2E.
+
+**Decisões tomadas:**
+- Endpoints usam middleware `isAuthenticated + extractUserId` (não `protectedRoute`, pois fornecedores não usam `requireOrganization`)
+- Auto-geração de código de proposta no formato `PROP-{YEAR}-{random6}`
+- Cálculo de `totalAmount` como soma de `(unitPrice × quantity)` de todos os itens
+- Validação server-side: campos obrigatórios, preço > 0, quantidade > 0, freightType (cif/fob), request publicada
+- Endpoint de validação separado (POST /api/supplier/proposals/validate) para pré-validação sem persistência
+- Frontend reescrito para buscar dados reais via `GET /api/supplier/opportunities/:id`
+- Formulário com validação client-side e data-testid em todos os elementos interativos
+
+**Arquivos alterados/criados:**
+- `server/routes.ts` - Adicionados POST /api/supplier/proposals e POST /api/supplier/proposals/validate
+- `client/src/pages/supplier/SupplierProposalPage.tsx` - Reescrita completa com integração API real
+
+**Resultados de testes:**
+- E2E (Playwright): Login OIDC como admin_fornecedor, navegação até oportunidade, preenchimento de formulário, submissão com sucesso e redirecionamento para /supplier/my-proposals com toast de confirmação
+- Todos os casos de teste CT-FORN-001 a CT-FORN-007 passaram
+
+**Próximos passos:**
+- Validar que requestItemId pertence à request referenciada (integridade referencial)
+- Implementar upload de anexos na proposta
+- Adicionar funcionalidade de rascunho (save draft)
