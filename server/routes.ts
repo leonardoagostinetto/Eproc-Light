@@ -2,6 +2,8 @@ import bcrypt from "bcrypt";
 import crypto from "crypto";
 import type { Express, Request, Response, NextFunction, RequestHandler } from "express";
 import { createServer, type Server } from "http";
+import swaggerUi from "swagger-ui-express";
+import { openApiSpec } from "./openapi";
 import { storage } from "./storage";
 import { db } from "./db";
 import { sql, eq, and, gt, lt, gte, lte, desc, inArray } from "drizzle-orm";
@@ -69,6 +71,7 @@ import { hasPermission, type Permission } from "@shared/permissions";
 import { registerObjectStorageRoutes, ObjectStorageService, ObjectNotFoundError } from "./replit_integrations/object_storage";
 import { DEMO_PROFILES, type DemoProfile } from "@shared/demoProfiles";
 import { auditService } from "./services/auditService";
+import { idempotencyMiddleware } from "./idempotency";
 
 // OpenAI client for AI-assisted RFP generation
 const openai = new OpenAI({
@@ -238,6 +241,11 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+
+  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiSpec, {
+    customCss: '.swagger-ui .topbar { display: none }',
+    customSiteTitle: 'Ahlex E-proc API Documentation'
+  }));
 
   const upload = multer({
     storage: multer.memoryStorage(),
@@ -868,7 +876,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/companies", [...protectedRoute, requirePermission('companies:create')], async (req: Request, res: Response) => {
+  app.post("/api/companies", [...protectedRoute, requirePermission('companies:create'), idempotencyMiddleware], async (req: Request, res: Response) => {
     try {
       const validated = insertCompanySchema.parse({
         ...req.body,
@@ -990,13 +998,22 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/requests", [...protectedRoute, requirePermission('requests:create')], async (req: Request, res: Response) => {
+  app.post("/api/requests", [...protectedRoute, requirePermission('requests:create'), idempotencyMiddleware], async (req: Request, res: Response) => {
     try {
       if (!requireAppUser(req, res)) return;
       const body = { ...req.body };
       if (typeof body.deadline === 'string') body.deadline = new Date(body.deadline);
       if (typeof body.desiredDeliveryDate === 'string') body.desiredDeliveryDate = new Date(body.desiredDeliveryDate);
       if (typeof body.estimatedValue === 'number') body.estimatedValue = String(body.estimatedValue);
+      if (!body.title || typeof body.title !== 'string' || body.title.trim().length === 0) {
+        return res.status(400).json({ error: "O campo 'title' é obrigatório e não pode ser vazio" });
+      }
+      if (!body.code) {
+        const typePrefix = (body.type || "rfp").toUpperCase();
+        const year = new Date().getFullYear();
+        const seq = String(Date.now()).slice(-6);
+        body.code = `${typePrefix}-${year}-${seq}`;
+      }
       const validated = insertRequestSchema.parse({
         ...body,
         organizationId: req.organizationId,
@@ -1387,7 +1404,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/proposals", [...protectedRoute, requirePermission('proposals:create')], async (req: Request, res: Response) => {
+  app.post("/api/proposals", [...protectedRoute, requirePermission('proposals:create'), idempotencyMiddleware], async (req: Request, res: Response) => {
     try {
       if (!requireAppUser(req, res)) return;
       const request = await storage.getRequest(req.body.requestId);

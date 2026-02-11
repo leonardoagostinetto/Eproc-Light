@@ -1355,6 +1355,53 @@ auth_users, sessions
 **Arquivos alterados/criados:**
 - `client/src/pages/requests/CompareProposalsPage.tsx` — implementação handleExportCSV com dados completos
 
+### 35. Verificação — API Aberta, Documentação e Integridade de Integrações (RF-51)
+**Data:** 2026-02-11  
+**Prompt:** "Verificar disponibilidade de API aberta, publicação automática via API e integridade nas integrações"
+
+**Decisões tomadas:**
+- Criar documentação OpenAPI 3.0 com Swagger UI interativo em /api-docs
+- Gerar inventário completo de endpoints em API_REFERENCE.md (277 endpoints)
+- Implementar mecanismo de idempotência (X-Idempotency-Key) com tabela DB e TTL 24h
+- Auto-gerar campo `code` no POST /api/requests quando não fornecido pelo cliente
+- Adicionar validação explícita de título obrigatório (não vazio)
+- Corrigir esquema de autenticação no OpenAPI de bearerAuth para sessionAuth (cookie)
+
+**Resultado da validação:**
+
+**1. Documentação da API — IMPLEMENTADO:**
+- API_REFERENCE.md: inventário completo de 277 endpoints (114 GET, 87 POST, 21 PATCH, 22 PUT, 33 DELETE)
+- OpenAPI 3.0 spec: ~45 endpoints core documentados com schemas de request/response
+- Swagger UI interativo em /api-docs com navegação por tags
+- Esquema de autenticação: sessionAuth via cookie (OIDC)
+
+**2. Criação via API — VERIFICADO:**
+- POST /api/requests: cria requisição com auto-geração de code e validação Zod
+- Validação explícita: título vazio retorna 400
+- Audit log automático: entrada "create" registrada com entityType e entityId
+
+**3. Idempotência (RF-51) — IMPLEMENTADO:**
+- Tabela `idempotency_keys` com key, userId, endpoint, method, statusCode, responseBody, expiresAt
+- Middleware aplicado em: POST /api/requests, POST /api/proposals, POST /api/companies
+- Comportamento: primeira chamada = processamento normal (201); duplicata = resposta cacheada + header X-Idempotency-Replayed: true
+- TTL: 24 horas
+
+**Teste E2E (CT-API-001 a CT-API-007):**
+- CT-API-001: Swagger UI carrega com documentação da API ✅
+- CT-API-002: Login via OIDC funcional ✅
+- CT-API-003: POST /api/requests cria requisição (201) com code auto-gerado ✅
+- CT-API-004: Audit log registrado automaticamente para a requisição criada ✅
+- CT-API-005: Validação rejeita título vazio (400) ✅
+- CT-API-006: Idempotência — primeira chamada retorna 201 ✅
+- CT-API-007: Idempotência — duplicata retorna resposta cacheada com X-Idempotency-Replayed: true ✅
+
+**Arquivos criados/alterados:**
+- `server/openapi.ts` — especificação OpenAPI 3.0 completa
+- `server/idempotency.ts` — middleware de idempotência
+- `server/routes.ts` — integração Swagger UI, middleware idempotência, auto-geração code, validação título
+- `shared/schema.ts` — tabela idempotency_keys
+- `API_REFERENCE.md` — inventário completo de 277 endpoints
+
 ## Formato para Novos Registros
 
 ```markdown

@@ -1692,3 +1692,16 @@ export const requestAttachments = pgTable("request_attachments", {
 export const insertRequestAttachmentSchema = createInsertSchema(requestAttachments).omit({ id: true, createdAt: true });
 export type InsertRequestAttachment = z.infer<typeof insertRequestAttachmentSchema>;
 export type RequestAttachment = typeof requestAttachments.$inferSelect;
+
+// ============ IDEMPOTENCY KEYS (RF-51) ============
+export const idempotencyKeys = pgTable("idempotency_keys", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  key: varchar("key", { length: 255 }).notNull(),
+  userId: varchar("user_id", { length: 36 }).notNull(),
+  endpoint: text("endpoint").notNull(),
+  method: varchar("method", { length: 10 }).notNull(),
+  statusCode: integer("status_code"),
+  responseBody: jsonb("response_body"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+});
