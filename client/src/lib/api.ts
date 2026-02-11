@@ -1057,6 +1057,24 @@ export const importApi = {
   },
 };
 
+// ============ REORDER (RF-74, RF-80, RF-81) ============
+export interface ReorderAlert {
+  priceUpdates?: Array<{ itemName: string; oldPrice: string | null; newPrice: string; percentChange: number }>;
+  supplierAlerts?: Array<{ itemName: string; supplierId: string; supplierName: string; reason: string }>;
+}
+
+export interface ReorderResult {
+  request: { id: string; code: string; title: string; status: string; items: any[] };
+  originalRequestId: string;
+  alerts: ReorderAlert;
+  summary: { itemsCreated: number; priceChanges: number };
+}
+
+export const reorderApi = {
+  fromRequest: (requestId: string): Promise<ReorderResult> =>
+    apiFetch(`${API_BASE}/reorder/from-request/${requestId}`, { method: "POST" }).then((res) => handleResponse<ReorderResult>(res)),
+};
+
 export const chatApi = {
   getChannels: (requestId: string): Promise<ChatChannel[]> =>
     apiFetch(`${API_BASE}/requests/${requestId}/chat/channels`).then((res) => handleResponse<ChatChannel[]>(res)),

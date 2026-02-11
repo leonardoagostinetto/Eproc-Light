@@ -7039,7 +7039,17 @@ Determine a melhor estratégia de negociação.`;
     try {
       if (!requireOrgContext(req, res)) return;
       const lists = await storage.listFavoriteLists(req.organizationId!, req.appUser!.id);
-      res.json(lists);
+      const enriched = await Promise.all(lists.map(async (list) => {
+        const items = await storage.getFavoriteListItems(list.id);
+        const shares = await storage.getFavoriteListShares(list.id);
+        return {
+          ...list,
+          isOwner: list.ownerId === req.appUser!.id,
+          itemCount: items.length,
+          shares: shares.map(s => ({ id: s.id, permission: s.permission })),
+        };
+      }));
+      res.json(enriched);
     } catch (error) {
       console.error("Error fetching favorite lists:", error);
       res.status(500).json({ error: "Failed to fetch favorite lists" });
@@ -7057,7 +7067,7 @@ Determine a melhor estratégia de negociação.`;
       });
       
       const list = await storage.createFavoriteList(validated);
-      res.status(201).json(list);
+      res.status(201).json({ ...list, isOwner: true, itemCount: 0, shares: [] });
     } catch (error) {
       console.error("Error creating favorite list:", error);
       res.status(400).json({ error: "Invalid favorite list data" });
@@ -7086,7 +7096,23 @@ Determine a melhor estratégia de negociação.`;
       
       const items = await storage.getFavoriteListItems(list.id);
       const shares = await storage.getFavoriteListShares(list.id);
-      res.json({ ...list, items, shares });
+      const userShare = shares.find(s => s.sharedWithUserId === req.appUser!.id);
+      const mappedItems = items.map(item => ({
+        ...item,
+        name: item.productName,
+        description: item.notes,
+        category: item.productCategory,
+        quantity: item.defaultQuantity,
+        targetPrice: item.lastKnownPrice,
+      }));
+      res.json({ 
+        ...list, 
+        items: mappedItems, 
+        shares,
+        isOwner: list.ownerId === req.appUser!.id,
+        permission: userShare?.permission || (list.ownerId === req.appUser!.id ? 'edit' : 'view'),
+        itemCount: items.length,
+      });
     } catch (error) {
       console.error("Error fetching favorite list:", error);
       res.status(500).json({ error: "Failed to fetch favorite list" });
@@ -7166,13 +7192,31 @@ Determine a melhor estratégia de negociação.`;
         return res.status(403).json({ error: "No edit permission" });
       }
       
+      const body = req.body || {};
       const validated = insertFavoriteListItemSchema.parse({
-        ...req.body,
         listId: list.id,
+        productName: body.productName || body.name,
+        productCategory: body.productCategory || body.category || null,
+        ncmCode: body.ncmCode || null,
+        unit: body.unit || 'unidade',
+        defaultQuantity: body.defaultQuantity || body.quantity || 1,
+        lastKnownPrice: body.lastKnownPrice || body.targetPrice || null,
+        notes: body.notes || body.description || null,
+        productId: body.productId || null,
+        preferredSupplierId: body.preferredSupplierId || null,
+        preferredSupplierName: body.preferredSupplierName || null,
+        sortOrder: body.sortOrder || 0,
       });
       
       const item = await storage.createFavoriteListItem(validated);
-      res.status(201).json(item);
+      res.status(201).json({
+        ...item,
+        name: item.productName,
+        description: item.notes,
+        category: item.productCategory,
+        quantity: item.defaultQuantity,
+        targetPrice: item.lastKnownPrice,
+      });
     } catch (error) {
       console.error("Error adding favorite list item:", error);
       res.status(400).json({ error: "Invalid favorite list item data" });
@@ -7199,14 +7243,29 @@ Determine a melhor estratégia de negociação.`;
         return res.status(403).json({ error: "No edit permission" });
       }
       
-      const partialSchema = insertFavoriteListItemSchema.partial();
-      const validated = partialSchema.parse(req.body);
-      const item = await storage.updateFavoriteListItem(req.params.itemId as string, validated);
+      const body = req.body || {};
+      const updateData: any = {};
+      if (body.name || body.productName) updateData.productName = body.productName || body.name;
+      if (body.category || body.productCategory) updateData.productCategory = body.productCategory || body.category;
+      if (body.ncmCode !== undefined) updateData.ncmCode = body.ncmCode;
+      if (body.unit !== undefined) updateData.unit = body.unit;
+      if (body.quantity || body.defaultQuantity) updateData.defaultQuantity = body.defaultQuantity || body.quantity;
+      if (body.targetPrice || body.lastKnownPrice) updateData.lastKnownPrice = body.lastKnownPrice || body.targetPrice;
+      if (body.description || body.notes) updateData.notes = body.notes || body.description;
+      
+      const item = await storage.updateFavoriteListItem(req.params.itemId as string, updateData);
       
       if (!item) {
         return res.status(404).json({ error: "Item not found" });
       }
-      res.json(item);
+      res.json({
+        ...item,
+        name: item.productName,
+        description: item.notes,
+        category: item.productCategory,
+        quantity: item.defaultQuantity,
+        targetPrice: item.lastKnownPrice,
+      });
     } catch (error) {
       console.error("Error updating favorite list item:", error);
       res.status(400).json({ error: "Invalid favorite list item data" });
@@ -7495,21 +7554,22 @@ Determine a melhor estratégia de negociação.`;
       
       // Create new request
       const nextCode = await storage.generateRequestCode(req.organizationId!);
+      const body = req.body || {};
       
       const newRequest = await storage.createRequest({
         organizationId: req.organizationId!,
         createdById: req.appUser!.id,
         code: nextCode,
-        title: req.body.title || `Recompra: ${originalRequest.title}`,
-        description: req.body.description || originalRequest.description,
+        title: body.title || `Recompra: ${originalRequest.title}`,
+        description: body.description || originalRequest.description,
         type: originalRequest.type,
         deliveryLocation: originalRequest.deliveryLocation,
-        deadline: req.body.deadline || undefined,
+        deadline: body.deadline || undefined,
         visibility: 'private',
         status: 'draft',
         currency: originalRequest.currency,
-        costCenterId: req.body.costCenterId || originalRequest.costCenterId,
-        projectId: req.body.projectId || originalRequest.projectId,
+        costCenterId: body.costCenterId || originalRequest.costCenterId,
+        projectId: body.projectId || originalRequest.projectId,
       } as any);
       
       // Create items with updated prices

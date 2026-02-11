@@ -36,7 +36,7 @@ import {
   Trash2,
   Download,
 } from "lucide-react";
-import { requestsApi, requestTemplatesApi, attachmentsApi } from "@/lib/api";
+import { requestsApi, requestTemplatesApi, attachmentsApi, reorderApi } from "@/lib/api";
 import RequestTransferDialog from "@/components/business-units/RequestTransferDialog";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
@@ -224,17 +224,21 @@ export default function RequestDetailPage() {
   async function handleReorder() {
     try {
       setReordering(true);
-      const result = await requestTemplatesApi.saveFromRequest(requestId, {
-        name: `Reordenação - ${request?.title}`,
-        description: `Reordenação automática da requisição ${request?.code}`,
-      });
+      const result = await reorderApi.fromRequest(requestId);
       
-      const useResult = await requestTemplatesApi.use(result.id);
+      let alertMessages: string[] = [];
+      if (result.alerts?.priceUpdates && result.alerts.priceUpdates.length > 0) {
+        alertMessages.push(`${result.alerts.priceUpdates.length} item(ns) com preço atualizado`);
+      }
+      if (result.alerts?.supplierAlerts && result.alerts.supplierAlerts.length > 0) {
+        alertMessages.push(`${result.alerts.supplierAlerts.length} fornecedor(es) com alerta`);
+      }
+      
       toast({
         title: "Sucesso",
-        description: `Nova requisição ${useResult.request.code} criada.`,
+        description: `Nova requisição ${result.request.code} criada.${alertMessages.length > 0 ? ' ⚠ ' + alertMessages.join('; ') : ''}`,
       });
-      navigate(`/requests/${useResult.request.id}`);
+      navigate(`/requests/${result.request.id}`);
     } catch (err: any) {
       console.error("Error reordering:", err);
       toast({

@@ -52,7 +52,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Link, useLocation } from "wouter";
-import { requestsApi, approvalsApi, requestTemplatesApi } from "@/lib/api";
+import { requestsApi, approvalsApi, requestTemplatesApi, reorderApi } from "@/lib/api";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
@@ -124,16 +124,21 @@ export default function RequestsPage() {
   async function handleReorder(req: any) {
     try {
       setReorderingId(req.id);
-      const result = await requestTemplatesApi.saveFromRequest(req.id, {
-        name: `Reordenação - ${req.title}`,
-        description: `Reordenação automática da requisição ${req.code}`,
-      });
-      const useResult = await requestTemplatesApi.use(result.id);
+      const result = await reorderApi.fromRequest(req.id);
+      
+      let alertMessages: string[] = [];
+      if (result.alerts?.priceUpdates && result.alerts.priceUpdates.length > 0) {
+        alertMessages.push(`${result.alerts.priceUpdates.length} preço(s) atualizado(s)`);
+      }
+      if (result.alerts?.supplierAlerts && result.alerts.supplierAlerts.length > 0) {
+        alertMessages.push(`${result.alerts.supplierAlerts.length} alerta(s) de fornecedor`);
+      }
+      
       toast({
         title: "Sucesso",
-        description: `Nova requisição ${useResult.request.code} criada a partir de "${req.title}".`,
+        description: `Nova requisição ${result.request.code} criada a partir de "${req.title}".${alertMessages.length > 0 ? ' ⚠ ' + alertMessages.join('; ') : ''}`,
       });
-      navigate(`/requests/${useResult.request.id}`);
+      navigate(`/requests/${result.request.id}`);
     } catch (err: any) {
       toast({
         title: "Erro",
