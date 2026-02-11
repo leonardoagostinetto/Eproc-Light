@@ -1169,6 +1169,28 @@ auth_users, sessions
 - Considerar deletar arquivo do Object Storage ao remover anexo (evitar blobs órfãos)
 - Adicionar validação de permissões granulares (requests:read para listar, requests:update para upload/delete)
 
+### 28. Validação E2E da Criação de RFP via IA
+**Data:** 2026-02-11  
+**Prompt:** "Validar criação de RFP via interface conversacional (prompt) e estruturação automática do documento. Escopo: /requests/new/ai, POST /api/ai/generate-rfp, POST /api/ai/save-rfp"
+
+**Decisões tomadas:**
+- Funcionalidade já estava 100% implementada (frontend + backend + integração OpenAI)
+- Teste E2E validou fluxo completo: login → acesso à página → inserção de prompt → geração por IA → edição de item → salvamento → verificação na listagem
+- Nenhuma alteração de código necessária — apenas validação
+
+**Arquivos validados (sem alteração):**
+- `client/src/pages/requests/AICreateRequestPage.tsx` - Página completa com prompt, geração, edição inline, salvamento
+- `server/routes.ts` - POST /api/ai/generate-rfp (gpt-4o-mini, JSON response) e POST /api/ai/save-rfp (cria request + items)
+- `client/src/lib/api.ts` - aiApi com generateRfp e saveRfp
+
+**Resultados do teste E2E:**
+- Login como demo-comprador: OK
+- Acesso via menu "Nova Requisição com IA": OK
+- Prompt "10 notebooks Dell Latitude para TI...": gerou RFP estruturada com título, itens, NCM, preços
+- Edição de quantidade do primeiro item para 15: OK
+- Salvamento: requisição criada como rascunho (RFP-2026-798), redirecionou para listagem
+- Publicação retornou 403 (esperado — comprador não tem permissão requests:publish)
+
 ## Formato para Novos Registros
 
 ```markdown
