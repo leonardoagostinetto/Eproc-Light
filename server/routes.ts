@@ -1,3 +1,5 @@
+import bcrypt from "bcrypt";
+import crypto from "crypto";
 import type { Express, Request, Response, NextFunction, RequestHandler } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
@@ -250,6 +252,201 @@ export async function registerRoutes(
 
   // Initialize WebSocket server for real-time notifications
   wsServer.setup(httpServer);
+
+  // ============ CORPORATE AUTH (RF-01, RF-02, RF-04) ============
+  app.post("/api/auth/login", async (req: Request, res: Response) => {
+    try {
+      const { email, password } = req.body;
+      if (!email || !password) {
+        return res.status(400).json({ error: "E-mail e senha são obrigatórios" });
+      }
+      const user = await storage.getUserByEmail(email);
+      if (!user) {
+        return res.status(401).json({ error: "E-mail ou senha inválidos" });
+      }
+      if (user.status !== "active") {
+        return res.status(403).json({ error: "Conta desativada. Contate o administrador." });
+      }
+      let passwordValid = false;
+      if (user.password.startsWith("$2")) {
+        passwordValid = await bcrypt.compare(password, user.password);
+      } else {
+        passwordValid = user.password === password;
+      }
+      if (!passwordValid) {
+        return res.status(401).json({ error: "E-mail ou senha inválidos" });
+      }
+      const session = req.session as any;
+      session.corporateLogin = true;
+      session.lastActivityAt = Date.now();
+      req.login({
+        claims: {
+          sub: `corp-${user.id}`,
+          email: user.email,
+          first_name: user.name.split(' ')[0],
+          last_name: user.name.split(' ').slice(1).join(' ') || '',
+        },
+        access_token: `corp-token-${user.id}`,
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+      } as any, (err) => {
+        if (err) {
+          return res.status(500).json({ error: "Erro ao criar sessão" });
+        }
+        const supplierRoles = ["representante_comercial", "gerente_fornecedor"];
+        const adminRoles = ["admin"];
+        let redirectTo = "/dashboard";
+        if (supplierRoles.includes(user.role)) {
+          redirectTo = "/supplier/dashboard";
+        } else if (adminRoles.includes(user.role)) {
+          redirectTo = "/admin/dashboard";
+        }
+        res.json({ success: true, redirectTo });
+      });
+    } catch (error) {
+      console.error("Corporate login error:", error);
+      res.status(500).json({ error: "Erro interno do servidor" });
+    }
+  });
+
+  app.post("/api/auth/register/buyer", async (req: Request, res: Response) => {
+    try {
+      const { name, email, password, organizationName, cnpj } = req.body;
+      if (!name || !email || !password || !organizationName) {
+        return res.status(400).json({ error: "Todos os campos obrigatórios devem ser preenchidos" });
+      }
+      if (password.length < 6) {
+        return res.status(400).json({ error: "A senha deve ter no mínimo 6 caracteres" });
+      }
+      const existingUser = await storage.getUserByEmail(email);
+      if (existingUser) {
+        return res.status(409).json({ error: "Este e-mail já está cadastrado" });
+      }
+      const orgs = await storage.listOrganizations();
+      let org = orgs.find(o => o.name.toLowerCase() === organizationName.toLowerCase());
+      if (!org) {
+        org = await storage.createOrganization({
+          name: organizationName,
+          cnpj: cnpj || null,
+          sessionTimeoutMinutes: 30,
+        });
+      }
+      const hashedPassword = await bcrypt.hash(password, 10);
+      const username = email.split("@")[0] + "-" + Date.now().toString(36);
+      const user = await storage.createUser({
+        organizationId: org.id,
+        username,
+        email,
+        password: hashedPassword,
+        name,
+        role: "requisitante",
+        department: null,
+        status: "active",
+      });
+      res.status(201).json({ success: true, message: "Conta criada com sucesso! Faça login para continuar." });
+    } catch (error) {
+      console.error("Buyer registration error:", error);
+      res.status(500).json({ error: "Erro ao criar conta. Tente novamente." });
+    }
+  });
+
+  app.post("/api/auth/register/supplier", async (req: Request, res: Response) => {
+    try {
+      const { name, email, password, companyName, cnpj } = req.body;
+      if (!name || !email || !password || !companyName) {
+        return res.status(400).json({ error: "Todos os campos obrigatórios devem ser preenchidos" });
+      }
+      if (password.length < 6) {
+        return res.status(400).json({ error: "A senha deve ter no mínimo 6 caracteres" });
+      }
+      const existingUser = await storage.getUserByEmail(email);
+      if (existingUser) {
+        return res.status(409).json({ error: "Este e-mail já está cadastrado" });
+      }
+      const orgs = await storage.listOrganizations();
+      let org = orgs.find(o => o.name.toLowerCase() === companyName.toLowerCase());
+      if (!org) {
+        org = await storage.createOrganization({
+          name: companyName,
+          cnpj: cnpj || null,
+          sessionTimeoutMinutes: 30,
+        });
+      }
+      const hashedPassword = await bcrypt.hash(password, 10);
+      const username = email.split("@")[0] + "-" + Date.now().toString(36);
+      const user = await storage.createUser({
+        organizationId: org.id,
+        username,
+        email,
+        password: hashedPassword,
+        name,
+        role: "representante_comercial",
+        department: "Vendas",
+        status: "active",
+      });
+      res.status(201).json({ success: true, message: "Conta de fornecedor criada com sucesso! Faça login para continuar." });
+    } catch (error) {
+      console.error("Supplier registration error:", error);
+      res.status(500).json({ error: "Erro ao criar conta. Tente novamente." });
+    }
+  });
+
+  app.post("/api/auth/password/forgot", async (req: Request, res: Response) => {
+    try {
+      const { email } = req.body;
+      if (!email) {
+        return res.status(400).json({ error: "E-mail é obrigatório" });
+      }
+      const user = await storage.getUserByEmail(email);
+      if (!user) {
+        return res.json({ success: true, message: "Se o e-mail estiver cadastrado, você receberá instruções para redefinir sua senha." });
+      }
+      const token = crypto.randomBytes(48).toString("hex");
+      const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+      await storage.createPasswordResetToken({
+        userId: user.id,
+        token,
+        expiresAt,
+      });
+      const resetLink = `/reset-password?token=${token}`;
+      res.json({ 
+        success: true, 
+        message: "Se o e-mail estiver cadastrado, você receberá instruções para redefinir sua senha.",
+        _demo_resetLink: resetLink
+      });
+    } catch (error) {
+      console.error("Password forgot error:", error);
+      res.status(500).json({ error: "Erro ao processar solicitação" });
+    }
+  });
+
+  app.post("/api/auth/password/reset", async (req: Request, res: Response) => {
+    try {
+      const { token, newPassword } = req.body;
+      if (!token || !newPassword) {
+        return res.status(400).json({ error: "Token e nova senha são obrigatórios" });
+      }
+      if (newPassword.length < 6) {
+        return res.status(400).json({ error: "A senha deve ter no mínimo 6 caracteres" });
+      }
+      const resetToken = await storage.getPasswordResetToken(token);
+      if (!resetToken) {
+        return res.status(400).json({ error: "Token inválido ou expirado" });
+      }
+      if (resetToken.usedAt) {
+        return res.status(400).json({ error: "Este token já foi utilizado" });
+      }
+      if (new Date() > resetToken.expiresAt) {
+        return res.status(400).json({ error: "Token expirado. Solicite uma nova redefinição." });
+      }
+      const hashedPassword = await bcrypt.hash(newPassword, 10);
+      await storage.updateUser(resetToken.userId, { password: hashedPassword });
+      await storage.consumePasswordResetToken(token);
+      res.json({ success: true, message: "Senha redefinida com sucesso! Faça login com sua nova senha." });
+    } catch (error) {
+      console.error("Password reset error:", error);
+      res.status(500).json({ error: "Erro ao redefinir senha" });
+    }
+  });
 
   // ============ DEMO LOGIN (Acesso Rápido) ============
   // Get all demo profiles for the login page

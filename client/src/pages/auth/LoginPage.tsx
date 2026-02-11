@@ -6,6 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Link, useLocation } from "wouter";
 import { useState } from "react";
 import { Eye, EyeOff, Loader2, ArrowRight, Shield, UserCog, ShoppingCart, CheckCircle, FileText, Briefcase, Building, Users } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { demoApi } from "@/lib/api";
 import { BUYER_PROFILES, SUPPLIER_PROFILES, type DemoProfile } from "@shared/demoProfiles";
 
@@ -57,15 +58,29 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [loadingProfileId, setLoadingProfileId] = useState<string | null>(null);
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [loginError, setLoginError] = useState("");
   const [, setLocation] = useLocation();
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    setTimeout(() => {
+    setLoginError("");
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: loginEmail, password: loginPassword }),
+      });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error);
+      setLocation(result.redirectTo || "/dashboard");
+    } catch (err: any) {
+      setLoginError(err.message || "Erro ao fazer login. Tente novamente.");
+    } finally {
       setIsLoading(false);
-      setLocation("/dashboard");
-    }, 1500);
+    }
   };
 
   const handleDemoLogin = async (profileId: string) => {
@@ -152,6 +167,8 @@ export default function LoginPage() {
                       type="email" 
                       placeholder="nome@empresa.com.br" 
                       required 
+                      value={loginEmail}
+                      onChange={(e) => setLoginEmail(e.target.value)}
                       data-testid="input-email"
                       className="h-12 bg-gray-50 border-gray-200 focus:border-[#3DDE59] focus:ring-[#3DDE59] transition-all rounded-sm" 
                     />
@@ -160,13 +177,15 @@ export default function LoginPage() {
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <Label htmlFor="password" className="text-[#003467] font-semibold">Senha</Label>
-                      <Button variant="link" className="p-0 h-auto font-normal text-xs text-[#003467]/80 hover:text-[#3DDE59]">Esqueceu a senha?</Button>
+                      <Link href="/forgot-password" className="p-0 h-auto font-normal text-xs text-[#003467]/80 hover:text-[#3DDE59]" data-testid="link-forgot-password">Esqueceu a senha?</Link>
                     </div>
                     <div className="relative">
                       <Input 
                         id="password" 
                         type={showPassword ? "text" : "password"} 
                         required 
+                        value={loginPassword}
+                        onChange={(e) => setLoginPassword(e.target.value)}
                         data-testid="input-password"
                         className="h-12 pr-10 bg-gray-50 border-gray-200 focus:border-[#3DDE59] focus:ring-[#3DDE59] transition-all rounded-sm" 
                       />
@@ -183,6 +202,12 @@ export default function LoginPage() {
                     </div>
                   </div>
                 </div>
+
+                {loginError && (
+                  <Alert variant="destructive">
+                    <AlertDescription>{loginError}</AlertDescription>
+                  </Alert>
+                )}
 
                 <Button 
                   type="submit" 
@@ -273,6 +298,15 @@ export default function LoginPage() {
           <p className="text-center text-sm text-muted-foreground mt-8">
             Entre com sua conta corporativa usando um dos métodos acima.
           </p>
+
+          <div className="text-center space-y-2">
+            <p className="text-sm text-muted-foreground">
+              Não tem uma conta?{" "}
+              <Link href="/signup" className="text-[#003467] font-semibold hover:text-[#3DDE59] transition-colors" data-testid="link-signup">
+                Cadastrar-se
+              </Link>
+            </p>
+          </div>
         </div>
       </div>
     </div>

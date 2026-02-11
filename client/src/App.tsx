@@ -6,6 +6,9 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 import MainLayout from "@/components/layout/MainLayout";
 import LoginPage from "@/pages/auth/LoginPage";
+import SignupPage from "@/pages/auth/SignupPage";
+import ForgotPasswordPage from "@/pages/auth/ForgotPasswordPage";
+import ResetPasswordPage from "@/pages/auth/ResetPasswordPage";
 import LandingPage from "@/pages/LandingPage";
 import DashboardPage from "@/pages/dashboard/DashboardPage";
 import { useAuth } from "@/hooks/use-auth";
@@ -71,6 +74,9 @@ function Router() {
       {/* Public Routes */}
       <Route path="/auth/login" component={LoginPage} />
       <Route path="/login" component={LoginPage} />
+      <Route path="/signup" component={SignupPage} />
+      <Route path="/forgot-password" component={ForgotPasswordPage} />
+      <Route path="/reset-password" component={ResetPasswordPage} />
       
       {/* Protected Routes (Buyer) */}
       <Route path="/dashboard">

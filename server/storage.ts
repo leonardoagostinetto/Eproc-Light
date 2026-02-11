@@ -174,6 +174,9 @@ import {
   type InsertAuctionBid,
   type AuctionParticipant,
   type InsertAuctionParticipant,
+  passwordResetTokens,
+  type PasswordResetToken,
+  type InsertPasswordResetToken,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql, asc, ilike, gte, lte, or } from "drizzle-orm";
@@ -618,6 +621,12 @@ export interface IStorage {
   deleteHelpTopic(id: string): Promise<HelpTopic | undefined>;
   getHelpFeedback(topicId: string): Promise<HelpFeedback[]>;
   createHelpFeedback(data: InsertHelpFeedback): Promise<HelpFeedback>;
+
+  // ============ PASSWORD RESET TOKENS ============
+  findUserByUsername(username: string): Promise<User | undefined>;
+  createPasswordResetToken(token: InsertPasswordResetToken): Promise<PasswordResetToken>;
+  getPasswordResetToken(token: string): Promise<PasswordResetToken | undefined>;
+  consumePasswordResetToken(token: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -3403,6 +3412,26 @@ export class DatabaseStorage implements IStorage {
   async createHelpFeedback(data: InsertHelpFeedback): Promise<HelpFeedback> {
     const [created] = await db.insert(helpFeedback).values(data).returning();
     return created;
+  }
+
+  // ============ PASSWORD RESET TOKENS ============
+  async findUserByUsername(username: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.username, username)).limit(1);
+    return user;
+  }
+
+  async createPasswordResetToken(token: InsertPasswordResetToken): Promise<PasswordResetToken> {
+    const [created] = await db.insert(passwordResetTokens).values(token).returning();
+    return created;
+  }
+
+  async getPasswordResetToken(tokenStr: string): Promise<PasswordResetToken | undefined> {
+    const [token] = await db.select().from(passwordResetTokens).where(eq(passwordResetTokens.token, tokenStr)).limit(1);
+    return token;
+  }
+
+  async consumePasswordResetToken(tokenStr: string): Promise<void> {
+    await db.update(passwordResetTokens).set({ usedAt: new Date() }).where(eq(passwordResetTokens.token, tokenStr));
   }
 }
 
