@@ -1129,6 +1129,46 @@ auth_users, sessions
 **Arquivos alterados/criados:**
 - `server/routes.ts` - Helpers + 134 guards adicionados
 
+### 26. Publicar Requisição, Visibilidade e Aba de Anexos (UI)
+**Data:** 2026-02-11  
+**Prompt:** "Adicionar botão Publicar na RequestDetailPage para rascunhos, badge de visibilidade, exibição de deadline/publishedAt, e aba de Anexos com upload UI"
+
+**Decisões tomadas:**
+- Botão "Publicar" (verde, com ícone Send) exibido apenas quando status === "draft"
+- Após publicação bem-sucedida, estado local atualizado e botão desaparece
+- Badge de visibilidade: "Aberta" (verde/Globe) para público, "Privada" (laranja/Lock) para privado
+- Campo deadline exibido com data-testid="detail-deadline", formatado dd/MM/yyyy
+- Campo publishedAt exibido após publicação com data-testid="detail-published-at", formatado dd/MM/yyyy 'às' HH:mm
+- Aba "Anexos" adicionada com upload UI (file input hidden + botão), estado vazio com ícone, listagem com nome/tamanho/data, e botão de remoção
+- Anexos inicialmente em React state local (sem persistência backend)
+- Testes E2E passaram: criação com deadline, publicação, erro 400 em dupla publicação, aba anexos
+
+**Arquivos alterados/criados:**
+- `client/src/pages/requests/RequestDetailPage.tsx` - Botão publicar, badge visibilidade, deadline/publishedAt, aba anexos completa
+
+### 27. Persistência de Anexos com Object Storage
+**Data:** 2026-02-11  
+**Prompt:** "O que precisa para implementar o item 4 [a integração com armazenamento persistente pode ser adicionada futuramente]"
+
+**Decisões tomadas:**
+- Nova tabela `request_attachments` com campos: id, requestId, fileName, fileSize, mimeType, storagePath, uploadedBy, createdAt
+- Fluxo de upload via presigned URL: (1) solicitar URL assinada, (2) PUT do arquivo direto no storage, (3) salvar metadados no banco
+- 4 endpoints criados: upload-url, save metadata, list, delete
+- Validação de segurança: função `validateRequestOwnership` verifica se requisição pertence à organização do usuário (proteção contra IDOR cross-tenant)
+- Frontend atualizado: useEffect carrega anexos do banco ao abrir página, handleFileUpload usa fluxo presigned URL, removeAttachment chama API, botão de download adicionado
+- Testes E2E passaram: criação via API, listagem, visualização na UI, remoção, verificação de persistência após reload
+
+**Arquivos alterados/criados:**
+- `shared/schema.ts` - Tabela request_attachments + tipos
+- `server/storage.ts` - Interface IStorage + implementação DatabaseStorage (create, list, delete)
+- `server/routes.ts` - 4 endpoints de anexos + validateRequestOwnership helper
+- `client/src/lib/api.ts` - attachmentsApi (getUploadUrl, save, list, remove)
+- `client/src/pages/requests/RequestDetailPage.tsx` - Integração completa com backend real
+
+**Próximos passos / Riscos:**
+- Considerar deletar arquivo do Object Storage ao remover anexo (evitar blobs órfãos)
+- Adicionar validação de permissões granulares (requests:read para listar, requests:update para upload/delete)
+
 ## Formato para Novos Registros
 
 ```markdown
