@@ -5117,13 +5117,32 @@ Determine a melhor estratégia de negociação.`;
     }
   });
 
-  // Get logs for specific entity (admin access required for full audit trail, or entity owner for their own entities)
-  app.get("/api/audit/entity/:entityType/:entityId", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+  app.get("/api/audit/entity/:entityType/:entityId", [...protectedRoute], async (req: Request, res: Response) => {
     try {
+      if (!requireOrgContext(req, res)) return;
       const { entityType, entityId } = req.params;
+
+      if (entityType === "request") {
+        const request = await storage.getRequest(entityId);
+        if (!request || request.organizationId !== req.organizationId) {
+          return res.status(404).json({ error: "Entidade não encontrada" });
+        }
+      } else if (entityType === "proposal") {
+        const proposal = await storage.getProposal(entityId);
+        if (!proposal) {
+          return res.status(404).json({ error: "Entidade não encontrada" });
+        }
+        const request = await storage.getRequest(proposal.requestId);
+        if (!request || request.organizationId !== req.organizationId) {
+          return res.status(404).json({ error: "Entidade não encontrada" });
+        }
+      } else {
+        if (!req.appUser || !hasPermission(req.appUser.role, 'admin:access')) {
+          return res.status(403).json({ error: "Acesso negado" });
+        }
+      }
+
       const logs = await storage.getAuditLogsByEntity(entityType as string, entityId as string);
-      
-      // Filter logs to only show those from user's organization
       const filteredLogs = logs.filter(log => log.organizationId === req.organizationId);
       
       res.json(filteredLogs);

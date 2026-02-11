@@ -42,6 +42,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import ChatPanel from "@/components/chat/ChatPanel";
+import { ApprovalTimeline } from "@/components/audit/ApprovalTimeline";
 
 interface RequestDetail {
   id: string;
@@ -461,6 +462,10 @@ export default function RequestDetailPage() {
             <MessageSquare className="h-4 w-4" />
             Comunicação
           </TabsTrigger>
+          <TabsTrigger value="timeline" className="gap-2" data-testid="tab-timeline">
+            <Clock className="h-4 w-4" />
+            Histórico
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="details" className="space-y-4">
@@ -647,6 +652,10 @@ export default function RequestDetailPage() {
             userRole={userRole}
             companyId={companyId}
           />
+        </TabsContent>
+
+        <TabsContent value="timeline" data-testid="timeline-tab-content">
+          <ApprovalTimeline entityType="request" entityId={requestId} />
         </TabsContent>
       </Tabs>
 

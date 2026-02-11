@@ -34,6 +34,7 @@ import { useToast } from "@/hooks/use-toast";
 import { formatCNPJ, BRAZILIAN_STATES, CFOP_CODES } from "@shared/fiscal";
 import { usePermissions } from "@/hooks/usePermissions";
 import AINegotiationPanel from "@/components/negotiation/AINegotiationPanel";
+import { ApprovalTimeline } from "@/components/audit/ApprovalTimeline";
 
 type ProposalStatus = "submitted" | "under_review" | "accepted" | "rejected";
 
@@ -732,6 +733,10 @@ export default function ProposalDetailPage() {
           <AINegotiationPanel proposalId={proposalId} />
         </div>
       )}
+
+      <div data-testid="section-proposal-timeline">
+        <ApprovalTimeline entityType="proposal" entityId={proposalId} />
+      </div>
     </div>
   );
 }
