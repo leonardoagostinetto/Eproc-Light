@@ -54,6 +54,7 @@ import AdminSettingsPage from "@/pages/admin/AdminSettingsPage";
 import AdminQuestionnairesPage from "@/pages/admin/AdminQuestionnairesPage";
 import AdminEvaluationCriteriaPage from "@/pages/admin/AdminEvaluationCriteriaPage";
 import AdminAuditPage from "@/pages/admin/AdminAuditPage";
+import AdminWidgetPage from "@/pages/admin/AdminWidgetPage";
 import BudgetDashboardPage from "@/pages/admin/BudgetDashboardPage";
 import BusinessUnitsPage from "@/pages/admin/BusinessUnitsPage";
 import BusinessUnitDetailPage from "@/pages/admin/BusinessUnitDetailPage";
@@ -327,6 +328,11 @@ function Router() {
       <Route path="/admin/contracts">
         <MainLayout>
           <ContractsPage />
+        </MainLayout>
+      </Route>
+      <Route path="/admin/widget">
+        <MainLayout>
+          <AdminWidgetPage />
         </MainLayout>
       </Route>
 

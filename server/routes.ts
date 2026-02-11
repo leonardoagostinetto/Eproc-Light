@@ -261,6 +261,83 @@ export async function registerRoutes(
   // Initialize WebSocket server for real-time notifications
   wsServer.setup(httpServer);
 
+  // ============ WIDGET EMBARCÁVEL (RF-52 a RF-54) ============
+  app.options("/api/widget/tenders/:orgId", (_req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    res.status(204).send();
+  });
+
+  app.options("/api/widget/config/:orgId", (_req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    res.status(204).send();
+  });
+
+  app.get("/api/widget/tenders/:orgId", async (req: Request, res: Response) => {
+    try {
+      const { orgId } = req.params;
+      const org = await storage.getOrganization(orgId);
+      if (!org) {
+        return res.status(404).json({ error: "Organization not found" });
+      }
+      const allRequests = await storage.listRequests(orgId);
+      const publicTenders = allRequests
+        .filter((r: any) => r.status === 'published' && r.visibility === 'public')
+        .map((r: any) => ({
+          id: r.id,
+          code: r.code,
+          title: r.title,
+          description: r.description,
+          type: r.type,
+          deadline: r.deadline,
+          currency: r.currency,
+          estimatedValue: r.estimatedValue,
+          publishedAt: r.publishedAt,
+          createdAt: r.createdAt,
+        }))
+        .slice(0, 20);
+
+      res.setHeader("Access-Control-Allow-Origin", "*");
+      res.json({
+        organization: { id: org.id, name: org.name },
+        tenders: publicTenders,
+        total: publicTenders.length,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (error) {
+      console.error("Widget tenders error:", error);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  app.get("/api/widget/config/:orgId", async (req: Request, res: Response) => {
+    try {
+      const { orgId } = req.params;
+      const org = await storage.getOrganization(orgId);
+      if (!org) return res.status(404).json({ error: "Organization not found" });
+
+      res.setHeader("Access-Control-Allow-Origin", "*");
+      res.json({
+        organizationId: orgId,
+        organizationName: org.name,
+        primaryColor: "#003467",
+        accentColor: "#3DDE59",
+        logoUrl: null,
+        refreshInterval: 60,
+        maxItems: 10,
+        showDeadline: true,
+        showEstimatedValue: false,
+        showType: true,
+        language: "pt-BR",
+      });
+    } catch (error) {
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
   // ============ CORPORATE AUTH (RF-01, RF-02, RF-04) ============
   app.post("/api/auth/login", async (req: Request, res: Response) => {
     try {

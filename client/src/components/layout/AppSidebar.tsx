@@ -41,7 +41,8 @@ import {
   FileBarChart,
   Network,
   Upload,
-  HelpCircle
+  HelpCircle,
+  SquareCode
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -85,6 +86,7 @@ export function AppSidebar({ onNavigate }: AppSidebarProps) {
     { title: "Critérios de Avaliação", icon: Scale, url: "/admin/evaluation-criteria" },
     { title: "Questionários", icon: ClipboardList, url: "/admin/questionnaires" },
     { title: "Auditoria", icon: ScrollText, url: "/admin/audit" },
+    { title: "Widget Embarcável", icon: SquareCode, url: "/admin/widget" },
     { title: "Config. Fiscais", icon: Settings, url: "/admin/fiscal" },
     { title: "Configurações", icon: Settings, url: "/admin/settings" },
   ];
