@@ -95,7 +95,8 @@ export default function CreateRequestPage() {
     costCenterId: "",
     estimatedValue: 0,
     projectId: "",
-    businessUnitId: ""
+    businessUnitId: "",
+    visibility: "public" as "public" | "private"
   });
 
   // Effect to fetch evaluation templates when authenticated
@@ -278,7 +279,7 @@ export default function CreateRequestPage() {
           desiredDeliveryDate: formData.desiredDeliveryDate || null,
           deliveryLocation: deliveryLocation,
           deliveryFlexible: formData.deliveryFlexible,
-          visibility: "public",
+          visibility: formData.visibility,
           status: "draft",
           costCenterId: formData.costCenterId || null,
           projectId: formData.projectId || null,
@@ -767,19 +768,19 @@ export default function CreateRequestPage() {
 
                       <div className="space-y-4">
                         <h3 className="font-bold text-[#003467] text-lg border-b pb-2">Privacidade e Acesso</h3>
-                        <RadioGroup defaultValue="private" className="space-y-3">
+                        <RadioGroup value={formData.visibility} onValueChange={(val) => setFormData(prev => ({ ...prev, visibility: val as "public" | "private" }))} className="space-y-3">
                           <div className="flex items-center space-x-2 border rounded-lg p-3 cursor-pointer hover:bg-gray-50 [&:has(:checked)]:border-[#3DDE59] [&:has(:checked)]:bg-[#3DDE59]/5">
-                            <RadioGroupItem value="public" id="public" />
-                            <Label htmlFor="public" className="cursor-pointer flex-1">
+                            <RadioGroupItem value="public" id="visibility-public" data-testid="radio-visibility-public" />
+                            <Label htmlFor="visibility-public" className="cursor-pointer flex-1">
                                <div className="flex items-center gap-2 font-bold mb-1"><Globe className="h-4 w-4" /> Aberta (Pública)</div>
                                <div className="text-xs text-muted-foreground">Visível para todo o marketplace.</div>
                             </Label>
                           </div>
                           <div className="flex items-center space-x-2 border rounded-lg p-3 cursor-pointer hover:bg-gray-50 [&:has(:checked)]:border-[#3DDE59] [&:has(:checked)]:bg-[#3DDE59]/5">
-                            <RadioGroupItem value="private" id="private" />
-                            <Label htmlFor="private" className="cursor-pointer flex-1">
+                            <RadioGroupItem value="private" id="visibility-private" data-testid="radio-visibility-private" />
+                            <Label htmlFor="visibility-private" className="cursor-pointer flex-1">
                                <div className="flex items-center gap-2 font-bold mb-1"><Lock className="h-4 w-4" /> Privada (Fechada)</div>
-                               <div className="text-xs text-muted-foreground">Apenas fornecedores convidados.</div>
+                               <div className="text-xs text-muted-foreground">Apenas fornecedores verificados.</div>
                             </Label>
                           </div>
                         </RadioGroup>

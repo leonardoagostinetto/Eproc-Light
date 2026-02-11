@@ -13,7 +13,9 @@ import {
   Package,
   Loader2,
   Bell,
-  RefreshCw
+  RefreshCw,
+  Globe,
+  Lock
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -28,6 +30,7 @@ interface Opportunity {
   title: string;
   description: string | null;
   type: string;
+  visibility: string;
   deadline: string | null;
   deliveryLocation: string | null;
   publishedAt: string | null;
@@ -432,6 +435,19 @@ export default function SupplierOpportunitiesPage() {
                           ${item.type === "rfi" ? "bg-amber-100 text-amber-700" : ""}
                         `}>
                           {getTypeLabel(item.type)}
+                        </Badge>
+                        <Badge 
+                          variant="secondary" 
+                          className={item.visibility === "public" 
+                            ? "bg-emerald-100 text-emerald-700" 
+                            : "bg-orange-100 text-orange-700"
+                          }
+                          data-testid={`badge-visibility-${item.id}`}
+                        >
+                          {item.visibility === "public" 
+                            ? <><Globe className="h-3 w-3 mr-1 inline" />Aberta</> 
+                            : <><Lock className="h-3 w-3 mr-1 inline" />Privada</>
+                          }
                         </Badge>
                         {item.categories.slice(0, 2).map((cat) => (
                           <Badge key={cat} variant="secondary" className="bg-gray-100 text-gray-600">
