@@ -1274,6 +1274,45 @@ auth_users, sessions
 **Arquivos alterados/criados:**
 - Nenhum — análise de código apenas
 
+### 33. Validação — Registro Imutável de Ações e Linha do Tempo (RF-41 a RF-45)
+**Data:** 2026-02-11  
+**Prompt:** "Validar registro imutável de ações e linha do tempo de aprovações/decisões"
+
+**Decisões tomadas:**
+- Integrar componente ApprovalTimeline (que existia mas não era usado) nas páginas de detalhe de requisição (aba "Histórico") e proposta (seção no rodapé)
+- Relaxar permissão do endpoint `/api/audit/entity/:entityType/:entityId` de admin:access para autenticado, mas com verificação de ownership: request verifica organizationId, proposal verifica via request pai, outros tipos exigem admin:access
+- Usar `hasPermission(req.appUser.role, 'admin:access')` para fallback de tipos não mapeados
+
+**Resultado da validação:**
+
+**1. Registro Imutável — IMPLEMENTADO:**
+- Tabela `audit_logs` sem endpoints DELETE ou UPDATE (imutável por design)
+- `auditService.logFromRequest()` chamado em ações: create, update, publish, submit, evaluate, approve, reject, delegate
+- Campos registrados: organizationId, userId, action, entityType, entityId, oldData, newData, description, ipAddress, userAgent, createdAt
+
+**2. Linha do Tempo (ApprovalTimeline) — IMPLEMENTADO (corrigido):**
+- Componente exibe timeline visual com ícones coloridos por tipo de ação
+- Integrado em RequestDetailPage (aba "Histórico") e ProposalDetailPage (seção no rodapé)
+- Endpoint `/api/audit/entity/:entityType/:entityId` com verificação de ownership por organização
+
+**3. Página Admin de Auditoria — IMPLEMENTADO:**
+- `/admin/audit` com filtros: entityType, action, startDate, endDate
+- Tabela paginada com Data/Hora, Ação, Entidade, Descrição, IP
+- Cards de resumo: Total de Eventos, Requisições, Usuários Ativos, Último Evento
+- Exportação CSV funcional
+
+**Teste E2E (CT-AUDIT-001 a CT-AUDIT-005):**
+- CT-AUDIT-001: Página admin carrega com título, filtros, tabela, cards, botão CSV ✅
+- CT-AUDIT-002: API /api/audit retorna logs com total > 0 ✅
+- CT-AUDIT-003: Timeline em requisição mostra eventos create + publish ✅
+- CT-AUDIT-004: API /api/audit/entity retorna array com create + publish ✅
+- CT-AUDIT-005: Timeline em proposta mostra eventos de avaliação ✅
+
+**Arquivos alterados/criados:**
+- `client/src/pages/requests/RequestDetailPage.tsx` — import e aba "Histórico" com ApprovalTimeline
+- `client/src/pages/proposals/ProposalDetailPage.tsx` — import e seção timeline no rodapé
+- `server/routes.ts` — endpoint entity audit com verificação de ownership
+
 ## Formato para Novos Registros
 
 ```markdown
