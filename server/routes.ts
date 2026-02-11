@@ -123,7 +123,7 @@ const requireOrganization: RequestHandler = async (req: Request, res: Response, 
     // Check session timeout based on organization settings
     const session = req.session as any;
     const org = await storage.getOrganization(appUser.organizationId);
-    const timeoutMinutes = org?.sessionTimeoutMinutes || 30;
+    const timeoutMinutes = org?.sessionTimeoutMinutes ?? 30;
     const timeoutMs = timeoutMinutes * 60 * 1000;
     
     const now = Date.now();
@@ -582,7 +582,7 @@ export async function registerRoutes(
       if (!requireOrgContext(req, res)) return;
       const session = req.session as any;
       const org = await storage.getOrganization(req.organizationId!);
-      const timeoutMinutes = org?.sessionTimeoutMinutes || 30;
+      const timeoutMinutes = org?.sessionTimeoutMinutes ?? 30;
       const timeoutMs = timeoutMinutes * 60 * 1000;
       const warningThresholdMs = 5 * 60 * 1000; // 5 minutes before timeout
       
@@ -613,7 +613,7 @@ export async function registerRoutes(
       if (!requireOrgContext(req, res)) return;
       const session = req.session as any;
       const org = await storage.getOrganization(req.organizationId!);
-      const timeoutMinutes = org?.sessionTimeoutMinutes || 30;
+      const timeoutMinutes = org?.sessionTimeoutMinutes ?? 30;
       const timeoutMs = timeoutMinutes * 60 * 1000;
       
       // Update last activity to extend session
