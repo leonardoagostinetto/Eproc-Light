@@ -5617,6 +5617,134 @@ Determine a melhor estratégia de negociação.`;
     }
   });
 
+  // ============ SUPPLIER PROPOSAL SUBMISSION ============
+
+  app.post("/api/supplier/proposals/validate", isAuthenticated, extractUserId, async (req: Request, res: Response) => {
+    try {
+      const { requestId, items, paymentTerms, validUntil, freightType, freightCost, remarks } = req.body;
+      const errors: string[] = [];
+
+      if (!requestId) errors.push("requestId is required");
+      if (!items || !Array.isArray(items) || items.length === 0) errors.push("items array is required and must not be empty");
+      if (!paymentTerms) errors.push("paymentTerms is required");
+      if (!validUntil) errors.push("validUntil is required");
+      if (!freightType || !["cif", "fob"].includes(freightType)) errors.push("freightType must be 'cif' or 'fob'");
+
+      if (items && Array.isArray(items)) {
+        items.forEach((item: any, idx: number) => {
+          if (!item.requestItemId) errors.push(`items[${idx}].requestItemId is required`);
+          if (item.unitPrice == null || isNaN(Number(item.unitPrice)) || Number(item.unitPrice) <= 0) errors.push(`items[${idx}].unitPrice must be a positive number`);
+          if (item.quantity == null || isNaN(Number(item.quantity)) || Number(item.quantity) <= 0) errors.push(`items[${idx}].quantity must be a positive number`);
+        });
+      }
+
+      if (validUntil && isNaN(Date.parse(validUntil))) errors.push("validUntil must be a valid date string");
+
+      if (errors.length > 0) {
+        return res.json({ valid: false, errors });
+      }
+
+      const supplierCompanies = await storage.listCompanies(req.organizationId!, { type: "supplier" });
+      if (supplierCompanies.length === 0) {
+        return res.json({ valid: false, errors: ["No supplier company found for your organization"] });
+      }
+
+      const request = await storage.getRequest(requestId);
+      if (!request) {
+        return res.json({ valid: false, errors: ["Request not found"] });
+      }
+      if (request.status !== "published") {
+        return res.json({ valid: false, errors: ["Request is not published"] });
+      }
+
+      return res.json({ valid: true });
+    } catch (error) {
+      console.error("Supplier proposal validate error:", error);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  app.post("/api/supplier/proposals", isAuthenticated, extractUserId, async (req: Request, res: Response) => {
+    try {
+      const { requestId, items, paymentTerms, validUntil, freightType, freightCost, remarks } = req.body;
+
+      if (!requestId || !items || !Array.isArray(items) || items.length === 0 || !paymentTerms || !validUntil || !freightType) {
+        return res.status(400).json({ error: "Missing required fields: requestId, items, paymentTerms, validUntil, freightType" });
+      }
+
+      if (!["cif", "fob"].includes(freightType)) {
+        return res.status(400).json({ error: "freightType must be 'cif' or 'fob'" });
+      }
+
+      const supplierCompanies = await storage.listCompanies(req.organizationId!, { type: "supplier" });
+      if (supplierCompanies.length === 0) {
+        return res.status(403).json({ error: "No supplier company found for your organization" });
+      }
+      const supplierCompany = supplierCompanies[0];
+
+      const request = await storage.getRequest(requestId);
+      if (!request) {
+        return res.status(404).json({ error: "Request not found" });
+      }
+      if (request.status !== "published") {
+        return res.status(400).json({ error: "Request is not published" });
+      }
+
+      const nanoid = Date.now().toString(36).slice(-6);
+      const year = new Date().getFullYear();
+      const code = `PROP-${year}-${nanoid}`;
+
+      let totalAmount = 0;
+      const parsedItems = items.map((item: any) => {
+        const unitPrice = Number(item.unitPrice);
+        const quantity = Number(item.quantity);
+        const totalPrice = unitPrice * quantity;
+        totalAmount += totalPrice;
+        return {
+          requestItemId: item.requestItemId,
+          unitPrice: unitPrice.toFixed(2),
+          quantity,
+          brandModel: item.brandModel || null,
+          leadTime: item.leadTime || null,
+          notes: item.notes || null,
+          totalPrice: totalPrice.toFixed(2),
+        };
+      });
+
+      let proposal = await storage.createProposal({
+        requestId,
+        companyId: supplierCompany.id,
+        submittedById: req.userId!,
+        code,
+        currency: "BRL",
+        paymentTerms,
+        validUntil: new Date(validUntil),
+        freightType,
+        freightCost: freightCost ? String(freightCost) : "0",
+        remarks: remarks || null,
+        totalAmount: totalAmount.toFixed(2),
+        status: "submitted",
+      });
+
+      const submitted = await storage.submitProposal(proposal.id);
+      if (submitted) proposal = submitted;
+
+      const createdItems = [];
+      for (const item of parsedItems) {
+        const created = await storage.createProposalItem({
+          proposalId: proposal.id,
+          ...item,
+        });
+        createdItems.push(created);
+      }
+
+      res.status(201).json({ ...proposal, items: createdItems });
+    } catch (error) {
+      console.error("Supplier proposal submission error:", error);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
   // ============ CART (RF-60 to RF-65) ============
   
   // GET /api/cart - Get all cart items for the current user with summary
