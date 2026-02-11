@@ -28,6 +28,13 @@ import {
   BookmarkPlus,
   RotateCcw,
   ArrowRightLeft,
+  Send,
+  Globe,
+  Lock,
+  Paperclip,
+  Upload,
+  Trash2,
+  Download,
 } from "lucide-react";
 import { requestsApi, requestTemplatesApi } from "@/lib/api";
 import RequestTransferDialog from "@/components/business-units/RequestTransferDialog";
@@ -44,13 +51,23 @@ interface RequestDetail {
   description?: string;
   type: string;
   status: string;
+  visibility?: string;
   costCenterId?: string;
   deadline?: string;
   desiredDeliveryDate?: string;
   deliveryLocation?: string;
+  publishedAt?: string;
   createdById: string;
   createdAt: string;
   updatedAt: string;
+}
+
+interface RequestAttachment {
+  id: string;
+  name: string;
+  size: number;
+  type: string;
+  uploadedAt: string;
 }
 
 function StatusBadge({ status }: { status: string }) {
@@ -105,6 +122,9 @@ export default function RequestDetailPage() {
   });
   const [reordering, setReordering] = useState(false);
   const [transferDialogOpen, setTransferDialogOpen] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [attachments, setAttachments] = useState<RequestAttachment[]>([]);
+  const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
     async function fetchRequest() {
@@ -210,7 +230,62 @@ export default function RequestDetailPage() {
     }
   }
 
+  async function handlePublish() {
+    if (!request || request.status !== "draft") return;
+    try {
+      setPublishing(true);
+      const published = await requestsApi.publish(request.id) as RequestDetail;
+      setRequest(published);
+      toast({
+        title: "Sucesso",
+        description: `Requisição ${request.code} publicada com sucesso.`,
+      });
+    } catch (err: any) {
+      console.error("Error publishing request:", err);
+      toast({
+        title: "Erro ao Publicar",
+        description: err.message || "Não foi possível publicar a requisição.",
+        variant: "destructive",
+      });
+    } finally {
+      setPublishing(false);
+    }
+  }
+
+  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    
+    const newAttachments: RequestAttachment[] = [];
+    for (const file of Array.from(files)) {
+      newAttachments.push({
+        id: crypto.randomUUID(),
+        name: file.name,
+        size: file.size,
+        type: file.type,
+        uploadedAt: new Date().toISOString(),
+      });
+    }
+    setAttachments(prev => [...prev, ...newAttachments]);
+    toast({
+      title: "Anexo adicionado",
+      description: `${files.length} arquivo(s) anexado(s) à requisição.`,
+    });
+    e.target.value = '';
+  }
+
+  function removeAttachment(id: string) {
+    setAttachments(prev => prev.filter(a => a.id !== id));
+  }
+
+  function formatFileSize(bytes: number) {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
   const isCompleted = request?.status === "closed" || request?.status === "approved";
+  const isDraft = request?.status === "draft";
 
   return (
     <div className="space-y-6">
@@ -233,7 +308,22 @@ export default function RequestDetailPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {!isCompleted && (
+          {isDraft && (
+            <Button
+              onClick={handlePublish}
+              disabled={publishing}
+              className="bg-[#3DDE59] hover:bg-[#35c550] text-white"
+              data-testid="button-publish"
+            >
+              {publishing ? (
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              ) : (
+                <Send className="h-4 w-4 mr-2" />
+              )}
+              Publicar
+            </Button>
+          )}
+          {!isCompleted && !isDraft && (
             <Button
               variant="outline"
               onClick={() => setTransferDialogOpen(true)}
@@ -276,6 +366,21 @@ export default function RequestDetailPage() {
           <Badge variant="secondary" className="uppercase text-xs">
             {request.type}
           </Badge>
+          {request.visibility && (
+            <Badge 
+              variant="secondary" 
+              className={request.visibility === "public" 
+                ? "bg-emerald-100 text-emerald-700" 
+                : "bg-orange-100 text-orange-700"
+              }
+              data-testid="badge-visibility"
+            >
+              {request.visibility === "public" 
+                ? <><Globe className="h-3 w-3 mr-1 inline" />Aberta</> 
+                : <><Lock className="h-3 w-3 mr-1 inline" />Privada</>
+              }
+            </Badge>
+          )}
         </div>
       </div>
 
@@ -292,6 +397,10 @@ export default function RequestDetailPage() {
           <TabsTrigger value="proposals" className="gap-2">
             <Users className="h-4 w-4" />
             Propostas
+          </TabsTrigger>
+          <TabsTrigger value="attachments" className="gap-2" data-testid="tab-attachments">
+            <Paperclip className="h-4 w-4" />
+            Anexos {attachments.length > 0 && <Badge variant="secondary" className="ml-1 h-5 px-1.5">{attachments.length}</Badge>}
           </TabsTrigger>
           <TabsTrigger value="chat" className="gap-2" data-testid="tab-chat">
             <MessageSquare className="h-4 w-4" />
@@ -325,13 +434,24 @@ export default function RequestDetailPage() {
                 <p className="text-sm">{request.costCenterId || "N/A"}</p>
               </div>
               {request.deadline && (
-                <div className="space-y-1">
+                <div className="space-y-1" data-testid="detail-deadline">
                   <label className="text-xs text-muted-foreground flex items-center gap-1">
                     <Clock className="h-3 w-3" />
                     Prazo de Propostas
                   </label>
-                  <p className="text-sm">
+                  <p className="text-sm font-medium">
                     {format(new Date(request.deadline), "dd/MM/yyyy")}
+                  </p>
+                </div>
+              )}
+              {request.publishedAt && (
+                <div className="space-y-1" data-testid="detail-published-at">
+                  <label className="text-xs text-muted-foreground flex items-center gap-1">
+                    <Send className="h-3 w-3" />
+                    Publicado em
+                  </label>
+                  <p className="text-sm font-medium">
+                    {format(new Date(request.publishedAt), "dd/MM/yyyy 'às' HH:mm")}
                   </p>
                 </div>
               )}
@@ -389,6 +509,68 @@ export default function RequestDetailPage() {
               <p className="text-muted-foreground text-sm text-center py-8">
                 Nenhuma proposta recebida ainda
               </p>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="attachments" data-testid="attachments-tab-content">
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle>Anexos da Requisição</CardTitle>
+                  <CardDescription>Documentos, especificações e NDAs anexados</CardDescription>
+                </div>
+                <div>
+                  <input
+                    type="file"
+                    id="file-upload"
+                    className="hidden"
+                    multiple
+                    accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg"
+                    onChange={handleFileUpload}
+                    data-testid="input-file-upload"
+                  />
+                  <Button
+                    variant="outline"
+                    onClick={() => document.getElementById('file-upload')?.click()}
+                    data-testid="button-upload-attachment"
+                  >
+                    <Upload className="h-4 w-4 mr-2" />
+                    Anexar Arquivo
+                  </Button>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {attachments.length === 0 ? (
+                <div className="text-center py-8 border-2 border-dashed rounded-lg" data-testid="empty-attachments">
+                  <Paperclip className="h-8 w-8 mx-auto text-muted-foreground mb-2" />
+                  <p className="text-muted-foreground text-sm">Nenhum anexo adicionado.</p>
+                  <p className="text-xs text-muted-foreground mt-1">Clique em "Anexar Arquivo" para adicionar documentos.</p>
+                </div>
+              ) : (
+                <div className="space-y-2" data-testid="attachments-list">
+                  {attachments.map((att) => (
+                    <div key={att.id} className="flex items-center justify-between border rounded-lg p-3 hover:bg-gray-50" data-testid={`attachment-${att.id}`}>
+                      <div className="flex items-center gap-3">
+                        <div className="h-8 w-8 bg-blue-50 rounded-full flex items-center justify-center text-blue-500">
+                          <FileText className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <p className="text-sm font-medium">{att.name}</p>
+                          <p className="text-xs text-muted-foreground">{formatFileSize(att.size)} • {format(new Date(att.uploadedAt), "dd/MM/yyyy HH:mm")}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-red-500 hover:text-red-700" onClick={() => removeAttachment(att.id)}>
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
