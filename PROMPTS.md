@@ -1402,6 +1402,29 @@ auth_users, sessions
 - `shared/schema.ts` — tabela idempotency_keys
 - `API_REFERENCE.md` — inventário completo de 277 endpoints
 
+### 14. Widget Embarcável (RF-52 a RF-54)
+**Data:** 2026-02-11  
+**Prompt:** "Implementar widget embarcável para exibir concorrências públicas em sites externos"
+
+**Decisões tomadas:**
+- API pública sem autenticação (GET /api/widget/tenders/:orgId, GET /api/widget/config/:orgId) com CORS headers
+- embed.js usa Shadow DOM para isolamento de estilos, com auto-refresh configurável
+- Script aceita data attributes: org-id, primary-color, accent-color, max-items, show-deadline, show-value, refresh, container
+- Página admin com 3 abas: Configuração (cores, opções), Código (snippet copiável), Preview (renderização React)
+- Preview usa fetch direto + React rendering ao invés de iframe (evita problemas de CORS com srcdoc null origin)
+- Widget filtra apenas requests com status=published e visibility=public
+
+**Arquivos alterados/criados:**
+- `client/public/embed.js` — script embarcável com Shadow DOM
+- `client/src/pages/admin/AdminWidgetPage.tsx` — página admin de configuração
+- `server/routes.ts` — endpoints públicos do widget (tenders + config)
+- `client/src/App.tsx` — rota /admin/widget e sidebar
+- `client/src/components/layout/MainLayout.tsx` — link no sidebar
+
+**Próximos passos / Riscos:**
+- Implementar personalização de logo no widget
+- Adicionar analytics de cliques no widget
+
 ## Formato para Novos Registros
 
 ```markdown
