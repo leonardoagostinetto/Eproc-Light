@@ -1687,3 +1687,27 @@ auth_users, sessions
 **Próximos passos:**
 - Criar página de detalhe do pedido (/orders/:id)
 - Adicionar navegação "Pedidos" no menu lateral do comprador
+
+---
+
+## Prompt 22 — Correções E2E: Reorder, Favorites Field Mapping
+**Data:** 11/02/2026
+
+**Prompt:** Corrigir bugs identificados nos testes E2E: reorder com req.body undefined, mapeamento de campos nos favoritos
+
+**Decisões tomadas:**
+- Reorder endpoint (`POST /api/reorder/from-request/:id`): adicionado `const body = req.body || {}` para evitar TypeError quando POST é chamado sem body
+- Favorites: mapeamento bidirecional de campos entre frontend (name, description, category, quantity, targetPrice) e backend (productName, notes, productCategory, defaultQuantity, lastKnownPrice) nos endpoints GET detail e PUT update
+- Items retornados no GET /api/favorite-lists/:id agora incluem campos mapeados
+
+**Arquivos alterados:**
+- `server/routes.ts`: fix req.body undefined no reorder, mapeamento de campos no GET detail e PUT update de favorite list items
+
+**Resultados de testes E2E:**
+- CT-IMPORT: Upload CSV 4 linhas (2 válidas, 2 inválidas), validação, importação ✅
+- CT-FAV: Criação lista, adição item, compartilhamento ✅
+- CT-REORDER: "Comprar Novamente" cria rascunho com sucesso ✅
+
+**Próximos passos:**
+- Implementar módulos restantes (RF-97+)
+- Criar página de detalhe do pedido (/orders/:id)
