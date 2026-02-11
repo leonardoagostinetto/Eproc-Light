@@ -1240,6 +1240,40 @@ auth_users, sessions
 **Arquivos alterados/criados:**
 - Nenhum — testes de validação apenas
 
+### 32. Verificação — Arquivamento e Controle de Acesso ao Chat (RF-38, RF-39)
+**Data:** 2026-02-11  
+**Prompt:** "Verificar arquivamento de registros por no mínimo 3 anos e controle de acesso granular às conversas"
+
+**Resultado da análise:**
+
+**1. Política de Retenção (RF-38) — PARCIALMENTE IMPLEMENTADO:**
+- Schema preparado: tabela `chat_channels` possui campos `archivedAt` (timestamp) e `retentionYears` (integer, default 3)
+- Campo `status` suporta "active", "archived", "closed"
+- **Gap identificado:** Não existe lógica de enforcement no backend (routes.ts) que:
+  - Impeça exclusão de mensagens dentro do período de retenção
+  - Execute arquivamento automático de canais após encerramento
+  - Exporte mensagens para arquivo permanente
+  - Aplique rotação ou purge baseado em retentionYears
+- Mensagens ficam no banco indefinidamente (sem TTL ou purge), o que na prática garante retenção > 3 anos, mas sem controle formal
+
+**2. Controle de Acesso Granular (RF-39) — IMPLEMENTADO:**
+- `checkChannelAccess()`: verifica se usuário é admin da org OU participante do canal
+- Roles de participante: admin, moderator, participant, view_only
+- Permissões granulares: `canPost` (enviar mensagens), `canMention` (mencionar)
+- Org admins têm acesso automático a todos os canais
+- Canais por tipo: internal (restrito), external (aberto), supplier_specific (fornecedor)
+- Soft-delete de mensagens (isDeleted + deletedAt) preserva histórico
+- Apenas remetente pode editar/excluir próprias mensagens
+- Multi-área via campo `department` em participantes
+
+**Gaps documentados:**
+- Falta job/cron de arquivamento automático baseado em retentionYears
+- Falta endpoint de exportação de histórico de chat para compliance
+- Falta bloqueio de exclusão de mensagens dentro do período de retenção
+
+**Arquivos alterados/criados:**
+- Nenhum — análise de código apenas
+
 ## Formato para Novos Registros
 
 ```markdown
