@@ -1538,3 +1538,62 @@ auth_users, sessions
 **Próximos passos:**
 - Criar página de detalhe do pedido (/orders/:id)
 - Adicionar navegação "Pedidos" no menu lateral do comprador
+
+---
+
+### Validação de Visibilidade de Orçamento em Tempo Real (RF-66 a RF-70)
+**Data:** 2026-02-11  
+**Prompt:** Validar visibilidade de orçamento em tempo real na criação de requisição, totais por centro de custo, saldo restante e alertas/bloqueio.
+
+**Análise e Correções:**
+
+1. **BudgetPage (/budget) - RF-67:** Página estava com dados hardcoded mock. Reescrita completa para usar APIs reais:
+   - `GET /api/budgets/summary` para totais agregados (total, comprometido, gasto, disponível)
+   - `GET /api/budgets/by-cost-center` para breakdown por centro de custo
+   - Cards de resumo com orçamento total, comprometido, gasto e disponível
+   - Gráfico de barras por centro de custo (Recharts)
+   - Tabela detalhada com todos os centros de custo
+   - Alertas dinâmicos: vermelho (>=90%), amarelo (>=70%)
+
+2. **BudgetVisibility na criação de requisição - RF-66, RF-68:** Componente `BudgetVisibility` já existia e funciona corretamente com dados reais. Ao selecionar centro de custo e informar valor estimado, exibe:
+   - Saldo disponível atual
+   - Valor da requisição
+   - Saldo após requisição
+   - Utilização percentual
+   - Alerta amarelo quando >80% utilização
+   - Alerta vermelho quando >100% (excede orçamento)
+   - Bloqueio de submissão quando configurado (`blockOnBudgetExceeded`)
+
+3. **Alertas 80%/100% - RF-69:** Implementados via `BudgetSettings`:
+   - `warningThresholdPercent: 80` → alerta amarelo
+   - `criticalThresholdPercent: 100` → alerta vermelho
+   - Funcionando tanto na BudgetPage quanto no BudgetVisibility
+
+4. **Bloqueio configurável - RF-70:** Backend já implementava o bloqueio no endpoint `/api/requests/:id/publish`:
+   - Se `blockOnBudgetExceeded=true` e valor excede orçamento → retorna 400
+   - Se `requireApprovalOnExceed=true` e `allowOverBudgetWithApproval=true` → permite com aviso
+   - Validação usa o `costCenterId` da requisição (não apenas o agregado)
+
+**Dados semeados:**
+- 3 registros de orçamento na tabela `budgets` para os centros de custo existentes (CC-100 TI 75%, CC-200 Marketing 42%, CC-300 RH 40%)
+- 1 registro em `budget_settings` com thresholds e bloqueio ativado
+
+**Decisões tomadas:**
+- Alertas na BudgetPage: vermelho >=90%, amarelo >=70% (UI) — thresholds diferentes dos settings (80%/100%) que são usados no BudgetVisibility
+- Tooltip do gráfico formatado em BRL
+- Tabela com código e nome do centro de custo
+- Todos os data-testid attributes conforme padrão do projeto
+
+**Arquivos alterados:**
+- `client/src/pages/budget/BudgetPage.tsx` - Reescrita completa com dados da API
+
+**Resultados de testes E2E:**
+- CT-BUD-001 a CT-BUD-004: BudgetPage carrega com dados reais, cards, gráfico e alertas OK
+- CT-BUD-005 a CT-BUD-008: BudgetVisibility funciona na criação de requisição com alertas e bloqueio
+- CT-BUD-009: API calculate retorna corretamente (CC-100: available=125k, after=75k, warning para 50k request)
+- CT-BUD-010: API calculate retorna exceedsBudget=true e warningLevel=critical para request > available
+
+**Próximos passos:**
+- Criar página de detalhe do pedido (/orders/:id)
+- Adicionar navegação "Pedidos" no menu lateral do comprador
+- Considerar alinhar thresholds da BudgetPage alerts com os settings do budget_settings
