@@ -177,6 +177,9 @@ import {
   passwordResetTokens,
   type PasswordResetToken,
   type InsertPasswordResetToken,
+  requestAttachments,
+  type RequestAttachment,
+  type InsertRequestAttachment,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql, asc, ilike, gte, lte, or } from "drizzle-orm";
@@ -215,6 +218,11 @@ export interface IStorage {
   listRequests(organizationId: string, filters?: { status?: string; createdById?: string }): Promise<Request[]>;
   updateRequest(id: string, updates: Partial<InsertRequest>): Promise<Request | undefined>;
   publishRequest(id: string): Promise<Request | undefined>;
+
+  // ============ REQUEST ATTACHMENTS ============
+  createRequestAttachment(attachment: InsertRequestAttachment): Promise<RequestAttachment>;
+  listRequestAttachments(requestId: string): Promise<RequestAttachment[]>;
+  deleteRequestAttachment(id: string): Promise<boolean>;
   
   // ============ REQUEST ITEMS ============
   getRequestItem(id: number): Promise<RequestItem | undefined>;
@@ -789,6 +797,21 @@ export class DatabaseStorage implements IStorage {
       .where(eq(requests.id, id))
       .returning();
     return request || undefined;
+  }
+
+  // ============ REQUEST ATTACHMENTS ============
+  async createRequestAttachment(attachment: InsertRequestAttachment): Promise<RequestAttachment> {
+    const [result] = await db.insert(requestAttachments).values(attachment).returning();
+    return result;
+  }
+
+  async listRequestAttachments(requestId: string): Promise<RequestAttachment[]> {
+    return db.select().from(requestAttachments).where(eq(requestAttachments.requestId, requestId)).orderBy(requestAttachments.createdAt);
+  }
+
+  async deleteRequestAttachment(id: string): Promise<boolean> {
+    const result = await db.delete(requestAttachments).where(eq(requestAttachments.id, id)).returning();
+    return result.length > 0;
   }
 
   // ============ REQUEST ITEMS ============

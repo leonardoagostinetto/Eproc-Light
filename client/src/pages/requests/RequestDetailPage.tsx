@@ -36,7 +36,7 @@ import {
   Trash2,
   Download,
 } from "lucide-react";
-import { requestsApi, requestTemplatesApi } from "@/lib/api";
+import { requestsApi, requestTemplatesApi, attachmentsApi } from "@/lib/api";
 import RequestTransferDialog from "@/components/business-units/RequestTransferDialog";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
@@ -64,10 +64,13 @@ interface RequestDetail {
 
 interface RequestAttachment {
   id: string;
-  name: string;
-  size: number;
-  type: string;
-  uploadedAt: string;
+  requestId: string;
+  fileName: string;
+  fileSize: number;
+  mimeType: string | null;
+  storagePath: string;
+  uploadedBy: string;
+  createdAt: string;
 }
 
 function StatusBadge({ status }: { status: string }) {
@@ -143,6 +146,19 @@ export default function RequestDetailPage() {
     }
 
     fetchRequest();
+  }, [requestId]);
+
+  useEffect(() => {
+    async function fetchAttachments() {
+      if (!requestId) return;
+      try {
+        const data = await attachmentsApi.list(requestId);
+        setAttachments(data);
+      } catch (err) {
+        console.error("Error fetching attachments:", err);
+      }
+    }
+    fetchAttachments();
   }, [requestId]);
 
   if (loading) {
@@ -255,27 +271,66 @@ export default function RequestDetailPage() {
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const files = e.target.files;
     if (!files || files.length === 0) return;
-    
-    const newAttachments: RequestAttachment[] = [];
-    for (const file of Array.from(files)) {
-      newAttachments.push({
-        id: crypto.randomUUID(),
-        name: file.name,
-        size: file.size,
-        type: file.type,
-        uploadedAt: new Date().toISOString(),
+
+    setUploading(true);
+    try {
+      for (const file of Array.from(files)) {
+        const { uploadURL, storagePath } = await attachmentsApi.getUploadUrl(requestId, {
+          fileName: file.name,
+          fileSize: file.size,
+          mimeType: file.type,
+        });
+
+        await fetch(uploadURL, {
+          method: "PUT",
+          body: file,
+          headers: {
+            "Content-Type": file.type || "application/octet-stream",
+          },
+        });
+
+        const attachment = await attachmentsApi.save(requestId, {
+          fileName: file.name,
+          fileSize: file.size,
+          mimeType: file.type,
+          storagePath,
+        });
+
+        setAttachments(prev => [...prev, attachment]);
+      }
+      toast({
+        title: "Anexo adicionado",
+        description: `${files.length} arquivo(s) enviado(s) com sucesso.`,
       });
+    } catch (err: any) {
+      console.error("Error uploading file:", err);
+      toast({
+        title: "Erro no upload",
+        description: err.message || "Não foi possível enviar o arquivo.",
+        variant: "destructive",
+      });
+    } finally {
+      setUploading(false);
+      e.target.value = '';
     }
-    setAttachments(prev => [...prev, ...newAttachments]);
-    toast({
-      title: "Anexo adicionado",
-      description: `${files.length} arquivo(s) anexado(s) à requisição.`,
-    });
-    e.target.value = '';
   }
 
-  function removeAttachment(id: string) {
-    setAttachments(prev => prev.filter(a => a.id !== id));
+  async function removeAttachment(id: string) {
+    try {
+      await attachmentsApi.remove(requestId, id);
+      setAttachments(prev => prev.filter(a => a.id !== id));
+      toast({
+        title: "Anexo removido",
+        description: "O anexo foi removido com sucesso.",
+      });
+    } catch (err: any) {
+      console.error("Error removing attachment:", err);
+      toast({
+        title: "Erro",
+        description: err.message || "Não foi possível remover o anexo.",
+        variant: "destructive",
+      });
+    }
   }
 
   function formatFileSize(bytes: number) {
@@ -534,10 +589,15 @@ export default function RequestDetailPage() {
                   <Button
                     variant="outline"
                     onClick={() => document.getElementById('file-upload')?.click()}
+                    disabled={uploading}
                     data-testid="button-upload-attachment"
                   >
-                    <Upload className="h-4 w-4 mr-2" />
-                    Anexar Arquivo
+                    {uploading ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <Upload className="h-4 w-4 mr-2" />
+                    )}
+                    {uploading ? "Enviando..." : "Anexar Arquivo"}
                   </Button>
                 </div>
               </div>
@@ -558,11 +618,16 @@ export default function RequestDetailPage() {
                           <FileText className="h-4 w-4" />
                         </div>
                         <div>
-                          <p className="text-sm font-medium">{att.name}</p>
-                          <p className="text-xs text-muted-foreground">{formatFileSize(att.size)} • {format(new Date(att.uploadedAt), "dd/MM/yyyy HH:mm")}</p>
+                          <p className="text-sm font-medium">{att.fileName}</p>
+                          <p className="text-xs text-muted-foreground">{formatFileSize(att.fileSize)} • {format(new Date(att.createdAt), "dd/MM/yyyy HH:mm")}</p>
                         </div>
                       </div>
                       <div className="flex items-center gap-1">
+                        <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
+                          <a href={att.storagePath} target="_blank" rel="noopener noreferrer" data-testid={`download-attachment-${att.id}`}>
+                            <Download className="h-4 w-4" />
+                          </a>
+                        </Button>
                         <Button variant="ghost" size="icon" className="h-8 w-8 text-red-500 hover:text-red-700" onClick={() => removeAttachment(att.id)}>
                           <Trash2 className="h-4 w-4" />
                         </Button>

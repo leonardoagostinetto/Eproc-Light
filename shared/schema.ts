@@ -1676,3 +1676,19 @@ export const helpFeedback = pgTable("help_feedback", {
 export const insertHelpFeedbackSchema = createInsertSchema(helpFeedback).omit({ id: true, createdAt: true });
 export type InsertHelpFeedback = z.infer<typeof insertHelpFeedbackSchema>;
 export type HelpFeedback = typeof helpFeedback.$inferSelect;
+
+// ============ REQUEST ATTACHMENTS ============
+export const requestAttachments = pgTable("request_attachments", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  requestId: varchar("request_id", { length: 36 }).notNull(),
+  fileName: text("file_name").notNull(),
+  fileSize: integer("file_size").notNull(),
+  mimeType: varchar("mime_type", { length: 100 }),
+  storagePath: text("storage_path").notNull(),
+  uploadedBy: varchar("uploaded_by", { length: 36 }).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertRequestAttachmentSchema = createInsertSchema(requestAttachments).omit({ id: true, createdAt: true });
+export type InsertRequestAttachment = z.infer<typeof insertRequestAttachmentSchema>;
+export type RequestAttachment = typeof requestAttachments.$inferSelect;

@@ -1470,3 +1470,25 @@ export const catalogApi = {
       handleResponse<ApplicableDiscount[]>(res)
     ),
 };
+
+// ============ ATTACHMENTS ============
+export const attachmentsApi = {
+  getUploadUrl: (requestId: string, data: { fileName: string; fileSize: number; mimeType: string }) =>
+    apiFetch(`${API_BASE}/requests/${requestId}/attachments/upload-url`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    }).then((res) => handleResponse<{ uploadURL: string; storagePath: string }>(res)),
+  save: (requestId: string, data: { fileName: string; fileSize: number; mimeType: string; storagePath: string }) =>
+    apiFetch(`${API_BASE}/requests/${requestId}/attachments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    }).then((res) => handleResponse<any>(res)),
+  list: (requestId: string) =>
+    apiFetch(`${API_BASE}/requests/${requestId}/attachments`).then((res) => handleResponse<any[]>(res)),
+  remove: (requestId: string, attachmentId: string) =>
+    apiFetch(`${API_BASE}/requests/${requestId}/attachments/${attachmentId}`, {
+      method: "DELETE",
+    }).then((res) => handleResponse<any>(res)),
+};

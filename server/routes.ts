@@ -1170,6 +1170,93 @@ export async function registerRoutes(
     }
   });
 
+  // ============ REQUEST ATTACHMENTS ============
+  const attachmentStorageService = new ObjectStorageService();
+
+  async function validateRequestOwnership(req: any, res: any): Promise<boolean> {
+    const request = await storage.getRequest(req.params.id);
+    if (!request) {
+      res.status(404).json({ error: "Requisição não encontrada" });
+      return false;
+    }
+    if (request.organizationId !== req.organizationId) {
+      res.status(403).json({ error: "Sem permissão para acessar esta requisição" });
+      return false;
+    }
+    return true;
+  }
+
+  app.post("/api/requests/:id/attachments/upload-url", ...protectedRoute, async (req, res) => {
+    try {
+      if (!(await validateRequestOwnership(req, res))) return;
+
+      const { fileName } = req.body;
+      if (!fileName) {
+        return res.status(400).json({ error: "Nome do arquivo é obrigatório" });
+      }
+
+      const uploadURL = await attachmentStorageService.getObjectEntityUploadURL();
+      const storagePath = attachmentStorageService.normalizeObjectEntityPath(uploadURL);
+
+      res.json({ uploadURL, storagePath });
+    } catch (error) {
+      console.error("Error generating upload URL:", error);
+      res.status(500).json({ error: "Erro ao gerar URL de upload" });
+    }
+  });
+
+  app.post("/api/requests/:id/attachments", ...protectedRoute, async (req, res) => {
+    try {
+      if (!(await validateRequestOwnership(req, res))) return;
+
+      const { fileName, fileSize, mimeType, storagePath } = req.body;
+      if (!fileName || !storagePath) {
+        return res.status(400).json({ error: "fileName e storagePath são obrigatórios" });
+      }
+
+      const attachment = await storage.createRequestAttachment({
+        requestId: req.params.id,
+        fileName,
+        fileSize: fileSize || 0,
+        mimeType: mimeType || null,
+        storagePath,
+        uploadedBy: req.appUser?.id || req.userId || "",
+      });
+
+      res.json(attachment);
+    } catch (error) {
+      console.error("Error saving attachment:", error);
+      res.status(500).json({ error: "Erro ao salvar anexo" });
+    }
+  });
+
+  app.get("/api/requests/:id/attachments", ...protectedRoute, async (req, res) => {
+    try {
+      if (!(await validateRequestOwnership(req, res))) return;
+
+      const attachments = await storage.listRequestAttachments(req.params.id);
+      res.json(attachments);
+    } catch (error) {
+      console.error("Error listing attachments:", error);
+      res.status(500).json({ error: "Erro ao listar anexos" });
+    }
+  });
+
+  app.delete("/api/requests/:id/attachments/:attachmentId", ...protectedRoute, async (req, res) => {
+    try {
+      if (!(await validateRequestOwnership(req, res))) return;
+
+      const deleted = await storage.deleteRequestAttachment(req.params.attachmentId);
+      if (!deleted) {
+        return res.status(404).json({ error: "Anexo não encontrado" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting attachment:", error);
+      res.status(500).json({ error: "Erro ao remover anexo" });
+    }
+  });
+
   // ============ REQUEST ITEMS ============
   app.get("/api/requests/:requestId/items", [...protectedRoute, requirePermission('requests:read')], async (req: Request, res: Response) => {
     try {
