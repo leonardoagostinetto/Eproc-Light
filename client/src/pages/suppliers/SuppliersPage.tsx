@@ -60,8 +60,6 @@ import { formatCNPJ, BRAZILIAN_STATES } from "@shared/fiscal";
 import { companiesApi, questionnairesApi, type SupplierQuestionnaireAssignment } from "@/lib/api";
 import { Link } from "wouter";
 
-const DEMO_ORG_ID = "f99cef50-e6e8-477f-8b92-964a9de1d705";
-
 const FISCAL_REGIME_LABELS: Record<string, string> = {
   simples_nacional: "Simples Nacional",
   lucro_presumido: "Lucro Presumido",
@@ -217,7 +215,7 @@ export default function SuppliersPage() {
     try {
       setLoading(true);
       const [suppliersData, assignmentsData] = await Promise.all([
-        companiesApi.list(DEMO_ORG_ID, { type: "supplier" }),
+        companiesApi.list("", { type: "supplier" }),
         questionnairesApi.listAssignments().catch(() => [])
       ]);
       setSuppliers(suppliersData as any[]);
@@ -239,7 +237,6 @@ export default function SuppliersPage() {
     setIsSubmitting(true);
     try {
       await companiesApi.create({
-        organizationId: DEMO_ORG_ID,
         name: formData.name,
         type: "supplier",
         cnpj: formData.cnpj,
