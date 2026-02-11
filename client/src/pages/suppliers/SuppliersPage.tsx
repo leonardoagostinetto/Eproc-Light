@@ -19,6 +19,7 @@ import {
   Phone,
   CheckCircle2,
   ShieldAlert,
+  ShieldCheck,
   FileText,
   Info,
   ClipboardList,
@@ -334,6 +335,21 @@ export default function SuppliersPage() {
     return labels[type] || type;
   }
 
+  async function handleToggleVerified(supplierId: string, currentlyVerified: boolean) {
+    try {
+      const response = await fetch(`/api/companies/${supplierId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ verified: !currentlyVerified }),
+      });
+      if (!response.ok) throw new Error("Failed to update");
+      fetchSuppliersAndAssignments();
+    } catch (error) {
+      console.error("Error toggling verified:", error);
+    }
+  }
+
   function isExpiringSoon(expiresAt: string | null): boolean {
     if (!expiresAt) return false;
     const daysLeft = Math.ceil((new Date(expiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
@@ -546,6 +562,11 @@ export default function SuppliersPage() {
                           )}
                         </div>
                         <p className="text-sm text-muted-foreground">{supplier.category || "Sem categoria"}</p>
+                        {supplier.verified && (
+                          <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 gap-1" data-testid={`badge-verified-${supplier.id}`}>
+                            <CheckCircle2 className="h-3 w-3" /> Verificado
+                          </Badge>
+                        )}
                       </div>
                     </div>
                     <DropdownMenu>
@@ -570,6 +591,20 @@ export default function SuppliersPage() {
                         >
                           <FileCheck className="h-4 w-4 mr-2" />
                           Documentos
+                        </DropdownMenuItem>
+                        <DropdownMenuItem 
+                          onClick={() => handleToggleVerified(supplier.id, supplier.verified)}
+                          data-testid={`button-toggle-verified-${supplier.id}`}
+                        >
+                          {supplier.verified ? (
+                            <>
+                              <ShieldAlert className="h-4 w-4 mr-2" /> Remover Verificação
+                            </>
+                          ) : (
+                            <>
+                              <ShieldCheck className="h-4 w-4 mr-2" /> Verificar Fornecedor
+                            </>
+                          )}
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>

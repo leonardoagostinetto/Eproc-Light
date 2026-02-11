@@ -517,6 +517,26 @@ export async function registerRoutes(
         }
       }
 
+      // For supplier profiles, ensure a supplier company exists
+      if (profile.side === 'supplier') {
+        const existingCompanies = await storage.listCompanies(demoOrg.id, { type: "supplier" });
+        if (existingCompanies.length === 0) {
+          await storage.createCompany({
+            organizationId: demoOrg.id,
+            name: "Fornecedor Demo Ahlex",
+            type: "supplier",
+            cnpj: "11222333000181",
+            category: "Tecnologia",
+            email: profile.email,
+            phone: "+55 11 3000-0000",
+            location: "São Paulo, SP",
+            stateCode: "SP",
+            fiscalRegime: "simples_nacional",
+            status: "active",
+          });
+        }
+      }
+
       // Create a demo session (bypass OIDC)
       const session = req.session as any;
       session.demoLogin = true;
@@ -5046,18 +5066,26 @@ Determine a melhor estratégia de negociação.`;
         offset: offset ? parseInt(offset as string) : 0,
       });
       
-      const total = await storage.countPublishedOpportunities({
-        search: search as string,
-        category: category as string,
-        type: type as string,
-        region: region as string,
-        minVolume: minVolume ? parseInt(minVolume as string) : undefined,
-        maxVolume: maxVolume ? parseInt(maxVolume as string) : undefined,
+      const userId = (req as any).userId;
+      let supplierCompany: any = null;
+      if (userId) {
+        const user = await storage.getUser(userId);
+        if (user) {
+          const supplierCompanies = await storage.listCompanies(user.organizationId, { type: "supplier" });
+          supplierCompany = supplierCompanies[0];
+        }
+      }
+
+      const isVerified = supplierCompany?.verified === true;
+      const filteredOpportunities = opportunities.filter(opp => {
+        if (opp.visibility === "public") return true;
+        if (opp.visibility === "private" && isVerified) return true;
+        return false;
       });
       
       // Get items for each opportunity to calculate total volume and get categories
       const opportunitiesWithDetails = await Promise.all(
-        opportunities.map(async (opp) => {
+        filteredOpportunities.map(async (opp) => {
           const items = await storage.listRequestItems(opp.id);
           const totalVolume = items.reduce((sum, item) => sum + (item.quantity || 0), 0);
           const categories = Array.from(new Set(items.map(item => item.category).filter(Boolean)));
@@ -5077,7 +5105,7 @@ Determine a melhor estratégia de negociação.`;
       
       res.json({
         opportunities: opportunitiesWithDetails,
-        total,
+        total: filteredOpportunities.length,
         limit: limit ? parseInt(limit as string) : 20,
         offset: offset ? parseInt(offset as string) : 0,
       });
@@ -5195,7 +5223,46 @@ Determine a melhor estratégia de negociação.`;
       res.status(500).json({ error: "Falha ao atualizar preferências de alerta" });
     }
   });
-  
+
+  app.get("/api/supplier/my-company", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      if (!req.organizationId) return res.status(401).json({ error: "Not authenticated" });
+
+      const supplierCompanies = await storage.listCompanies(req.organizationId, { type: "supplier" });
+      const primaryCompany = supplierCompanies[0];
+
+      if (!primaryCompany) {
+        return res.status(404).json({ error: "No supplier company found" });
+      }
+
+      res.json(primaryCompany);
+    } catch (error) {
+      console.error("Error fetching supplier company:", error);
+      res.status(500).json({ error: "Failed to fetch company profile" });
+    }
+  });
+
+  app.patch("/api/supplier/my-company", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      if (!req.organizationId) return res.status(401).json({ error: "Not authenticated" });
+
+      const supplierCompanies = await storage.listCompanies(req.organizationId!, { type: "supplier" });
+      const primaryCompany = supplierCompanies[0];
+
+      if (!primaryCompany) {
+        return res.status(404).json({ error: "No supplier company found" });
+      }
+
+      const { id, organizationId, verified, type, createdAt, ...allowedUpdates } = req.body;
+
+      const updated = await storage.updateCompany(primaryCompany.id, allowedUpdates);
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating supplier company:", error);
+      res.status(500).json({ error: "Failed to update company profile" });
+    }
+  });
+
   // Supplier Dashboard Metrics
   app.get("/api/supplier/metrics", isAuthenticated, async (req: Request, res: Response) => {
     try {

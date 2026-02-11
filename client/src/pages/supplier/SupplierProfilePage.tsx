@@ -21,10 +21,14 @@ import {
   ClipboardList,
   Calendar,
   ExternalLink,
-  XCircle
+  XCircle,
+  Loader2,
+  Save,
+  FileText
 } from "lucide-react";
 import { Link } from "wouter";
 import { questionnairesApi, type SupplierQuestionnaireAssignment } from "@/lib/api";
+import { useToast } from "@/hooks/use-toast";
 
 const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
   pending: { label: "Pendente", className: "bg-gray-100 text-gray-700 border-gray-200" },
@@ -42,18 +46,85 @@ function formatDate(date: string | undefined): string {
   return new Date(date).toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" });
 }
 
+function formatCNPJ(cnpj: string | undefined | null): string {
+  if (!cnpj) return "-";
+  const digits = cnpj.replace(/\D/g, "");
+  if (digits.length !== 14) return cnpj;
+  return `${digits.slice(0,2)}.${digits.slice(2,5)}.${digits.slice(5,8)}/${digits.slice(8,12)}-${digits.slice(12)}`;
+}
+
 export default function SupplierProfilePage() {
+  const { toast } = useToast();
   const [assignments, setAssignments] = useState<SupplierQuestionnaireAssignment[]>([]);
   const [loading, setLoading] = useState(true);
+  const [company, setCompany] = useState<any>(null);
+  const [loadingCompany, setLoadingCompany] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [editForm, setEditForm] = useState({
+    name: "",
+    email: "",
+    phone: "",
+    location: "",
+    category: "",
+    stateCode: "",
+    inscricaoEstadual: "",
+  });
 
   useEffect(() => {
+    fetchCompany();
     fetchAssignments();
   }, []);
+
+  async function fetchCompany() {
+    try {
+      setLoadingCompany(true);
+      const response = await fetch("/api/supplier/my-company", { credentials: "include" });
+      if (response.ok) {
+        const data = await response.json();
+        setCompany(data);
+        setEditForm({
+          name: data.name || "",
+          email: data.email || "",
+          phone: data.phone || "",
+          location: data.location || "",
+          category: data.category || "",
+          stateCode: data.stateCode || "",
+          inscricaoEstadual: data.inscricaoEstadual || "",
+        });
+      }
+    } catch (error) {
+      console.error("Error fetching company:", error);
+    } finally {
+      setLoadingCompany(false);
+    }
+  }
+
+  async function handleSave() {
+    try {
+      setSaving(true);
+      const response = await fetch("/api/supplier/my-company", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(editForm),
+      });
+      if (response.ok) {
+        const updated = await response.json();
+        setCompany(updated);
+        toast({ title: "Sucesso", description: "Perfil atualizado com sucesso" });
+      } else {
+        throw new Error("Failed to save");
+      }
+    } catch (error) {
+      toast({ title: "Erro", description: "Falha ao salvar alterações", variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function fetchAssignments() {
     try {
       setLoading(true);
-      // Fetch all assignments for the organization - backend filters by orgId from session
       const data = await questionnairesApi.listAssignments().catch(() => []);
       setAssignments(data);
     } catch (error) {
@@ -68,7 +139,6 @@ export default function SupplierProfilePage() {
       return { label: "Não Qualificado", progress: 0, className: "bg-gray-100" };
     }
 
-    // Check for approved/rejected statuses (final states)
     const approved = assignments.filter(a => a.status === "approved");
     const rejected = assignments.filter(a => a.status === "rejected");
     
@@ -92,7 +162,6 @@ export default function SupplierProfilePage() {
       return { label: "Reprovado", progress: percentage, className: "bg-red-500" };
     }
 
-    // Check for reviewed status (scored but not yet approved/rejected)
     const reviewed = assignments.filter(a => a.status === "reviewed" || a.status === "under_review");
     if (reviewed.length > 0) {
       const latestReviewed = reviewed.sort((a, b) => 
@@ -125,6 +194,25 @@ export default function SupplierProfilePage() {
 
   const overallStatus = getOverallQualificationStatus();
 
+  if (loadingCompany) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <Loader2 className="h-8 w-8 animate-spin text-[#003467]" />
+      </div>
+    );
+  }
+
+  if (!company) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[400px] text-muted-foreground">
+        <Building2 className="h-12 w-12 mb-3 opacity-50" />
+        <p>Nenhuma empresa fornecedora encontrada</p>
+      </div>
+    );
+  }
+
+  const initials = (company.name || "").slice(0, 2).toUpperCase();
+
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
       <div className="flex justify-between items-start">
@@ -134,24 +222,36 @@ export default function SupplierProfilePage() {
         </div>
         <div className="flex gap-3">
            <Button variant="outline">Pré-visualizar Perfil</Button>
-           <Button className="bg-[#3DDE59] text-[#003467] font-bold hover:bg-[#32c94d]">Salvar Alterações</Button>
+           <Button 
+             className="bg-[#3DDE59] text-[#003467] font-bold hover:bg-[#32c94d]"
+             onClick={handleSave}
+             disabled={saving}
+             data-testid="button-save-profile"
+           >
+             {saving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
+             Salvar Alterações
+           </Button>
         </div>
       </div>
 
       <div className="flex items-center gap-6 p-6 bg-white rounded-lg shadow-sm border border-gray-100">
          <div className="h-24 w-24 rounded-lg bg-gray-100 flex items-center justify-center text-3xl font-bold text-[#003467] border-2 border-dashed border-gray-300">
-            TC
+            {initials}
          </div>
          <div className="flex-1">
-            <h2 className="text-2xl font-bold text-[#003467]">TechCorp Inc.</h2>
+            <h2 className="text-2xl font-bold text-[#003467]" data-testid="text-company-name">{company.name}</h2>
             <div className="flex items-center gap-2 mt-1">
-               <Badge className="bg-[#3DDE59] text-[#003467] hover:bg-[#3DDE59]">Homologado</Badge>
-               <span className="text-sm text-muted-foreground">CNPJ: 12.345.678/0001-90</span>
+               {company.verified ? (
+                 <Badge className="bg-[#3DDE59] text-[#003467] hover:bg-[#3DDE59]">Verificado</Badge>
+               ) : (
+                 <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100">Pendente Verificação</Badge>
+               )}
+               <span className="text-sm text-muted-foreground">CNPJ: {formatCNPJ(company.cnpj)}</span>
             </div>
          </div>
          <div className="text-right text-sm">
             <div className="font-medium text-[#003467]">Data de Cadastro</div>
-            <div className="text-muted-foreground">15 Jan 2024</div>
+            <div className="text-muted-foreground">{formatDate(company.createdAt)}</div>
          </div>
       </div>
 
@@ -173,28 +273,48 @@ export default function SupplierProfilePage() {
                     <Label>Nome Fantasia</Label>
                     <div className="relative">
                        <Building2 className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                       <Input defaultValue="TechCorp Inc." className="pl-9" />
+                       <Input 
+                         value={editForm.name} 
+                         onChange={(e) => setEditForm(f => ({ ...f, name: e.target.value }))}
+                         className="pl-9" 
+                         data-testid="input-company-name"
+                       />
                     </div>
                  </div>
                  <div className="space-y-2">
-                    <Label>Website</Label>
+                    <Label>Categoria</Label>
                     <div className="relative">
                        <Globe className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                       <Input defaultValue="https://techcorp.com" className="pl-9" />
+                       <Input 
+                         value={editForm.category} 
+                         onChange={(e) => setEditForm(f => ({ ...f, category: e.target.value }))}
+                         className="pl-9" 
+                         data-testid="input-company-category"
+                       />
                     </div>
                  </div>
                  <div className="space-y-2">
                     <Label>Email Comercial</Label>
                     <div className="relative">
                        <Mail className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                       <Input defaultValue="sales@techcorp.com" className="pl-9" />
+                       <Input 
+                         value={editForm.email} 
+                         onChange={(e) => setEditForm(f => ({ ...f, email: e.target.value }))}
+                         className="pl-9" 
+                         data-testid="input-company-email"
+                       />
                     </div>
                  </div>
                  <div className="space-y-2">
                     <Label>Telefone</Label>
                     <div className="relative">
                        <Phone className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                       <Input defaultValue="+55 11 3000-0000" className="pl-9" />
+                       <Input 
+                         value={editForm.phone} 
+                         onChange={(e) => setEditForm(f => ({ ...f, phone: e.target.value }))}
+                         className="pl-9" 
+                         data-testid="input-company-phone"
+                       />
                     </div>
                  </div>
               </CardContent>
@@ -206,19 +326,32 @@ export default function SupplierProfilePage() {
               </CardHeader>
               <CardContent className="grid md:grid-cols-2 gap-6">
                  <div className="space-y-2 md:col-span-2">
-                    <Label>Logradouro</Label>
+                    <Label>Localização</Label>
                     <div className="relative">
                        <MapPin className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                       <Input defaultValue="Av. Paulista, 1000 - Conj 12" className="pl-9" />
+                       <Input 
+                         value={editForm.location} 
+                         onChange={(e) => setEditForm(f => ({ ...f, location: e.target.value }))}
+                         className="pl-9" 
+                         data-testid="input-company-location"
+                       />
                     </div>
                  </div>
                  <div className="space-y-2">
-                    <Label>Cidade</Label>
-                    <Input defaultValue="São Paulo" />
+                    <Label>Estado (UF)</Label>
+                    <Input 
+                      value={editForm.stateCode} 
+                      onChange={(e) => setEditForm(f => ({ ...f, stateCode: e.target.value }))}
+                      data-testid="input-company-state"
+                    />
                  </div>
                  <div className="space-y-2">
-                    <Label>Estado</Label>
-                    <Input defaultValue="SP" />
+                    <Label>Inscrição Estadual</Label>
+                    <Input 
+                      value={editForm.inscricaoEstadual} 
+                      onChange={(e) => setEditForm(f => ({ ...f, inscricaoEstadual: e.target.value }))}
+                      data-testid="input-company-ie"
+                    />
                  </div>
               </CardContent>
            </Card>
@@ -228,51 +361,43 @@ export default function SupplierProfilePage() {
            <Card className="border-none shadow-sm">
               <CardHeader>
                  <CardTitle>Documentos Regulatórios</CardTitle>
-                 <CardDescription>Mantenha suas certidões atualizadas para participar de concorrências.</CardDescription>
+                 <CardDescription>Gerencie certidões, licenças e documentos de conformidade.</CardDescription>
               </CardHeader>
-              <CardContent className="space-y-4">
-                 
-                 {/* Valid Doc */}
-                 <div className="flex items-center justify-between p-4 border rounded-lg bg-emerald-50/50 border-emerald-100">
-                    <div className="flex items-center gap-4">
-                       <div className="p-2 bg-emerald-100 rounded-full text-emerald-600">
-                          <CheckCircle2 className="h-5 w-5" />
-                       </div>
-                       <div>
-                          <div className="font-bold text-[#003467]">Contrato Social Atualizado</div>
-                          <div className="text-xs text-muted-foreground">Vencimento: Indeterminado • Validado em 15/01/2026</div>
-                       </div>
-                    </div>
-                    <div className="flex gap-2">
-                       <Button variant="ghost" size="icon"><Download className="h-4 w-4" /></Button>
-                    </div>
-                 </div>
+              <CardContent className="text-center py-8">
+                 <FileCheck className="h-12 w-12 mx-auto mb-3 text-muted-foreground/50" />
+                 <p className="text-muted-foreground mb-4">Acesse a página de documentos para gerenciar seus certificados e licenças.</p>
+                 <Link href="/supplier/documents">
+                   <Button className="bg-[#003467] hover:bg-[#002850]" data-testid="link-manage-docs">
+                     <FileText className="h-4 w-4 mr-2" /> Gerenciar Documentos
+                   </Button>
+                 </Link>
+              </CardContent>
+           </Card>
+        </TabsContent>
 
-                 {/* Warning Doc */}
-                 <div className="flex items-center justify-between p-4 border rounded-lg bg-amber-50/50 border-amber-100">
-                    <div className="flex items-center gap-4">
-                       <div className="p-2 bg-amber-100 rounded-full text-amber-600">
-                          <AlertTriangle className="h-5 w-5" />
-                       </div>
-                       <div>
-                          <div className="font-bold text-[#003467]">Certidão Negativa de Débitos (CND)</div>
-                          <div className="text-xs text-amber-700 font-medium">Vence em 5 dias • Atualize agora</div>
-                       </div>
-                    </div>
-                    <div className="flex gap-2">
-                       <Button size="sm" variant="outline" className="border-amber-200 hover:bg-amber-100 text-amber-800">
-                          <Upload className="h-3 w-3 mr-2" /> Atualizar
-                       </Button>
-                    </div>
+        <TabsContent value="finance" className="pt-6 space-y-6">
+           <Card className="border-none shadow-sm">
+              <CardHeader>
+                 <CardTitle>Dados Financeiros</CardTitle>
+                 <CardDescription>Informações fiscais e financeiras da empresa.</CardDescription>
+              </CardHeader>
+              <CardContent className="grid md:grid-cols-2 gap-6">
+                 <div className="space-y-2">
+                    <Label>CNPJ</Label>
+                    <Input value={formatCNPJ(company.cnpj)} readOnly className="bg-muted" data-testid="text-company-cnpj" />
                  </div>
-
-                 {/* Upload New */}
-                 <div className="border-2 border-dashed rounded-lg p-8 flex flex-col items-center justify-center text-muted-foreground hover:bg-muted/30 cursor-pointer transition-colors">
-                    <Upload className="h-8 w-8 mb-3 text-[#3DDE59]" />
-                    <div className="font-medium text-[#003467]">Upload de Novo Documento</div>
-                    <div className="text-xs">Arraste arquivos ou clique para selecionar (PDF, Max 5MB)</div>
+                 <div className="space-y-2">
+                    <Label>Regime Fiscal</Label>
+                    <Input value={company.fiscalRegime || "-"} readOnly className="bg-muted" data-testid="text-fiscal-regime" />
                  </div>
-
+                 <div className="space-y-2">
+                    <Label>Rating</Label>
+                    <Input value={company.rating || "0"} readOnly className="bg-muted" data-testid="text-company-rating" />
+                 </div>
+                 <div className="space-y-2">
+                    <Label>Status</Label>
+                    <Input value={company.status || "-"} readOnly className="bg-muted" data-testid="text-company-status" />
+                 </div>
               </CardContent>
            </Card>
         </TabsContent>
