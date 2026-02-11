@@ -1217,6 +1217,29 @@ auth_users, sessions
 **Arquivos alterados/criados:**
 - Nenhum — testes de validação apenas
 
+### 31. Teste E2E — Chat por Concorrência, Múltiplas Áreas e Notificações (RF-36 a RF-40)
+**Data:** 2026-02-11  
+**Prompt:** "Validar chat organizado por concorrência/requisição, participação de múltiplas áreas e notificações de novas mensagens"
+
+**Resultados dos testes (CT-CHAT-001 a CT-CHAT-005):**
+- CT-CHAT-001 (Chat vinculado à requisição): OK — Aba "Comunicação" em /requests/req-demo-001 exibe ChatPanel com sidebar de canais e canal "Aquisição Notebooks TI"
+- CT-CHAT-002 (Histórico de mensagens): OK — Lista de mensagens com nome do remetente, timestamp, campo de input e botão enviar visíveis
+- CT-CHAT-003 (Envio e persistência): OK — Mensagem "Teste E2E chat zCiPIY" enviada via UI, apareceu no histórico, input limpo, persistiu após reload da página
+- CT-CHAT-004 (Controle de participantes multi-área): OK — Canal "Licenças Microsoft - Discussão Interna" (req-demo-006) com 4 participantes de áreas distintas (Compras, TI, Financeiro); painel de participantes visível
+- CT-CHAT-005 (Notificação via API): OK — POST /api/chat/channels/1/messages retornou 201; notificação tipo "chat_message" criada no DB com título "Nova mensagem em..."
+
+**Funcionalidades verificadas:**
+- Chat organizado por concorrência com canais (geral, fornecedor, interno)
+- Mensagens persistidas no banco de dados
+- Controle de acesso: participantes explícitos + admins org
+- Participação multi-área (departamentos: Compras, TI, Financeiro, Vendas)
+- Permissões granulares (canPost, role: owner/moderator/member/supplier)
+- Notificações in-app via WebSocket (broadcastNotification + broadcastChatMessage)
+- Contadores de mensagens não lidas por canal
+
+**Arquivos alterados/criados:**
+- Nenhum — testes de validação apenas
+
 ## Formato para Novos Registros
 
 ```markdown
