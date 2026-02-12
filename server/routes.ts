@@ -2673,6 +2673,157 @@ Determine a melhor estratégia de negociação.`;
     offset: z.coerce.number().int().min(0).default(0),
   });
 
+  app.get("/api/search/autocomplete", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      if (!requireOrgContext(req, res)) return;
+      const q = (req.query.q as string || "").trim();
+      if (q.length < 2) return res.json({ suggestions: [] });
+      
+      const organizationId = req.organizationId!;
+      
+      await db.execute(sql`SET pg_trgm.similarity_threshold = 0.1`);
+      
+      const suggestions: Array<{text: string, type: string, id: string, url: string, meta?: string}> = [];
+      
+      const productResults = await db.execute(sql`
+        SELECT pc.id, pc.name, pc.sku, pc.category, pc.ncm_code, pc.base_price,
+               similarity(COALESCE(pc.name, ''), ${q}) AS name_score,
+               c.name AS supplier_name
+        FROM product_catalog pc
+        LEFT JOIN companies c ON pc.supplier_id = c.id
+        WHERE pc.organization_id = ${organizationId}
+          AND pc.is_active = true
+          AND (
+            pc.name % ${q} OR pc.name ILIKE ${'%' + q + '%'}
+            OR pc.sku % ${q} OR pc.sku ILIKE ${'%' + q + '%'}
+            OR pc.ncm_code ILIKE ${'%' + q + '%'}
+            OR pc.description % ${q} OR pc.description ILIKE ${'%' + q + '%'}
+          )
+        ORDER BY name_score DESC
+        LIMIT 8
+      `);
+      
+      for (const row of productResults.rows as any[]) {
+        suggestions.push({
+          text: row.name,
+          type: 'product',
+          id: row.id,
+          url: `/catalog`,
+          meta: row.sku ? `SKU: ${row.sku}` : row.category || undefined,
+        });
+      }
+      
+      const companyResults = await db.execute(sql`
+        SELECT c.id, c.name, c.category, c.cnpj,
+               similarity(COALESCE(c.name, ''), ${q}) AS name_score
+        FROM companies c
+        WHERE c.organization_id = ${organizationId}
+          AND (
+            c.name % ${q} OR c.name ILIKE ${'%' + q + '%'}
+            OR c.cnpj ILIKE ${'%' + q + '%'}
+          )
+        ORDER BY name_score DESC
+        LIMIT 4
+      `);
+      
+      for (const row of companyResults.rows as any[]) {
+        suggestions.push({
+          text: row.name,
+          type: 'company',
+          id: row.id,
+          url: `/companies/${row.id}`,
+          meta: row.category || undefined,
+        });
+      }
+      
+      const requestResults = await db.execute(sql`
+        SELECT r.id, r.code, r.title,
+               similarity(COALESCE(r.title, ''), ${q}) AS name_score
+        FROM requests r
+        WHERE r.organization_id = ${organizationId}
+          AND (
+            r.title % ${q} OR r.title ILIKE ${'%' + q + '%'}
+            OR r.code % ${q} OR r.code ILIKE ${'%' + q + '%'}
+          )
+        ORDER BY name_score DESC
+        LIMIT 4
+      `);
+      
+      for (const row of requestResults.rows as any[]) {
+        suggestions.push({
+          text: row.title || row.code,
+          type: 'request',
+          id: row.id,
+          url: `/requests/${row.id}`,
+          meta: row.code || undefined,
+        });
+      }
+      
+      res.json({ suggestions: suggestions.slice(0, 10) });
+    } catch (error) {
+      console.error("Error in autocomplete:", error);
+      res.json({ suggestions: [] });
+    }
+  });
+
+  app.get("/api/search/facets", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      if (!requireOrgContext(req, res)) return;
+      const organizationId = req.organizationId!;
+      const q = (req.query.q as string || "").trim();
+      
+      const categoryResult = await db.execute(sql`
+        SELECT category, COUNT(*) as count
+        FROM product_catalog
+        WHERE organization_id = ${organizationId} AND is_active = true
+          ${q.length >= 2 ? sql`AND (name ILIKE ${'%' + q + '%'} OR description ILIKE ${'%' + q + '%'} OR sku ILIKE ${'%' + q + '%'} OR ncm_code ILIKE ${'%' + q + '%'})` : sql``}
+        GROUP BY category
+        ORDER BY count DESC
+      `);
+      
+      const supplierResult = await db.execute(sql`
+        SELECT c.id, c.name, COUNT(*) as count
+        FROM product_catalog pc
+        JOIN companies c ON pc.supplier_id = c.id
+        WHERE pc.organization_id = ${organizationId} AND pc.is_active = true
+          ${q.length >= 2 ? sql`AND (pc.name ILIKE ${'%' + q + '%'} OR pc.description ILIKE ${'%' + q + '%'} OR pc.sku ILIKE ${'%' + q + '%'})` : sql``}
+        GROUP BY c.id, c.name
+        ORDER BY count DESC
+      `);
+      
+      const priceResult = await db.execute(sql`
+        SELECT MIN(CAST(base_price AS numeric)) as min_price, MAX(CAST(base_price AS numeric)) as max_price
+        FROM product_catalog
+        WHERE organization_id = ${organizationId} AND is_active = true
+          ${q.length >= 2 ? sql`AND (name ILIKE ${'%' + q + '%'} OR description ILIKE ${'%' + q + '%'} OR sku ILIKE ${'%' + q + '%'})` : sql``}
+      `);
+      
+      const subcategoryResult = await db.execute(sql`
+        SELECT category, subcategory, COUNT(*) as count
+        FROM product_catalog
+        WHERE organization_id = ${organizationId} AND is_active = true
+          ${q.length >= 2 ? sql`AND (name ILIKE ${'%' + q + '%'} OR description ILIKE ${'%' + q + '%'} OR sku ILIKE ${'%' + q + '%'})` : sql``}
+        GROUP BY category, subcategory
+        ORDER BY category, subcategory
+      `);
+      
+      const priceRow = priceResult.rows[0] as any;
+      
+      res.json({
+        categories: (categoryResult.rows as any[]).map(r => ({ name: r.category, count: parseInt(r.count) })),
+        subcategories: (subcategoryResult.rows as any[]).map(r => ({ category: r.category, subcategory: r.subcategory, count: parseInt(r.count) })),
+        suppliers: (supplierResult.rows as any[]).map(r => ({ id: r.id, name: r.name, count: parseInt(r.count) })),
+        priceRange: {
+          min: priceRow ? parseFloat(priceRow.min_price || 0) : 0,
+          max: priceRow ? parseFloat(priceRow.max_price || 0) : 0,
+        },
+      });
+    } catch (error) {
+      console.error("Error fetching facets:", error);
+      res.status(500).json({ error: "Failed to fetch facets" });
+    }
+  });
+
   app.get("/api/search", [...protectedRoute, requireAnyPermission('requests:read', 'proposals:read', 'companies:read')], async (req: Request, res: Response) => {
     try {
       if (!requireOrgContext(req, res)) return;
@@ -2866,7 +3017,7 @@ Determine a melhor estratégia de negociação.`;
         queries.push(
           db.execute(sql`
             SELECT
-              pc.id, pc.name, pc.sku, pc.category, pc.base_price, pc.unit,
+              pc.id, pc.name, pc.sku, pc.category, pc.base_price, pc.unit, pc.subcategory, pc.ncm_code, pc.specifications, pc.supplier_id,
               GREATEST(
                 similarity(COALESCE(pc.name, ''), ${q}),
                 similarity(COALESCE(pc.description, ''), ${q}),
@@ -2880,6 +3031,9 @@ Determine a melhor estratégia de negociação.`;
                 OR pc.description % ${q} OR pc.description ILIKE ${'%' + q + '%'}
                 OR pc.sku % ${q} OR pc.sku ILIKE ${'%' + q + '%'}
                 OR pc.category % ${q} OR pc.category ILIKE ${'%' + q + '%'}
+                OR pc.ncm_code ILIKE ${'%' + q + '%'}
+                OR pc.subcategory % ${q} OR pc.subcategory ILIKE ${'%' + q + '%'}
+                OR COALESCE(pc.specifications::text, '') ILIKE ${'%' + q + '%'}
               )
               ${dateFromF}
               ${dateToF}
@@ -2899,8 +3053,12 @@ Determine a melhor estratégia de negociação.`;
                   name: row.name,
                   sku: row.sku,
                   category: row.category,
+                  subcategory: row.subcategory,
                   basePrice: row.base_price,
                   unit: row.unit,
+                  ncmCode: row.ncm_code,
+                  specifications: row.specifications,
+                  supplierId: row.supplier_id,
                 },
               });
             }
@@ -2966,11 +3124,17 @@ Determine a melhor estratégia de negociação.`;
 
       const total = allResults.length;
       const paginatedResults = allResults.slice(offset, offset + limit);
+      
+      const typeCounts: Record<string, number> = {};
+      for (const r of allResults) {
+        typeCounts[r.type] = (typeCounts[r.type] || 0) + 1;
+      }
 
       res.json({
         results: paginatedResults,
         total,
         query: q,
+        typeCounts,
       });
     } catch (error) {
       console.error("Error in advanced search:", error);
