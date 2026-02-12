@@ -738,26 +738,27 @@ export class DatabaseStorage implements IStorage {
 
   // ============ REQUESTS/RFPs ============
   async generateRequestCode(organizationId: string, prefix: string = "RFP"): Promise<string> {
+    const maxRetries = 5;
     const year = new Date().getFullYear();
     const codePattern = `${prefix}-${year}-%`;
-    const result = await db.select({
-      maxCode: sql<string>`MAX(${requests.code})`
-    }).from(requests).where(
-      and(
-        eq(requests.organizationId, organizationId),
-        sql`${requests.code} LIKE ${codePattern}`
-      )
-    );
-    let nextNum = 1;
-    const maxCode = result[0]?.maxCode;
-    if (maxCode) {
-      const parts = maxCode.split('-');
-      const lastNum = parseInt(parts[parts.length - 1], 10);
-      if (!isNaN(lastNum)) {
-        nextNum = lastNum + 1;
+    for (let attempt = 0; attempt < maxRetries; attempt++) {
+      const result = await db.select({
+        maxNum: sql<number>`MAX(CAST(SUBSTRING(${requests.code} FROM '([0-9]+)$') AS INTEGER))`
+      }).from(requests).where(
+        and(
+          eq(requests.organizationId, organizationId),
+          sql`${requests.code} LIKE ${codePattern}`
+        )
+      );
+      const nextNum = (Number(result[0]?.maxNum) || 0) + 1;
+      const code = `${prefix}-${year}-${String(nextNum).padStart(3, '0')}`;
+      const existing = await db.select({ id: requests.id }).from(requests).where(eq(requests.code, code)).limit(1);
+      if (existing.length === 0) {
+        return code;
       }
     }
-    return `${prefix}-${year}-${String(nextNum).padStart(3, '0')}`;
+    const fallbackSuffix = Date.now().toString(36).toUpperCase();
+    return `${prefix}-${year}-${fallbackSuffix}`;
   }
 
   async getRequest(id: string): Promise<Request | undefined> {
@@ -766,8 +767,24 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createRequest(request: InsertRequest): Promise<Request> {
-    const [newRequest] = await db.insert(requests).values(request).returning();
-    return newRequest;
+    const maxRetries = 3;
+    for (let attempt = 0; attempt < maxRetries; attempt++) {
+      try {
+        const [newRequest] = await db.insert(requests).values(request).returning();
+        return newRequest;
+      } catch (error: any) {
+        if (error?.code === '23505' && error?.constraint?.includes('code') && attempt < maxRetries - 1) {
+          const newCode = await this.generateRequestCode(
+            request.organizationId,
+            request.code?.split('-')[0] || 'RFP'
+          );
+          request = { ...request, code: newCode };
+          continue;
+        }
+        throw error;
+      }
+    }
+    throw new Error('Failed to create request after retries');
   }
 
   async listRequests(organizationId: string, filters?: { status?: string; createdById?: string; businessUnitIds?: string[] }): Promise<Request[]> {
@@ -796,13 +813,9 @@ export class DatabaseStorage implements IStorage {
   }
 
   async publishRequest(id: string): Promise<Request | undefined> {
-    const [existing] = await db.select().from(requests).where(eq(requests.id, id));
-    if (!existing || existing.status !== "draft") {
-      return undefined;
-    }
     const [request] = await db.update(requests)
       .set({ status: "published", publishedAt: new Date() })
-      .where(eq(requests.id, id))
+      .where(and(eq(requests.id, id), eq(requests.status, "draft")))
       .returning();
     return request || undefined;
   }
@@ -1960,8 +1973,21 @@ export class DatabaseStorage implements IStorage {
 
   // ============ ORDERS (RF-64) ============
   async createOrder(order: InsertOrder): Promise<Order> {
-    const [newOrder] = await db.insert(orders).values(order).returning();
-    return newOrder;
+    const maxRetries = 3;
+    for (let attempt = 0; attempt < maxRetries; attempt++) {
+      try {
+        const [newOrder] = await db.insert(orders).values(order).returning();
+        return newOrder;
+      } catch (error: any) {
+        if (error?.code === '23505' && error?.constraint?.includes('code') && attempt < maxRetries - 1) {
+          const newCode = await this.generateOrderCode(order.organizationId);
+          order = { ...order, code: newCode };
+          continue;
+        }
+        throw error;
+      }
+    }
+    throw new Error('Failed to create order after retries');
   }
 
   async getOrder(id: string): Promise<Order | undefined> {
@@ -2024,17 +2050,27 @@ export class DatabaseStorage implements IStorage {
   }
 
   async generateOrderCode(organizationId: string): Promise<string> {
+    const maxRetries = 5;
     const year = new Date().getFullYear();
-    const countResult = await db.select({
-      count: sql<number>`COUNT(*)`
-    }).from(orders).where(
-      and(
-        eq(orders.organizationId, organizationId),
-        sql`EXTRACT(YEAR FROM ${orders.createdAt}) = ${year}`
-      )
-    );
-    const count = Number(countResult[0]?.count || 0) + 1;
-    return `PED-${year}-${String(count).padStart(4, '0')}`;
+    const codePattern = `PED-${year}-%`;
+    for (let attempt = 0; attempt < maxRetries; attempt++) {
+      const result = await db.select({
+        maxNum: sql<number>`MAX(CAST(SUBSTRING(${orders.code} FROM '([0-9]+)$') AS INTEGER))`
+      }).from(orders).where(
+        and(
+          eq(orders.organizationId, organizationId),
+          sql`${orders.code} LIKE ${codePattern}`
+        )
+      );
+      const nextNum = (Number(result[0]?.maxNum) || 0) + 1;
+      const code = `PED-${year}-${String(nextNum).padStart(4, '0')}`;
+      const existing = await db.select({ id: orders.id }).from(orders).where(eq(orders.code, code)).limit(1);
+      if (existing.length === 0) {
+        return code;
+      }
+    }
+    const fallbackSuffix = Date.now().toString(36).toUpperCase();
+    return `PED-${year}-${fallbackSuffix}`;
   }
 
   // ============ BUDGETS (RF-66 to RF-73) ============

@@ -1054,7 +1054,7 @@ export type CartItem = typeof cartItems.$inferSelect;
 export const orders = pgTable("orders", {
   id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
   organizationId: varchar("organization_id", { length: 36 }).notNull(),
-  code: varchar("code", { length: 50 }).notNull(),
+  code: varchar("code", { length: 50 }).notNull().unique(),
   buyerId: varchar("buyer_id", { length: 36 }).notNull(),
   supplierId: varchar("supplier_id", { length: 36 }),
   supplierName: varchar("supplier_name", { length: 255 }),
