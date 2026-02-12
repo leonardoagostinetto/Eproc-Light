@@ -99,7 +99,7 @@ export default function HelpModal({ pageKey }: HelpModalProps) {
     <>
       <Button
         onClick={() => setOpen(true)}
-        className="fixed bottom-6 right-6 z-40 h-12 w-12 rounded-full shadow-lg p-0"
+        className="fixed bottom-24 right-6 z-40 h-12 w-12 rounded-full shadow-lg p-0"
         style={{ backgroundColor: "#003467" }}
         data-testid="button-help-floating"
         aria-label="Ajuda"
