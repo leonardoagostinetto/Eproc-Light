@@ -21,18 +21,59 @@ export default function SignupPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
   const [, setLocation] = useLocation();
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+
+  const validateField = (field: string, value: string): string => {
+    switch (field) {
+      case "name":
+        if (!value.trim() || value.trim().length < 2) return "Nome é obrigatório (mínimo 2 caracteres)";
+        return "";
+      case "email":
+        if (!value.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return "E-mail inválido";
+        return "";
+      case "password":
+        if (value.length < 6) return "A senha deve ter pelo menos 6 caracteres";
+        return "";
+      case "confirmPassword":
+        if (value !== password) return "As senhas não coincidem";
+        return "";
+      default:
+        return "";
+    }
+  };
+
+  const handleFieldBlur = (field: string, value: string) => {
+    setTouched(prev => ({ ...prev, [field]: true }));
+    const error = validateField(field, value);
+    setFieldErrors(prev => ({ ...prev, [field]: error }));
+  };
+
+  const handleFieldChange = (field: string, value: string, setter: (v: string) => void) => {
+    setter(value);
+    if (touched[field]) {
+      const error = validateField(field, value);
+      setFieldErrors(prev => ({ ...prev, [field]: error }));
+    }
+    if (field === "password" && touched.confirmPassword) {
+      const cpError = confirmPassword !== value ? "As senhas não coincidem" : "";
+      setFieldErrors(prev => ({ ...prev, confirmPassword: cpError }));
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
 
-    if (password.length < 6) {
-      setError("A senha deve ter pelo menos 6 caracteres.");
-      return;
+    const allErrors: Record<string, string> = {};
+    const fields = { name, email, password, confirmPassword };
+    for (const [field, value] of Object.entries(fields)) {
+      const err = validateField(field, value);
+      if (err) allErrors[field] = err;
     }
-
-    if (password !== confirmPassword) {
-      setError("As senhas não coincidem.");
+    if (Object.keys(allErrors).length > 0) {
+      setFieldErrors(allErrors);
+      setTouched({ name: true, email: true, password: true, confirmPassword: true });
       return;
     }
 
@@ -79,12 +120,16 @@ export default function SignupPage() {
         <Input
           id="name"
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => handleFieldChange("name", e.target.value, setName)}
+          onBlur={() => handleFieldBlur("name", name)}
           placeholder="Seu nome completo"
           required
           data-testid="input-register-name"
           className="h-12 bg-gray-50 border-gray-200 focus:border-[#3DDE59] focus:ring-[#3DDE59] rounded-sm"
         />
+        {touched.name && fieldErrors.name && (
+          <p className="text-xs text-destructive mt-1" data-testid="error-name">{fieldErrors.name}</p>
+        )}
       </div>
 
       <div className="space-y-2">
@@ -93,12 +138,16 @@ export default function SignupPage() {
           id="email"
           type="email"
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(e) => handleFieldChange("email", e.target.value, setEmail)}
+          onBlur={() => handleFieldBlur("email", email)}
           placeholder="nome@empresa.com.br"
           required
           data-testid="input-register-email"
           className="h-12 bg-gray-50 border-gray-200 focus:border-[#3DDE59] focus:ring-[#3DDE59] rounded-sm"
         />
+        {touched.email && fieldErrors.email && (
+          <p className="text-xs text-destructive mt-1" data-testid="error-email">{fieldErrors.email}</p>
+        )}
       </div>
 
       <div className="space-y-2">
@@ -138,7 +187,8 @@ export default function SignupPage() {
             id="password"
             type={showPassword ? "text" : "password"}
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => handleFieldChange("password", e.target.value, setPassword)}
+            onBlur={() => handleFieldBlur("password", password)}
             required
             minLength={6}
             data-testid="input-register-password"
@@ -154,6 +204,9 @@ export default function SignupPage() {
             {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </Button>
         </div>
+        {touched.password && fieldErrors.password && (
+          <p className="text-xs text-destructive mt-1" data-testid="error-password">{fieldErrors.password}</p>
+        )}
       </div>
 
       <div className="space-y-2">
@@ -163,7 +216,8 @@ export default function SignupPage() {
             id="confirmPassword"
             type={showConfirmPassword ? "text" : "password"}
             value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
+            onChange={(e) => handleFieldChange("confirmPassword", e.target.value, setConfirmPassword)}
+            onBlur={() => handleFieldBlur("confirmPassword", confirmPassword)}
             required
             minLength={6}
             data-testid="input-register-confirm-password"
@@ -179,6 +233,9 @@ export default function SignupPage() {
             {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </Button>
         </div>
+        {touched.confirmPassword && fieldErrors.confirmPassword && (
+          <p className="text-xs text-destructive mt-1" data-testid="error-confirm-password">{fieldErrors.confirmPassword}</p>
+        )}
       </div>
 
       {error && (
