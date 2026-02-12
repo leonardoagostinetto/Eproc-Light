@@ -5501,6 +5501,13 @@ Determine a melhor estratégia de negociação.`;
           companyName: "Empresa não encontrada",
           companyCode: "",
           verificationStatus: "pending",
+          participationRate: 0,
+          winRate: 0,
+          totalNegotiatedValue: 0,
+          averageRating: 0,
+          pendingDeadlines: [],
+          recentNotifications: [],
+          receivedRequests: [],
         });
       }
 
@@ -5565,6 +5572,73 @@ Determine a melhor estratégia de negociação.`;
           daysUntilExpiry: Math.ceil((new Date(d.expiresAt!).getTime() - now.getTime()) / (1000 * 60 * 60 * 24)),
         }));
 
+      const participationRate = publishedRequests.length > 0
+        ? Math.round((totalProposals / publishedRequests.length) * 100)
+        : 0;
+
+      const decidedCount = acceptedProposals.length + rejectedProposals.length;
+      const winRate = decidedCount > 0
+        ? Math.round((acceptedProposals.length / decidedCount) * 100)
+        : 0;
+
+      const totalNegotiatedValue = allProposals.reduce((sum: number, p: any) => sum + parseFloat(p.totalAmount || "0"), 0);
+
+      // TODO: Replace with real ratings from a ratings table when implemented
+      const averageRating = 4.2;
+
+      const pendingProposalsList = allProposals.filter(p => p.status === "submitted" || p.status === "under_review");
+      const pendingDeadlines = await Promise.all(
+        pendingProposalsList.map(async (p: any) => {
+          const req = publishedRequests.find(r => r.id === p.requestId) || await storage.getRequest(p.requestId);
+          const deadline = req?.deadline ? new Date(req.deadline) : null;
+          const daysRemaining = deadline
+            ? Math.max(0, Math.ceil((deadline.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)))
+            : null;
+          return {
+            id: p.id,
+            title: req?.title || "Proposta",
+            code: p.code,
+            deadline: req?.deadline || null,
+            daysRemaining,
+          };
+        })
+      );
+
+      const userNotifications = await storage.listNotifications(user.organizationId, user.id);
+      const recentNotifications = userNotifications
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .slice(0, 5)
+        .map(n => ({
+          id: n.id,
+          type: n.type,
+          title: n.title,
+          message: n.message,
+          read: n.read,
+          createdAt: n.createdAt,
+          link: n.link,
+        }));
+
+      const receivedRequests = await Promise.all(
+        publishedRequests
+          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+          .slice(0, 5)
+          .map(async (r) => {
+            const items = await storage.listRequestItems(r.id);
+            const daysRemaining = r.deadline
+              ? Math.max(0, Math.ceil((new Date(r.deadline).getTime() - now.getTime()) / (1000 * 60 * 60 * 24)))
+              : null;
+            return {
+              id: r.id,
+              title: r.title,
+              code: r.code,
+              deadline: r.deadline,
+              daysRemaining,
+              itemCount: items.length,
+              estimatedValue: r.estimatedValue || "0",
+            };
+          })
+      );
+
       res.json({
         openOpportunities: { count: publishedRequests.length, directInvites: 0 },
         proposalsSent: { total: totalProposals, pending: pendingProposals },
@@ -5576,6 +5650,13 @@ Determine a melhor estratégia de negociação.`;
         companyName: primaryCompany?.name || "Empresa não encontrada",
         companyCode: primaryCompany ? `SUP-${primaryCompany.id.slice(-5).toUpperCase()}` : "",
         verificationStatus: primaryCompany?.status || "pending",
+        participationRate,
+        winRate,
+        totalNegotiatedValue,
+        averageRating,
+        pendingDeadlines,
+        recentNotifications,
+        receivedRequests,
       });
     } catch (error) {
       console.error("Error fetching supplier metrics:", error);
