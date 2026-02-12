@@ -345,7 +345,7 @@ export default function AICreateRequestPage() {
                               data-testid={`input-item-description-${index}`}
                             />
                           </div>
-                          <div className="grid grid-cols-4 gap-3">
+                          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                             <div>
                               <Label>Quantidade</Label>
                               <Input

@@ -1254,7 +1254,7 @@ export default function CompareProposalsPage() {
 
                           <Separator />
 
-                          <div className="grid grid-cols-4 gap-2 text-center">
+                          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-center">
                             <div>
                               <Label className="text-xs text-muted-foreground">Preço</Label>
                               <Input

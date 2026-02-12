@@ -18,6 +18,7 @@ import { useLocation } from "wouter";
 
 export function Header() {
   const [searchValue, setSearchValue] = useState("");
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [, setLocation] = useLocation();
 
   const handleSearchSubmit = useCallback(() => {
@@ -32,7 +33,7 @@ export function Header() {
   }, [handleSearchSubmit]);
 
   return (
-    <header className="flex h-16 shrink-0 items-center gap-2 border-b bg-background px-6 sticky top-0 z-10 transition-all">
+    <header className="relative flex h-16 shrink-0 items-center gap-2 border-b bg-background px-6 sticky top-0 z-10 transition-all">
       <div className="flex items-center gap-2 mr-4">
         <SidebarTrigger className="-ml-1 text-muted-foreground hover:text-primary transition-colors" />
       </div>
@@ -50,6 +51,15 @@ export function Header() {
             data-testid="input-global-search"
           />
         </div>
+        <Button 
+          variant="ghost" 
+          size="icon" 
+          className="md:hidden text-muted-foreground hover:text-primary"
+          onClick={() => setMobileSearchOpen(!mobileSearchOpen)}
+          data-testid="button-mobile-search"
+        >
+          <Search className="h-5 w-5" />
+        </Button>
       </div>
 
       <div className="flex items-center gap-1 sm:gap-2">
@@ -87,6 +97,26 @@ export function Header() {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      {mobileSearchOpen && (
+        <div className="absolute top-full left-0 right-0 bg-background border-b px-4 py-2 md:hidden z-50" data-testid="mobile-search-bar">
+          <div className="relative">
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              type="search"
+              placeholder="Buscar..."
+              className="w-full pl-10 h-10 rounded-full"
+              value={searchValue}
+              onChange={(e) => setSearchValue(e.target.value)}
+              onKeyDown={(e) => {
+                handleKeyDown(e);
+                if (e.key === "Enter") setMobileSearchOpen(false);
+              }}
+              autoFocus
+              data-testid="input-mobile-search"
+            />
+          </div>
+        </div>
+      )}
     </header>
   );
 }
