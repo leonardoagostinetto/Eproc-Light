@@ -8766,7 +8766,8 @@ Determine a melhor estratégia de negociação.`;
   // GET /api/contracts/alerts - List all alerts (must be before :id route)
   app.get("/api/contracts/alerts", protectedRoute, async (req: Request, res: Response) => {
     try {
-      const alerts = await storage.listContractAlerts();
+      if (!requireOrgContext(req, res)) return;
+      const alerts = await storage.listContractAlerts(undefined, req.organizationId!);
       res.json(alerts);
     } catch (error) {
       console.error("Error fetching contract alerts:", error);
@@ -8785,6 +8786,17 @@ Determine a melhor estratégia de negociação.`;
     } catch (error) {
       console.error("Error fetching expiring contracts:", error);
       res.status(500).json({ error: "Failed to fetch expiring contracts" });
+    }
+  });
+
+  app.post("/api/contracts/generate-alerts", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      if (!requireOrgContext(req, res)) return;
+      const count = await storage.generateContractAlerts(req.organizationId!);
+      res.json({ success: true, generatedCount: count });
+    } catch (error) {
+      console.error("Error generating contract alerts:", error);
+      res.status(500).json({ error: "Failed to generate contract alerts" });
     }
   });
 
@@ -8808,10 +8820,10 @@ Determine a melhor estratégia de negociação.`;
   // POST /api/contracts - Create contract (admin only)
   app.post("/api/contracts", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
     try {
-      const validated = insertSupplierContractSchema.parse({
-        ...req.body,
-        organizationId: req.organizationId,
-      });
+      const body = { ...req.body, organizationId: req.organizationId };
+      if (typeof body.startDate === 'string') body.startDate = new Date(body.startDate);
+      if (typeof body.endDate === 'string') body.endDate = new Date(body.endDate);
+      const validated = insertSupplierContractSchema.parse(body);
       const contract = await storage.createSupplierContract(validated);
       res.status(201).json(contract);
     } catch (error) {
@@ -8828,8 +8840,11 @@ Determine a melhor estratégia de negociação.`;
         return res.status(404).json({ error: "Contract not found" });
       }
       
+      const body = { ...req.body };
+      if (typeof body.startDate === 'string') body.startDate = new Date(body.startDate);
+      if (typeof body.endDate === 'string') body.endDate = new Date(body.endDate);
       const partialSchema = insertSupplierContractSchema.partial();
-      const validated = partialSchema.parse(req.body);
+      const validated = partialSchema.parse(body);
       const contract = await storage.updateSupplierContract(req.params.id as string, validated);
       res.json(contract);
     } catch (error) {

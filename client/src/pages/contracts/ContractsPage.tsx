@@ -45,7 +45,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
-import { contractsApi, companiesApi, type Contract, type ContractAlert, type ContractProduct } from "@/lib/api";
+import { contractsApi, companiesApi, catalogApi, type Contract, type ContractAlert, type ContractProduct, type CatalogProduct } from "@/lib/api";
 import {
   Plus,
   Search,
@@ -70,6 +70,7 @@ import {
 } from "lucide-react";
 import { format, differenceInDays, addDays, isBefore, isAfter } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 
 const CONTRACT_STATUSES = [
@@ -95,19 +96,29 @@ interface Supplier {
   name: string;
 }
 
-function getContractStatus(contract: Contract): { status: string; label: string; variant: "default" | "secondary" | "destructive" | "outline" } {
+function getContractStatus(contract: Contract): { status: string; label: string; variant: "default" | "secondary" | "destructive" | "outline"; blocked?: boolean } {
   if (contract.status === "draft") {
     return { status: "draft", label: "Rascunho", variant: "secondary" };
   }
   if (contract.status === "cancelled") {
     return { status: "cancelled", label: "Cancelado", variant: "destructive" };
   }
-  if (contract.status === "expired") {
-    return { status: "expired", label: "Vencido", variant: "destructive" };
+
+  const now = new Date();
+  const endDate = new Date(contract.endDate);
+  const daysUntilExpiry = differenceInDays(endDate, now);
+
+  if (isBefore(endDate, now)) {
+    return { status: "expired", label: "Vencido", variant: "destructive", blocked: contract.blockOnExpiry };
   }
-  if (contract.status === "expiring") {
-    return { status: "expiring", label: "Vencendo", variant: "outline" };
+
+  const alertDays = contract.alertDays || [30, 15, 7];
+  const maxAlertDay = Math.max(...alertDays);
+
+  if (daysUntilExpiry <= maxAlertDay) {
+    return { status: "expiring", label: `Vencendo em ${daysUntilExpiry}d`, variant: "outline" };
   }
+
   return { status: "active", label: "Ativo", variant: "default" };
 }
 
@@ -153,6 +164,8 @@ export default function ContractsPage() {
     paymentTerms: "",
     deliveryTerms: "",
     status: "draft" as Contract["status"],
+    blockOnExpiry: true,
+    alertDays: [30, 15, 7] as number[],
   });
 
   const [newProductData, setNewProductData] = useState({
@@ -203,6 +216,12 @@ export default function ContractsPage() {
     queryKey: ["/api/contracts", selectedContract?.id, "products"],
     queryFn: () => selectedContract ? contractsApi.getProducts(selectedContract.id) : [],
     enabled: !!selectedContract && detailDialogOpen,
+  });
+
+  const { data: catalogProducts = [] } = useQuery<CatalogProduct[]>({
+    queryKey: ["/api/catalog/products"],
+    queryFn: () => catalogApi.listProducts(),
+    enabled: detailDialogOpen,
   });
 
   const createMutation = useMutation({
@@ -257,6 +276,22 @@ export default function ContractsPage() {
     },
   });
 
+  const generateAlertsMutation = useMutation({
+    mutationFn: () => contractsApi.generateAlerts(),
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/contracts/alerts"] });
+      toast({
+        title: "Sucesso",
+        description: data.generatedCount > 0
+          ? `${data.generatedCount} alerta(s) gerado(s) com sucesso.`
+          : "Nenhum novo alerta a ser gerado.",
+      });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Erro", description: err.message, variant: "destructive" });
+    },
+  });
+
   const addProductMutation = useMutation({
     mutationFn: ({ contractId, data }: { contractId: string; data: any }) =>
       contractsApi.addProduct(contractId, data),
@@ -293,6 +328,8 @@ export default function ContractsPage() {
       paymentTerms: "",
       deliveryTerms: "",
       status: "draft",
+      blockOnExpiry: true,
+      alertDays: [30, 15, 7],
     });
   }
 
@@ -307,6 +344,8 @@ export default function ContractsPage() {
       paymentTerms: contract.paymentTerms || "",
       deliveryTerms: contract.deliveryTerms || "",
       status: contract.status,
+      blockOnExpiry: contract.blockOnExpiry ?? true,
+      alertDays: contract.alertDays || [30, 15, 7],
     });
     setEditDialogOpen(true);
   }
@@ -335,6 +374,8 @@ export default function ContractsPage() {
       paymentTerms: formData.paymentTerms,
       deliveryTerms: formData.deliveryTerms,
       status: formData.status,
+      blockOnExpiry: formData.blockOnExpiry,
+      alertDays: formData.alertDays,
     });
   }
 
@@ -351,6 +392,8 @@ export default function ContractsPage() {
         paymentTerms: formData.paymentTerms,
         deliveryTerms: formData.deliveryTerms,
         status: formData.status,
+        blockOnExpiry: formData.blockOnExpiry,
+        alertDays: formData.alertDays,
       },
     });
   }
@@ -607,7 +650,15 @@ export default function ContractsPage() {
                             </div>
                           </TableCell>
                           <TableCell>
-                            <Badge variant={status.variant}>{status.label}</Badge>
+                            <div className="flex flex-col gap-1">
+                              <Badge variant={status.variant} data-testid={`badge-status-${contract.id}`}>{status.label}</Badge>
+                              {status.blocked && (
+                                <Badge variant="destructive" className="text-xs gap-1" data-testid={`badge-blocked-${contract.id}`}>
+                                  <X className="h-3 w-3" />
+                                  Bloqueado
+                                </Badge>
+                              )}
+                            </div>
                           </TableCell>
                           <TableCell>
                             <div className="flex items-center gap-1">
@@ -695,15 +746,30 @@ export default function ContractsPage() {
                     Alertas para contratos próximos do vencimento
                   </CardDescription>
                 </div>
-                <Select value={alertsFilter} onValueChange={(v) => setAlertsFilter(v as any)}>
-                  <SelectTrigger className="w-[180px]" data-testid="select-alerts-filter">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Todos os Alertas</SelectItem>
-                    <SelectItem value="unacknowledged">Não Reconhecidos</SelectItem>
-                  </SelectContent>
-                </Select>
+                <div className="flex items-center gap-2">
+                  <Button
+                    className="gap-2 bg-[#003467] text-white hover:bg-[#002850]"
+                    onClick={() => generateAlertsMutation.mutate()}
+                    disabled={generateAlertsMutation.isPending}
+                    data-testid="btn-generate-alerts"
+                  >
+                    {generateAlertsMutation.isPending ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Bell className="h-4 w-4" />
+                    )}
+                    Gerar Alertas
+                  </Button>
+                  <Select value={alertsFilter} onValueChange={(v) => setAlertsFilter(v as any)}>
+                    <SelectTrigger className="w-[180px]" data-testid="select-alerts-filter">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Todos os Alertas</SelectItem>
+                      <SelectItem value="unacknowledged">Não Reconhecidos</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
             </CardHeader>
             <CardContent>
@@ -922,6 +988,44 @@ export default function ContractsPage() {
                 data-testid="input-delivery-terms"
               />
             </div>
+            <div className="border rounded-lg p-4 space-y-4 bg-muted/30">
+              <h4 className="text-sm font-semibold text-foreground">Configurações de Alerta (RF-95)</h4>
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label>Bloquear ao Vencer</Label>
+                  <p className="text-xs text-muted-foreground">Impede compras quando o contrato estiver vencido</p>
+                </div>
+                <Switch
+                  checked={formData.blockOnExpiry}
+                  onCheckedChange={(checked) => setFormData({ ...formData, blockOnExpiry: checked })}
+                  data-testid="switch-block-on-expiry"
+                />
+              </div>
+              <div>
+                <Label>Dias de Alerta</Label>
+                <p className="text-xs text-muted-foreground mb-2">Notificações enviadas antes do vencimento</p>
+                <div className="flex items-center gap-2">
+                  {[30, 15, 7].map((day) => (
+                    <Button
+                      key={day}
+                      type="button"
+                      size="sm"
+                      variant={formData.alertDays.includes(day) ? "default" : "outline"}
+                      className={formData.alertDays.includes(day) ? "bg-[#003467] hover:bg-[#002850]" : ""}
+                      onClick={() => {
+                        const newDays = formData.alertDays.includes(day)
+                          ? formData.alertDays.filter(d => d !== day)
+                          : [...formData.alertDays, day].sort((a, b) => b - a);
+                        setFormData({ ...formData, alertDays: newDays });
+                      }}
+                      data-testid={`btn-alert-day-${day}`}
+                    >
+                      {day} dias
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCreateDialogOpen(false)}>
@@ -1073,6 +1177,44 @@ export default function ContractsPage() {
                 data-testid="input-edit-delivery-terms"
               />
             </div>
+            <div className="border rounded-lg p-4 space-y-4 bg-muted/30">
+              <h4 className="text-sm font-semibold text-foreground">Configurações de Alerta (RF-95)</h4>
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label>Bloquear ao Vencer</Label>
+                  <p className="text-xs text-muted-foreground">Impede compras quando o contrato estiver vencido</p>
+                </div>
+                <Switch
+                  checked={formData.blockOnExpiry}
+                  onCheckedChange={(checked) => setFormData({ ...formData, blockOnExpiry: checked })}
+                  data-testid="switch-edit-block-on-expiry"
+                />
+              </div>
+              <div>
+                <Label>Dias de Alerta</Label>
+                <p className="text-xs text-muted-foreground mb-2">Notificações enviadas antes do vencimento</p>
+                <div className="flex items-center gap-2">
+                  {[30, 15, 7].map((day) => (
+                    <Button
+                      key={day}
+                      type="button"
+                      size="sm"
+                      variant={formData.alertDays.includes(day) ? "default" : "outline"}
+                      className={formData.alertDays.includes(day) ? "bg-[#003467] hover:bg-[#002850]" : ""}
+                      onClick={() => {
+                        const newDays = formData.alertDays.includes(day)
+                          ? formData.alertDays.filter(d => d !== day)
+                          : [...formData.alertDays, day].sort((a, b) => b - a);
+                        setFormData({ ...formData, alertDays: newDays });
+                      }}
+                      data-testid={`btn-edit-alert-day-${day}`}
+                    >
+                      {day} dias
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditDialogOpen(false)}>
@@ -1131,7 +1273,29 @@ export default function ContractsPage() {
                     {format(new Date(selectedContract.endDate), "dd/MM/yyyy", { locale: ptBR })}
                   </p>
                 </div>
+                <div>
+                  <Label className="text-muted-foreground">Bloquear ao Vencer</Label>
+                  <p className="font-medium">
+                    {selectedContract.blockOnExpiry ? "Sim" : "Não"}
+                  </p>
+                </div>
+                <div>
+                  <Label className="text-muted-foreground">Dias de Alerta</Label>
+                  <p className="font-medium">
+                    {(selectedContract.alertDays || [30, 15, 7]).join(", ")} dias
+                  </p>
+                </div>
               </div>
+
+              {getContractStatus(selectedContract).blocked && (
+                <Alert variant="destructive" data-testid="alert-contract-blocked">
+                  <AlertTriangle className="h-4 w-4" />
+                  <AlertTitle>Contrato Bloqueado</AlertTitle>
+                  <AlertDescription>
+                    Este contrato está vencido e configurado para bloquear novas compras. Renove o contrato para liberar.
+                  </AlertDescription>
+                </Alert>
+              )}
 
               {selectedContract.paymentTerms && (
                 <div>
@@ -1233,12 +1397,21 @@ export default function ContractsPage() {
           <div className="space-y-4">
             <div>
               <Label>Produto *</Label>
-              <Input
+              <Select
                 value={newProductData.productId}
-                onChange={(e) => setNewProductData({ ...newProductData, productId: e.target.value })}
-                placeholder="ID do produto do catálogo"
-                data-testid="input-product-id"
-              />
+                onValueChange={(value) => setNewProductData({ ...newProductData, productId: value })}
+              >
+                <SelectTrigger data-testid="select-product-id">
+                  <SelectValue placeholder="Selecione um produto do catálogo" />
+                </SelectTrigger>
+                <SelectContent>
+                  {catalogProducts.map((p: CatalogProduct) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.sku ? `[${p.sku}] ` : ""}{p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>

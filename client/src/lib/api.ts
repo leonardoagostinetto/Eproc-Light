@@ -1453,6 +1453,9 @@ export const contractsApi = {
     apiFetch(`${API_BASE}/contracts/expiring?daysAhead=${daysAhead}`).then((res) =>
       handleResponse<Contract[]>(res)
     ),
+
+  generateAlerts: (): Promise<{ success: boolean; generatedCount: number }> =>
+    apiJsonFetch(`${API_BASE}/contracts/generate-alerts`, "POST", {}),
 };
 
 export const catalogApi = {

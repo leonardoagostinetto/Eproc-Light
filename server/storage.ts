@@ -588,16 +588,17 @@ export interface IStorage {
   deleteSupplierContract(id: string): Promise<boolean>;
 
   // ============ CONTRACT PRODUCTS ============
-  listContractProducts(contractId: string): Promise<ContractProduct[]>;
+  listContractProducts(contractId: string): Promise<any[]>;
   addContractProduct(data: InsertContractProduct): Promise<ContractProduct>;
   updateContractProduct(id: string, data: Partial<InsertContractProduct>): Promise<ContractProduct | undefined>;
   removeContractProduct(id: string): Promise<boolean>;
 
   // ============ CONTRACT ALERTS (RF-95) ============
-  listContractAlerts(contractId?: string): Promise<ContractAlert[]>;
+  listContractAlerts(contractId?: string, organizationId?: string): Promise<ContractAlert[]>;
   createContractAlert(data: InsertContractAlert): Promise<ContractAlert>;
   acknowledgeContractAlert(id: string, userId: string): Promise<ContractAlert | undefined>;
   getExpiringContracts(organizationId: string, daysAhead: number): Promise<SupplierContract[]>;
+  generateContractAlerts(organizationId: string): Promise<number>;
 
   // ============ REVERSE AUCTIONS (RF-18) ============
   createReverseAuction(data: InsertReverseAuction): Promise<ReverseAuction>;
@@ -3303,10 +3304,40 @@ export class DatabaseStorage implements IStorage {
   }
 
   // ============ CONTRACT PRODUCTS ============
-  async listContractProducts(contractId: string): Promise<ContractProduct[]> {
-    return db.select().from(contractProducts)
+  async listContractProducts(contractId: string): Promise<any[]> {
+    const rows = await db.select({
+      id: contractProducts.id,
+      contractId: contractProducts.contractId,
+      productId: contractProducts.productId,
+      contractPrice: contractProducts.contractPrice,
+      maxQuantity: contractProducts.maxQuantity,
+      usedQuantity: contractProducts.usedQuantity,
+      createdAt: contractProducts.createdAt,
+      productName: productCatalog.name,
+      productSku: productCatalog.sku,
+      productCategory: productCatalog.category,
+      productBasePrice: productCatalog.basePrice,
+    })
+      .from(contractProducts)
+      .leftJoin(productCatalog, eq(contractProducts.productId, productCatalog.id))
       .where(eq(contractProducts.contractId, contractId))
       .orderBy(desc(contractProducts.createdAt));
+
+    return rows.map((row) => ({
+      id: row.id,
+      contractId: row.contractId,
+      productId: row.productId,
+      contractPrice: row.contractPrice,
+      maxQuantity: row.maxQuantity,
+      usedQuantity: row.usedQuantity,
+      createdAt: row.createdAt,
+      product: row.productName ? {
+        name: row.productName,
+        sku: row.productSku,
+        category: row.productCategory,
+        basePrice: row.productBasePrice,
+      } : null,
+    }));
   }
 
   async addContractProduct(data: InsertContractProduct): Promise<ContractProduct> {
@@ -3328,10 +3359,25 @@ export class DatabaseStorage implements IStorage {
   }
 
   // ============ CONTRACT ALERTS (RF-95) ============
-  async listContractAlerts(contractId?: string): Promise<ContractAlert[]> {
+  async listContractAlerts(contractId?: string, organizationId?: string): Promise<ContractAlert[]> {
     if (contractId) {
       return db.select().from(contractAlerts)
         .where(eq(contractAlerts.contractId, contractId))
+        .orderBy(desc(contractAlerts.createdAt));
+    }
+    if (organizationId) {
+      return db.select({
+        id: contractAlerts.id,
+        contractId: contractAlerts.contractId,
+        alertType: contractAlerts.alertType,
+        daysUntilExpiry: contractAlerts.daysUntilExpiry,
+        sentAt: contractAlerts.sentAt,
+        acknowledgedById: contractAlerts.acknowledgedById,
+        acknowledgedAt: contractAlerts.acknowledgedAt,
+        createdAt: contractAlerts.createdAt,
+      }).from(contractAlerts)
+        .innerJoin(supplierContracts, eq(contractAlerts.contractId, supplierContracts.id))
+        .where(eq(supplierContracts.organizationId, organizationId))
         .orderBy(desc(contractAlerts.createdAt));
     }
     return db.select().from(contractAlerts)
@@ -3349,6 +3395,64 @@ export class DatabaseStorage implements IStorage {
       .where(eq(contractAlerts.id, id))
       .returning();
     return updated || undefined;
+  }
+
+  async generateContractAlerts(organizationId: string): Promise<number> {
+    const activeContracts = await db.select().from(supplierContracts)
+      .where(and(
+        eq(supplierContracts.organizationId, organizationId),
+        eq(supplierContracts.status, 'active')
+      ));
+
+    const now = new Date();
+    let generatedCount = 0;
+    const thresholds: { days: number; alertType: string }[] = [
+      { days: 30, alertType: "expiring_30" },
+      { days: 15, alertType: "expiring_15" },
+      { days: 7, alertType: "expiring_7" },
+    ];
+
+    for (const contract of activeContracts) {
+      const endDate = new Date(contract.endDate);
+      const daysUntilExpiry = Math.ceil((endDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+
+      if (daysUntilExpiry < 0) {
+        const existingExpired = await db.select().from(contractAlerts)
+          .where(and(
+            eq(contractAlerts.contractId, contract.id),
+            eq(contractAlerts.alertType, "expired")
+          ));
+        if (existingExpired.length === 0) {
+          await db.insert(contractAlerts).values({
+            contractId: contract.id,
+            alertType: "expired",
+            daysUntilExpiry: daysUntilExpiry,
+          });
+          generatedCount++;
+        }
+        continue;
+      }
+
+      for (const threshold of thresholds) {
+        if (daysUntilExpiry <= threshold.days) {
+          const existing = await db.select().from(contractAlerts)
+            .where(and(
+              eq(contractAlerts.contractId, contract.id),
+              eq(contractAlerts.alertType, threshold.alertType)
+            ));
+          if (existing.length === 0) {
+            await db.insert(contractAlerts).values({
+              contractId: contract.id,
+              alertType: threshold.alertType,
+              daysUntilExpiry: daysUntilExpiry,
+            });
+            generatedCount++;
+          }
+        }
+      }
+    }
+
+    return generatedCount;
   }
 
   async getExpiringContracts(organizationId: string, daysAhead: number): Promise<SupplierContract[]> {
