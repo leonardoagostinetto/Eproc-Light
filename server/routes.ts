@@ -8378,18 +8378,20 @@ Determine a melhor estratégia de negociação.`;
 
   // ============ PRODUCT CATALOG (RF-89 to RF-96) ============
 
-  // GET /api/catalog/products - List products
+  // GET /api/catalog/products - List products (enriched with supplier, contract, price data)
   app.get("/api/catalog/products", protectedRoute, async (req: Request, res: Response) => {
     try {
       if (!requireOrgContext(req, res)) return;
-      const { category, supplierId, search, isActive } = req.query;
-      const filters: { category?: string; supplierId?: string; search?: string; isActive?: boolean } = {};
+      const { category, supplierId, search, isActive, isExclusive, hasContract } = req.query;
+      const filters: { category?: string; supplierId?: string; search?: string; isActive?: boolean; isExclusive?: boolean; hasContract?: boolean } = {};
       if (category) filters.category = category as string;
       if (supplierId) filters.supplierId = supplierId as string;
       if (search) filters.search = search as string;
       if (isActive !== undefined) filters.isActive = isActive === 'true';
+      if (isExclusive !== undefined) filters.isExclusive = isExclusive === 'true';
+      if (hasContract !== undefined) filters.hasContract = hasContract === 'true';
       
-      const products = await storage.listProductCatalog(req.organizationId!, filters);
+      const products = await storage.listEnrichedCatalog(req.organizationId!, filters);
       res.json(products);
     } catch (error) {
       console.error("Error fetching product catalog:", error);

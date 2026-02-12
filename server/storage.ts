@@ -182,7 +182,7 @@ import {
   type InsertRequestAttachment,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc, sql, asc, ilike, gte, lte, or } from "drizzle-orm";
+import { eq, and, desc, sql, asc, ilike, gte, lte, or, type SQL } from "drizzle-orm";
 
 export interface IStorage {
   // ============ USERS ============
@@ -548,6 +548,7 @@ export interface IStorage {
 
   // ============ PRODUCT CATALOG (RF-89 to RF-96) ============
   listProductCatalog(organizationId: string, filters?: { category?: string; supplierId?: string; search?: string; isActive?: boolean }): Promise<ProductCatalog[]>;
+  listEnrichedCatalog(organizationId: string, filters?: { category?: string; supplierId?: string; search?: string; isActive?: boolean; isExclusive?: boolean; hasContract?: boolean }): Promise<any[]>;
   getProductCatalogItem(id: string): Promise<ProductCatalog | undefined>;
   createProductCatalogItem(data: InsertProductCatalog): Promise<ProductCatalog>;
   updateProductCatalogItem(id: string, data: Partial<InsertProductCatalog>): Promise<ProductCatalog | undefined>;
@@ -2945,6 +2946,102 @@ export class DatabaseStorage implements IStorage {
     return db.select().from(productCatalog)
       .where(and(...conditions))
       .orderBy(asc(productCatalog.name));
+  }
+
+  async listEnrichedCatalog(organizationId: string, filters?: { category?: string; supplierId?: string; search?: string; isActive?: boolean; isExclusive?: boolean; hasContract?: boolean }): Promise<any[]> {
+    const conditions: SQL[] = [sql`pc.organization_id = ${organizationId}`];
+
+    if (filters?.category) {
+      conditions.push(sql`pc.category = ${filters.category}`);
+    }
+    if (filters?.supplierId) {
+      conditions.push(sql`pc.supplier_id = ${filters.supplierId}`);
+    }
+    if (filters?.search) {
+      const searchPattern = `%${filters.search}%`;
+      conditions.push(sql`(pc.name ILIKE ${searchPattern} OR pc.sku ILIKE ${searchPattern} OR pc.description ILIKE ${searchPattern})`);
+    }
+    if (filters?.isActive !== undefined) {
+      conditions.push(sql`pc.is_active = ${filters.isActive}`);
+    }
+    if (filters?.isExclusive) {
+      conditions.push(sql`ac.is_exclusive = true`);
+    }
+    if (filters?.hasContract) {
+      conditions.push(sql`sc.id IS NOT NULL`);
+    }
+
+    const whereClause = conditions.reduce((acc, cond, i) => 
+      i === 0 ? cond : sql`${acc} AND ${cond}`
+    );
+
+    const result = await db.execute(sql`
+      SELECT
+        pc.id,
+        pc.organization_id AS "organizationId",
+        pc.sku,
+        pc.name,
+        pc.description,
+        pc.category,
+        pc.subcategory,
+        pc.ncm_code AS "ncmCode",
+        pc.unit,
+        pc.base_price AS "basePrice",
+        pc.market_price AS "marketPrice",
+        pc.currency,
+        pc.image_url AS "imageUrl",
+        pc.specifications,
+        pc.is_active AS "isActive",
+        pc.created_at AS "createdAt",
+        pc.updated_at AS "updatedAt",
+        pc.supplier_id AS "supplierId",
+        c.name AS "supplierName",
+        np.negotiated_price AS "negotiatedPrice",
+        COALESCE(ac.is_exclusive, false) AS "isExclusive",
+        CASE WHEN sc.id IS NOT NULL THEN true ELSE false END AS "hasContract",
+        sc.id AS "contractId",
+        1 AS "minQuantity"
+      FROM product_catalog pc
+      LEFT JOIN companies c ON pc.supplier_id = c.id
+      LEFT JOIN LATERAL (
+        SELECT negotiated_price
+        FROM negotiated_prices
+        WHERE product_id = pc.id
+          AND is_active = true
+          AND valid_from <= NOW()
+          AND (valid_until IS NULL OR valid_until >= NOW())
+        ORDER BY negotiated_price ASC
+        LIMIT 1
+      ) np ON true
+      LEFT JOIN LATERAL (
+        SELECT is_exclusive
+        FROM account_catalogs
+        WHERE product_id = pc.id
+          AND is_approved = true
+        LIMIT 1
+      ) ac ON true
+      LEFT JOIN LATERAL (
+        SELECT id
+        FROM supplier_contracts
+        WHERE supplier_id = pc.supplier_id
+          AND status = 'active'
+          AND start_date <= NOW()
+          AND (end_date IS NULL OR end_date >= NOW())
+        LIMIT 1
+      ) sc ON true
+      WHERE ${whereClause}
+      ORDER BY pc.name ASC
+    `);
+
+    return (result.rows as any[]).map(row => ({
+      ...row,
+      isExclusive: row.isExclusive === true || row.isExclusive === 't',
+      hasContract: row.hasContract === true || row.hasContract === 't',
+      minQuantity: row.minQuantity ?? 1,
+      negotiatedPrice: row.negotiatedPrice ?? null,
+      supplierName: row.supplierName ?? null,
+      contractId: row.contractId ?? null,
+    }));
   }
 
   async getProductCatalogItem(id: string): Promise<ProductCatalog | undefined> {
