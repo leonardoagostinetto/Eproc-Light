@@ -117,10 +117,11 @@ export const costCentersApi = {
 
 // ============ REQUESTS/RFPs ============
 export const requestsApi = {
-  list: (filters?: { status?: string; createdById?: string }) => {
+  list: (filters?: { status?: string; createdById?: string; businessUnitId?: string }) => {
     const params = new URLSearchParams();
     if (filters?.status) params.append("status", filters.status);
     if (filters?.createdById) params.append("createdById", filters.createdById);
+    if (filters?.businessUnitId) params.append("businessUnitId", filters.businessUnitId);
     const qs = params.toString();
     return fetch(`${API_BASE}/requests${qs ? '?' + qs : ''}`).then(handleResponse);
   },
@@ -1249,7 +1250,7 @@ export const requestTransfersApi = {
     return apiFetch(`${API_BASE}/request-transfers${queryString ? `?${queryString}` : ""}`).then((res) => handleResponse<RequestTransfer[]>(res));
   },
   
-  create: (data: { requestId: string; toUnitId: string; reason: string }): Promise<RequestTransfer> =>
+  create: (data: { requestId: string; toUnitId: string; reason: string; fromUnitId?: string }): Promise<RequestTransfer> =>
     apiJsonFetch(`${API_BASE}/request-transfers`, "POST", data),
   
   approve: (id: string, notes?: string): Promise<RequestTransfer> =>

@@ -215,7 +215,7 @@ export interface IStorage {
   generateRequestCode(organizationId: string, prefix?: string): Promise<string>;
   getRequest(id: string): Promise<Request | undefined>;
   createRequest(request: InsertRequest): Promise<Request>;
-  listRequests(organizationId: string, filters?: { status?: string; createdById?: string }): Promise<Request[]>;
+  listRequests(organizationId: string, filters?: { status?: string; createdById?: string; businessUnitIds?: string[] }): Promise<Request[]>;
   updateRequest(id: string, updates: Partial<InsertRequest>): Promise<Request | undefined>;
   publishRequest(id: string): Promise<Request | undefined>;
 
@@ -528,7 +528,7 @@ export interface IStorage {
 
   // ============ REQUEST TRANSFERS (RF-87) ============
   getRequestTransfer(id: string): Promise<RequestTransfer | undefined>;
-  listRequestTransfers(organizationId: string, filters?: { status?: string; fromUnitId?: string; toUnitId?: string }): Promise<RequestTransfer[]>;
+  listRequestTransfers(organizationId: string, filters?: { status?: string; fromUnitId?: string; toUnitId?: string; unitId?: string }): Promise<RequestTransfer[]>;
   createRequestTransfer(transfer: InsertRequestTransfer): Promise<RequestTransfer>;
   updateRequestTransfer(id: string, updates: Partial<InsertRequestTransfer>): Promise<RequestTransfer | undefined>;
   approveRequestTransfer(id: string, approvedById: string): Promise<RequestTransfer | undefined>;
@@ -768,7 +768,7 @@ export class DatabaseStorage implements IStorage {
     return newRequest;
   }
 
-  async listRequests(organizationId: string, filters?: { status?: string; createdById?: string }): Promise<Request[]> {
+  async listRequests(organizationId: string, filters?: { status?: string; createdById?: string; businessUnitIds?: string[] }): Promise<Request[]> {
     const conditions = [eq(requests.organizationId, organizationId)];
     
     if (filters?.status) {
@@ -777,6 +777,12 @@ export class DatabaseStorage implements IStorage {
     
     if (filters?.createdById) {
       conditions.push(eq(requests.createdById, filters.createdById));
+    }
+    
+    if (filters?.businessUnitIds && filters.businessUnitIds.length > 0) {
+      conditions.push(
+        sql`${requests.businessUnitId} IN (${sql.join(filters.businessUnitIds.map(id => sql`${id}`), sql`, `)})`
+      );
     }
     
     return await db.select().from(requests).where(and(...conditions)).orderBy(desc(requests.createdAt));
@@ -2748,7 +2754,7 @@ export class DatabaseStorage implements IStorage {
     return transfer || undefined;
   }
 
-  async listRequestTransfers(organizationId: string, filters?: { status?: string; fromUnitId?: string; toUnitId?: string }): Promise<RequestTransfer[]> {
+  async listRequestTransfers(organizationId: string, filters?: { status?: string; fromUnitId?: string; toUnitId?: string; unitId?: string }): Promise<RequestTransfer[]> {
     const fromUnits = await this.listBusinessUnits(organizationId);
     const unitIds = fromUnits.map(u => u.id);
     
@@ -2760,6 +2766,11 @@ export class DatabaseStorage implements IStorage {
     
     if (filters?.status) {
       conditions.push(eq(requestTransfers.status, filters.status));
+    }
+    if (filters?.unitId) {
+      conditions.push(
+        sql`(${requestTransfers.fromUnitId} = ${filters.unitId} OR ${requestTransfers.toUnitId} = ${filters.unitId})`
+      );
     }
     if (filters?.fromUnitId) {
       conditions.push(eq(requestTransfers.fromUnitId, filters.fromUnitId));

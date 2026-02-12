@@ -1045,11 +1045,22 @@ export async function registerRoutes(
   app.get("/api/requests", [...protectedRoute, requirePermission('requests:read')], async (req: Request, res: Response) => {
     try {
       if (!requireOrgContext(req, res)) return;
-      const { status, createdById } = req.query;
+      const { status, createdById, businessUnitId } = req.query;
       
       const filters: any = {};
       if (status && typeof status === 'string') filters.status = status;
       if (createdById && typeof createdById === 'string') filters.createdById = createdById;
+      
+      const isAdmin = req.appUser?.role === 'admin';
+      
+      if (businessUnitId && typeof businessUnitId === 'string') {
+        filters.businessUnitIds = [businessUnitId];
+      } else if (!isAdmin && req.appUser) {
+        const visibleUnits = await storage.getVisibleBusinessUnits(req.appUser.id);
+        if (visibleUnits.length > 0) {
+          filters.businessUnitIds = visibleUnits.map(u => u.id);
+        }
+      }
       
       const requests = await storage.listRequests(req.organizationId!, filters);
       res.json(requests);
@@ -7637,6 +7648,91 @@ Determine a melhor estratégia de negociação.`;
     }
   });
 
+  // GET /api/business-units/consolidated-dashboard - Admin consolidated dashboard
+  // MUST be registered before /api/business-units/:id to avoid :id matching "consolidated-dashboard"
+  app.get("/api/business-units/consolidated-dashboard", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
+    try {
+      if (!requireOrgContext(req, res)) return;
+      
+      const allUnits = await storage.listBusinessUnits(req.organizationId!);
+      const allRequests = await storage.listRequests(req.organizationId!);
+      const allTransfers = await storage.listRequestTransfers(req.organizationId!);
+      
+      const levels: Record<string, { name: string; units: number; budget: number; allocated: number; spent: number; available: number; requests: number }> = {};
+      const typeLabels: Record<string, string> = {
+        'matriz': 'Matriz',
+        'filial': 'Filiais',
+        'departamento': 'Departamentos',
+        'projeto': 'Projetos',
+      };
+      
+      for (const unit of allUnits) {
+        const type = unit.type || 'outro';
+        if (!levels[type]) {
+          levels[type] = { name: typeLabels[type] || type, units: 0, budget: 0, allocated: 0, spent: 0, available: 0, requests: 0 };
+        }
+        levels[type].units += 1;
+        levels[type].budget += parseFloat(unit.budgetTotal || '0');
+        levels[type].allocated += parseFloat(unit.budgetAllocated || '0');
+        levels[type].spent += parseFloat(unit.budgetSpent || '0');
+        levels[type].available += parseFloat(unit.budgetTotal || '0') - parseFloat(unit.budgetSpent || '0');
+      }
+      
+      for (const request of allRequests) {
+        if (request.businessUnitId) {
+          const unit = allUnits.find(u => u.id === request.businessUnitId);
+          if (unit) {
+            const type = unit.type || 'outro';
+            if (levels[type]) {
+              levels[type].requests += 1;
+            }
+          }
+        }
+      }
+      
+      const totalBudget = allUnits.reduce((sum, u) => sum + parseFloat(u.budgetTotal || '0'), 0);
+      const totalAllocated = allUnits.reduce((sum, u) => sum + parseFloat(u.budgetAllocated || '0'), 0);
+      const totalSpent = allUnits.reduce((sum, u) => sum + parseFloat(u.budgetSpent || '0'), 0);
+      
+      const totalRequests = allRequests.length;
+      const requestsByStatus: Record<string, number> = {};
+      for (const r of allRequests) {
+        requestsByStatus[r.status] = (requestsByStatus[r.status] || 0) + 1;
+      }
+      
+      const pendingTransfers = allTransfers.filter(t => t.status === 'pending').length;
+      const completedTransfers = allTransfers.filter(t => t.status === 'approved').length;
+      
+      res.json({
+        totalUnits: allUnits.length,
+        budget: {
+          total: totalBudget,
+          allocated: totalAllocated,
+          spent: totalSpent,
+          available: totalBudget - totalSpent,
+          utilizationPercent: totalBudget > 0 ? Math.round((totalSpent / totalBudget) * 100) : 0,
+        },
+        requests: {
+          total: totalRequests,
+          byStatus: requestsByStatus,
+        },
+        transfers: {
+          pending: pendingTransfers,
+          completed: completedTransfers,
+          total: allTransfers.length,
+        },
+        byLevel: Object.entries(levels).map(([type, data]) => ({
+          type,
+          ...data,
+          utilizationPercent: data.budget > 0 ? Math.round((data.spent / data.budget) * 100) : 0,
+        })),
+      });
+    } catch (error) {
+      console.error("Error fetching consolidated dashboard:", error);
+      res.status(500).json({ error: "Failed to fetch consolidated dashboard" });
+    }
+  });
+
   // POST /api/business-units - Create new unit
   app.post("/api/business-units", [...protectedRoute, requirePermission('admin:access')], async (req: Request, res: Response) => {
     try {
@@ -7926,11 +8022,12 @@ Determine a melhor estratégia de negociação.`;
   app.get("/api/request-transfers", protectedRoute, async (req: Request, res: Response) => {
     try {
       if (!requireOrgContext(req, res)) return;
-      const { status, fromUnitId, toUnitId } = req.query;
-      const filters: { status?: string; fromUnitId?: string; toUnitId?: string } = {};
+      const { status, fromUnitId, toUnitId, unitId } = req.query;
+      const filters: { status?: string; fromUnitId?: string; toUnitId?: string; unitId?: string } = {};
       if (status) filters.status = status as string;
       if (fromUnitId) filters.fromUnitId = fromUnitId as string;
       if (toUnitId) filters.toUnitId = toUnitId as string;
+      if (unitId) filters.unitId = unitId as string;
       
       const transfers = await storage.listRequestTransfers(req.organizationId!, filters);
       res.json(transfers);
@@ -7944,13 +8041,25 @@ Determine a melhor estratégia de negociação.`;
   app.post("/api/request-transfers", protectedRoute, async (req: Request, res: Response) => {
     try {
       if (!requireAppUser(req, res)) return;
-      const validated = insertRequestTransferSchema.parse({
-        ...req.body,
-        transferredById: req.appUser!.id,
-        status: 'pending',
-      });
+      if (!requireOrgContext(req, res)) return;
       
-      const fromUnit = await storage.getBusinessUnit(validated.fromUnitId);
+      const { requestId, toUnitId, reason, fromUnitId: bodyFromUnitId } = req.body;
+      
+      if (!requestId || !toUnitId) {
+        return res.status(400).json({ error: "requestId and toUnitId are required" });
+      }
+      
+      const request = await storage.getRequest(requestId);
+      if (!request || request.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Request not found" });
+      }
+      
+      const fromUnitId = bodyFromUnitId || request.businessUnitId;
+      if (!fromUnitId) {
+        return res.status(400).json({ error: "Request has no business unit assigned" });
+      }
+      
+      const fromUnit = await storage.getBusinessUnit(fromUnitId);
       if (!fromUnit || fromUnit.organizationId !== req.organizationId) {
         return res.status(400).json({ error: "Invalid source unit" });
       }
@@ -7958,12 +8067,23 @@ Determine a melhor estratégia de negociação.`;
         return res.status(400).json({ error: "Transfer not allowed from this unit" });
       }
       
-      const toUnit = await storage.getBusinessUnit(validated.toUnitId);
+      const toUnit = await storage.getBusinessUnit(toUnitId);
       if (!toUnit || toUnit.organizationId !== req.organizationId) {
         return res.status(400).json({ error: "Invalid destination unit" });
       }
       
-      const transfer = await storage.createRequestTransfer(validated);
+      if (fromUnitId === toUnitId) {
+        return res.status(400).json({ error: "Cannot transfer to the same unit" });
+      }
+      
+      const transfer = await storage.createRequestTransfer({
+        requestId,
+        fromUnitId,
+        toUnitId,
+        transferredById: req.appUser!.id,
+        reason: reason || null,
+        status: 'pending',
+      });
       res.status(201).json(transfer);
     } catch (error) {
       console.error("Error creating request transfer:", error);
@@ -8010,6 +8130,11 @@ Determine a melhor estratégia de negociação.`;
       }
       
       const approved = await storage.approveRequestTransfer(req.params.id as string, req.appUser!.id);
+      
+      if (approved) {
+        await storage.updateRequest(transfer.requestId, { businessUnitId: transfer.toUnitId });
+      }
+      
       res.json(approved);
     } catch (error) {
       console.error("Error approving request transfer:", error);
@@ -8125,8 +8250,6 @@ Determine a melhor estratégia de negociação.`;
       res.status(500).json({ error: "Failed to delete assignment" });
     }
   });
-
-  // ============ HIERARCHY DASHBOARD (RF-86) ============
 
   // GET /api/business-units/:id/dashboard - Get dashboard data for unit
   app.get("/api/business-units/:id/dashboard", protectedRoute, async (req: Request, res: Response) => {

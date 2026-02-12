@@ -30,7 +30,15 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Plus, Search, Filter, Loader2, Building2 } from "lucide-react";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Plus, Search, Filter, Loader2, Building2, DollarSign, TrendingUp, BarChart3, ArrowLeftRight } from "lucide-react";
 import { businessUnitsApi, usersApi, type BusinessUnit } from "@/lib/api";
 import BusinessUnitTree from "@/components/business-units/BusinessUnitTree";
 import { useToast } from "@/hooks/use-toast";
@@ -63,6 +71,15 @@ export default function BusinessUnitsPage() {
     parentId: "",
     address: "",
     managerId: "",
+  });
+
+  const { data: consolidatedDashboard } = useQuery({
+    queryKey: ["/api/business-units/consolidated-dashboard"],
+    queryFn: async () => {
+      const res = await fetch("/api/business-units/consolidated-dashboard", { credentials: "include" });
+      if (!res.ok) return null;
+      return res.json();
+    },
   });
 
   const { data: hierarchy = [], isLoading } = useQuery({
@@ -255,6 +272,99 @@ export default function BusinessUnitsPage() {
           </Select>
         </div>
       </div>
+
+      {consolidatedDashboard && (
+        <div data-testid="consolidated-dashboard" className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+            <Card data-testid="kpi-total-units">
+              <CardContent className="pt-6">
+                <div className="flex items-center gap-2 mb-2">
+                  <Building2 className="h-4 w-4 text-blue-600" />
+                  <span className="text-sm text-muted-foreground">Total de Unidades</span>
+                </div>
+                <p className="text-2xl font-bold">{consolidatedDashboard.totalUnits}</p>
+              </CardContent>
+            </Card>
+            <Card data-testid="kpi-total-budget">
+              <CardContent className="pt-6">
+                <div className="flex items-center gap-2 mb-2">
+                  <DollarSign className="h-4 w-4 text-green-600" />
+                  <span className="text-sm text-muted-foreground">Orçamento Total</span>
+                </div>
+                <p className="text-2xl font-bold">{new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(consolidatedDashboard.budget?.total || 0)}</p>
+              </CardContent>
+            </Card>
+            <Card data-testid="kpi-total-spent">
+              <CardContent className="pt-6">
+                <div className="flex items-center gap-2 mb-2">
+                  <TrendingUp className="h-4 w-4 text-red-600" />
+                  <span className="text-sm text-muted-foreground">Gasto Total</span>
+                </div>
+                <p className="text-2xl font-bold">{new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(consolidatedDashboard.budget?.spent || 0)}</p>
+              </CardContent>
+            </Card>
+            <Card data-testid="kpi-utilization">
+              <CardContent className="pt-6">
+                <div className="flex items-center gap-2 mb-2">
+                  <BarChart3 className="h-4 w-4 text-purple-600" />
+                  <span className="text-sm text-muted-foreground">Utilização</span>
+                </div>
+                <p className="text-2xl font-bold">{consolidatedDashboard.budget?.utilizationPercent || 0}%</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-6">
+                <div className="flex items-center gap-2 mb-2">
+                  <BarChart3 className="h-4 w-4 text-amber-600" />
+                  <span className="text-sm text-muted-foreground">Requisições</span>
+                </div>
+                <p className="text-2xl font-bold">{consolidatedDashboard.requests?.total || 0}</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-6">
+                <div className="flex items-center gap-2 mb-2">
+                  <ArrowLeftRight className="h-4 w-4 text-indigo-600" />
+                  <span className="text-sm text-muted-foreground">Transferências Pendentes</span>
+                </div>
+                <p className="text-2xl font-bold">{consolidatedDashboard.transfers?.pending || 0}</p>
+              </CardContent>
+            </Card>
+          </div>
+
+          {consolidatedDashboard.byLevel && consolidatedDashboard.byLevel.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg">Detalhamento por Nível</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Table data-testid="level-breakdown-table">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Tipo</TableHead>
+                      <TableHead>Unidades</TableHead>
+                      <TableHead>Orçamento</TableHead>
+                      <TableHead>Gasto</TableHead>
+                      <TableHead>Utilização</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {consolidatedDashboard.byLevel.map((level: any) => (
+                      <TableRow key={level.type}>
+                        <TableCell className="font-medium">{level.name || level.type}</TableCell>
+                        <TableCell>{level.count}</TableCell>
+                        <TableCell>{new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(level.budget || 0)}</TableCell>
+                        <TableCell>{new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(level.spent || 0)}</TableCell>
+                        <TableCell>{level.utilizationPercent || 0}%</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
 
       <Card className="shadow-sm">
         <CardHeader>

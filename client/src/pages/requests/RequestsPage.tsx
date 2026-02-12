@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { 
   Card, 
   CardContent, 
@@ -41,7 +42,8 @@ import {
   XCircle,
   RotateCcw,
   BookmarkPlus,
-  Loader2
+  Loader2,
+  Building2
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -52,7 +54,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Link, useLocation } from "wouter";
-import { requestsApi, approvalsApi, requestTemplatesApi, reorderApi } from "@/lib/api";
+import { requestsApi, approvalsApi, requestTemplatesApi, reorderApi, businessUnitsApi } from "@/lib/api";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
@@ -63,11 +65,17 @@ export default function RequestsPage() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
   const [searchTerm, setSearchTerm] = useState("");
+  const [unitFilter, setUnitFilter] = useState("all");
   const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [reorderingId, setReorderingId] = useState<string | null>(null);
   const { toast } = useToast();
   const { user } = useAuth();
   const [, navigate] = useLocation();
+
+  const { data: businessUnits = [] } = useQuery({
+    queryKey: ["/api/business-units"],
+    queryFn: () => businessUnitsApi.list(),
+  });
 
   useEffect(() => {
     async function fetchRequests() {
@@ -75,6 +83,7 @@ export default function RequestsPage() {
         setLoading(true);
         const filters: any = {};
         if (statusFilter !== "all") filters.status = statusFilter;
+        if (unitFilter !== "all") filters.businessUnitId = unitFilter;
         
         const data = await requestsApi.list(filters);
         setRequests(data as any[]);
@@ -86,7 +95,7 @@ export default function RequestsPage() {
     }
 
     fetchRequests();
-  }, [statusFilter]);
+  }, [statusFilter, unitFilter]);
 
   const filteredRequests = requests.filter((req) => {
     if (typeFilter !== "all" && req.type !== typeFilter) return false;
@@ -234,6 +243,19 @@ export default function RequestsPage() {
                    <SelectItem value="rfq">RFQ</SelectItem>
                    <SelectItem value="rfp">RFP</SelectItem>
                    <SelectItem value="rfi">RFI</SelectItem>
+                 </SelectContent>
+               </Select>
+
+               <Select value={unitFilter} onValueChange={setUnitFilter} data-testid="select-unit-filter">
+                 <SelectTrigger className="w-[200px]" data-testid="select-unit-filter">
+                   <Building2 className="h-4 w-4 mr-2" />
+                   <SelectValue placeholder="Unidade" />
+                 </SelectTrigger>
+                 <SelectContent>
+                   <SelectItem value="all">Todas as Unidades</SelectItem>
+                   {businessUnits.map((unit: any) => (
+                     <SelectItem key={unit.id} value={unit.id}>{unit.name}</SelectItem>
+                   ))}
                  </SelectContent>
                </Select>
 

@@ -53,8 +53,9 @@ import {
   X,
   UserPlus,
   UserMinus,
+  ArrowLeftRight,
 } from "lucide-react";
-import { businessUnitsApi, requestTransfersApi, type BusinessUnit, type UnitApprovalPolicy, type RequestTransfer, type BusinessUnitBudgetSummary } from "@/lib/api";
+import { businessUnitsApi, requestTransfersApi, requestsApi, type BusinessUnit, type UnitApprovalPolicy, type RequestTransfer, type BusinessUnitBudgetSummary } from "@/lib/api";
 import UnitBudgetCard from "@/components/business-units/UnitBudgetCard";
 import UnitApprovalPolicyForm from "@/components/business-units/UnitApprovalPolicyForm";
 import { useToast } from "@/hooks/use-toast";
@@ -110,6 +111,8 @@ export default function BusinessUnitDetailPage() {
   const [selectedPolicy, setSelectedPolicy] = useState<UnitApprovalPolicy | null>(null);
   const [addUserDialogOpen, setAddUserDialogOpen] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState("");
+  const [transferDialogOpen, setTransferDialogOpen] = useState(false);
+  const [transferForm, setTransferForm] = useState({ requestId: "", toUnitId: "", reason: "" });
   const [savingPolicy, setSavingPolicy] = useState(false);
 
   const [formData, setFormData] = useState({
@@ -142,6 +145,17 @@ export default function BusinessUnitDetailPage() {
     queryKey: ["/api/business-units", unitId, "users"],
     queryFn: () => businessUnitsApi.getUsers(unitId),
     enabled: !!unitId,
+  });
+
+  const { data: unitRequests = [] } = useQuery({
+    queryKey: ["/api/requests", { businessUnitId: unitId }],
+    queryFn: () => requestsApi.list({ businessUnitId: unitId }),
+    enabled: !!unitId,
+  });
+
+  const { data: allBusinessUnits = [] } = useQuery({
+    queryKey: ["/api/business-units"],
+    queryFn: () => businessUnitsApi.list(),
   });
 
   const { data: transfers = [] } = useQuery({
@@ -236,6 +250,20 @@ export default function BusinessUnitDetailPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/request-transfers"] });
       toast({ title: "Sucesso", description: "Transferência rejeitada." });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Erro", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const createTransferMutation = useMutation({
+    mutationFn: (data: { requestId: string; toUnitId: string; reason: string; fromUnitId: string }) => 
+      requestTransfersApi.create(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/request-transfers"] });
+      setTransferDialogOpen(false);
+      setTransferForm({ requestId: "", toUnitId: "", reason: "" });
+      toast({ title: "Sucesso", description: "Transferência solicitada com sucesso." });
     },
     onError: (err: Error) => {
       toast({ title: "Erro", description: err.message, variant: "destructive" });
@@ -643,9 +671,19 @@ export default function BusinessUnitDetailPage() {
 
         <TabsContent value="transfers" className="space-y-4">
           <Card>
-            <CardHeader>
-              <CardTitle>Transferências de Requisições</CardTitle>
-              <CardDescription>Solicitações de transferência pendentes e concluídas</CardDescription>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div>
+                <CardTitle>Transferências de Requisições</CardTitle>
+                <CardDescription>Solicitações de transferência pendentes e concluídas</CardDescription>
+              </div>
+              <Button 
+                onClick={() => setTransferDialogOpen(true)} 
+                className="bg-[#003467] hover:bg-[#002850]"
+                data-testid="btn-new-transfer"
+              >
+                <ArrowLeftRight className="h-4 w-4 mr-2" />
+                Nova Transferência
+              </Button>
             </CardHeader>
             <CardContent>
               {transfers.length === 0 ? (
@@ -720,6 +758,69 @@ export default function BusinessUnitDetailPage() {
         onSave={handleSavePolicy}
         saving={savingPolicy}
       />
+
+      <Dialog open={transferDialogOpen} onOpenChange={setTransferDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Nova Transferência de Requisição</DialogTitle>
+            <DialogDescription>Transfira uma requisição para outra unidade de negócio.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div>
+              <Label>Requisição</Label>
+              <Select value={transferForm.requestId} onValueChange={(v) => setTransferForm(prev => ({ ...prev, requestId: v }))}>
+                <SelectTrigger data-testid="select-transfer-request">
+                  <SelectValue placeholder="Selecione uma requisição" />
+                </SelectTrigger>
+                <SelectContent>
+                  {unitRequests.map((r: any) => (
+                    <SelectItem key={r.id} value={r.id}>{r.code} - {r.title}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Unidade de Destino</Label>
+              <Select value={transferForm.toUnitId} onValueChange={(v) => setTransferForm(prev => ({ ...prev, toUnitId: v }))}>
+                <SelectTrigger data-testid="select-transfer-destination">
+                  <SelectValue placeholder="Selecione a unidade destino" />
+                </SelectTrigger>
+                <SelectContent>
+                  {allBusinessUnits.filter((u: any) => u.id !== unitId).map((u: any) => (
+                    <SelectItem key={u.id} value={u.id}>{u.name} ({u.code})</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Motivo</Label>
+              <Textarea 
+                value={transferForm.reason} 
+                onChange={(e) => setTransferForm(prev => ({ ...prev, reason: e.target.value }))}
+                placeholder="Descreva o motivo da transferência"
+                data-testid="input-transfer-reason"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setTransferDialogOpen(false)}>Cancelar</Button>
+            <Button
+              onClick={() => createTransferMutation.mutate({
+                requestId: transferForm.requestId,
+                toUnitId: transferForm.toUnitId,
+                reason: transferForm.reason,
+                fromUnitId: unitId,
+              })}
+              disabled={!transferForm.requestId || !transferForm.toUnitId || createTransferMutation.isPending}
+              className="bg-[#003467] hover:bg-[#002850]"
+              data-testid="btn-confirm-transfer"
+            >
+              {createTransferMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Solicitar Transferência
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={addUserDialogOpen} onOpenChange={setAddUserDialogOpen}>
         <DialogContent>
