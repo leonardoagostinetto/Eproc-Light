@@ -7805,7 +7805,14 @@ Determine a melhor estratégia de negociação.`;
         return res.status(404).json({ error: "Business unit not found" });
       }
       const policies = await storage.listUnitApprovalPolicies(req.params.id as string);
-      res.json(policies);
+      const mapped = policies.map((p: any) => ({
+        ...p,
+        approverType: p.approverUserIds?.length ? 'user' : p.approverRoles?.length ? 'role' : 'manager',
+        approverUserId: p.approverUserIds?.[0] || null,
+        approverRole: p.approverRoles?.[0] || null,
+        requireAllApprovers: false,
+      }));
+      res.json(mapped);
     } catch (error) {
       console.error("Error listing approval policies:", error);
       res.status(500).json({ error: "Failed to list approval policies" });
@@ -7819,11 +7826,22 @@ Determine a melhor estratégia de negociação.`;
       if (!existing || existing.organizationId !== req.organizationId) {
         return res.status(404).json({ error: "Business unit not found" });
       }
-      const validated = insertUnitApprovalPolicySchema.parse({
-        ...req.body,
+      const body = req.body || {};
+      const policyData: any = {
         businessUnitId: req.params.id,
-      });
-      const policy = await storage.createUnitApprovalPolicy(validated);
+        name: body.name,
+        description: body.description || null,
+        minAmount: body.minAmount || "0",
+        maxAmount: body.maxAmount || null,
+        requiresApproval: true,
+        isActive: body.isActive !== undefined ? body.isActive : true,
+      };
+      if (body.approverType === 'role' && body.approverRole) {
+        policyData.approverRoles = [body.approverRole];
+      } else if (body.approverType === 'user' && body.approverUserId) {
+        policyData.approverUserIds = [body.approverUserId];
+      }
+      const policy = await storage.createUnitApprovalPolicy(policyData);
       res.status(201).json(policy);
     } catch (error) {
       console.error("Error creating approval policy:", error);
@@ -7842,9 +7860,24 @@ Determine a melhor estratégia de negociação.`;
       if (!existingPolicy || existingPolicy.businessUnitId !== req.params.unitId) {
         return res.status(404).json({ error: "Approval policy not found" });
       }
-      const partialSchema = insertUnitApprovalPolicySchema.partial();
-      const validated = partialSchema.parse(req.body);
-      const policy = await storage.updateUnitApprovalPolicy(req.params.id as string, validated);
+      const body = req.body || {};
+      const updateData: any = {};
+      if (body.name !== undefined) updateData.name = body.name;
+      if (body.description !== undefined) updateData.description = body.description || null;
+      if (body.minAmount !== undefined) updateData.minAmount = body.minAmount || "0";
+      if (body.maxAmount !== undefined) updateData.maxAmount = body.maxAmount || null;
+      if (body.isActive !== undefined) updateData.isActive = body.isActive;
+      if (body.approverType === 'role' && body.approverRole) {
+        updateData.approverRoles = [body.approverRole];
+        updateData.approverUserIds = null;
+      } else if (body.approverType === 'user' && body.approverUserId) {
+        updateData.approverUserIds = [body.approverUserId];
+        updateData.approverRoles = null;
+      } else if (body.approverType === 'manager') {
+        updateData.approverRoles = null;
+        updateData.approverUserIds = null;
+      }
+      const policy = await storage.updateUnitApprovalPolicy(req.params.id as string, updateData);
       res.json(policy);
     } catch (error) {
       console.error("Error updating approval policy:", error);
@@ -8104,7 +8137,8 @@ Determine a melhor estratégia de negociação.`;
         return res.status(404).json({ error: "Business unit not found" });
       }
       
-      const canAccess = await storage.canUserAccessUnit(req.appUser!.id, req.params.id as string);
+      const isAdmin = req.appUser!.role === 'admin';
+      const canAccess = isAdmin || await storage.canUserAccessUnit(req.appUser!.id, req.params.id as string);
       if (!canAccess) {
         return res.status(403).json({ error: "Access denied to this business unit" });
       }
@@ -8151,7 +8185,8 @@ Determine a melhor estratégia de negociação.`;
         return res.status(404).json({ error: "Business unit not found" });
       }
       
-      const canAccess = await storage.canUserAccessUnit(req.appUser!.id, req.params.id as string);
+      const isAdmin = req.appUser!.role === 'admin';
+      const canAccess = isAdmin || await storage.canUserAccessUnit(req.appUser!.id, req.params.id as string);
       if (!canAccess) {
         return res.status(403).json({ error: "Access denied to this business unit" });
       }
@@ -8183,14 +8218,22 @@ Determine a melhor estratégia de negociação.`;
       const consolidatedSpent = unitBudget.budgetSpent + childBudgets.reduce((sum, c) => sum + c.budgetSpent, 0);
       
       res.json({
-        unit: unitBudget,
-        children: childBudgets,
-        consolidated: {
-          total: consolidatedTotal,
-          spent: consolidatedSpent,
-          available: consolidatedTotal - consolidatedSpent,
-          utilizationPercent: consolidatedTotal > 0 ? Math.round((consolidatedSpent / consolidatedTotal) * 100) : 0,
-        },
+        unitId: unit.id,
+        unitName: unit.name,
+        total: consolidatedTotal,
+        allocated: unitBudget.budgetAllocated + childBudgets.reduce((sum, c) => sum + c.budgetAllocated, 0),
+        spent: consolidatedSpent,
+        available: consolidatedTotal - consolidatedSpent,
+        utilizationPercent: consolidatedTotal > 0 ? Math.round((consolidatedSpent / consolidatedTotal) * 100) : 0,
+        childrenBudget: childBudgets.map(c => ({
+          unitId: c.id,
+          unitName: c.name,
+          total: c.budgetTotal,
+          allocated: c.budgetAllocated,
+          spent: c.budgetSpent,
+          available: c.budgetTotal - c.budgetSpent,
+          utilizationPercent: c.budgetTotal > 0 ? Math.round((c.budgetSpent / c.budgetTotal) * 100) : 0,
+        })),
       });
     } catch (error) {
       console.error("Error fetching business unit budget summary:", error);
