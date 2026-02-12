@@ -143,6 +143,7 @@ export function NotificationBell() {
           size="icon"
           className="relative text-muted-foreground hover:text-primary hover:bg-primary/5 rounded-full"
           data-testid="notification-bell"
+          aria-label={unreadCount > 0 ? `Notificações, ${unreadCount} não lidas` : "Notificações"}
         >
           <Bell className="h-5 w-5" />
           {unreadCount > 0 && (

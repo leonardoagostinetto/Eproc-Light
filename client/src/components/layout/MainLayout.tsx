@@ -60,6 +60,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
               className="text-white hover:bg-white/10 mr-3"
               onClick={() => setMobileOpen(true)}
               data-testid="button-mobile-menu"
+              aria-label="Abrir menu de navegação"
             >
               <Menu className="h-5 w-5" />
             </Button>
@@ -72,7 +73,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
           </div>
         )}
         <Header />
-        <main className="flex-1 overflow-auto p-4 md:p-6 lg:p-8 animate-in fade-in duration-500 relative">
+        <main id="main-content" role="main" className="flex-1 overflow-auto p-4 md:p-6 lg:p-8 animate-in fade-in duration-500 relative">
           <div className="max-w-7xl mx-auto space-y-6 md:space-y-8">
             {children}
           </div>

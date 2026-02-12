@@ -124,7 +124,7 @@ export function AppSidebar({ onNavigate }: AppSidebarProps) {
   };
 
   return (
-    <Sidebar collapsible="icon" className="border-r-0 shadow-xl bg-[#003467]">
+    <Sidebar collapsible="icon" className="border-r-0 shadow-xl bg-[#003467]" aria-label="Navegação principal">
       <SidebarHeader className="h-16 flex items-center px-4 bg-[#003467]">
         <div className="flex items-center gap-3 font-bold text-xl w-full">
           <div className="w-8 h-8 rounded-sm bg-[#3DDE59] flex items-center justify-center shrink-0">
@@ -168,7 +168,7 @@ export function AppSidebar({ onNavigate }: AppSidebarProps) {
 
         {!isSupplierMode && !isAdminMode && (
           <SidebarGroup className="mt-6">
-            <SidebarGroupLabel className="px-3 text-[10px] font-bold text-white/40 uppercase tracking-widest group-data-[collapsible=icon]:hidden mb-2">
+            <SidebarGroupLabel className="px-3 text-[10px] font-bold text-white/70 uppercase tracking-widest group-data-[collapsible=icon]:hidden mb-2">
               Ferramentas
             </SidebarGroupLabel>
             <SidebarMenu className="px-3 gap-1">
@@ -208,7 +208,7 @@ export function AppSidebar({ onNavigate }: AppSidebarProps) {
             <SidebarMenuButton 
               asChild 
               tooltip="Sair" 
-              className="min-h-[44px] h-11 text-white/60 hover:text-[#3DDE59] hover:bg-white/5 rounded-sm"
+              className="min-h-[44px] h-11 text-white/70 hover:text-[#3DDE59] hover:bg-white/5 rounded-sm"
               data-testid="button-logout"
             >
               <a href="/api/logout" onClick={handleLinkClick}>

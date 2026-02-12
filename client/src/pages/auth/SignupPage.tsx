@@ -116,26 +116,28 @@ export default function SignupPage() {
   const renderForm = () => (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="space-y-2">
-        <Label htmlFor="name" className="text-[#003467] font-semibold">Nome completo</Label>
+        <Label htmlFor="register-name" className="text-[#003467] font-semibold">Nome completo</Label>
         <Input
-          id="name"
+          id="register-name"
           value={name}
           onChange={(e) => handleFieldChange("name", e.target.value, setName)}
           onBlur={() => handleFieldBlur("name", name)}
           placeholder="Seu nome completo"
           required
           data-testid="input-register-name"
+          aria-describedby={touched.name && fieldErrors.name ? "error-name-msg" : undefined}
+          aria-invalid={!!(touched.name && fieldErrors.name)}
           className="h-12 bg-gray-50 border-gray-200 focus:border-[#3DDE59] focus:ring-[#3DDE59] rounded-sm"
         />
         {touched.name && fieldErrors.name && (
-          <p className="text-xs text-destructive mt-1" data-testid="error-name">{fieldErrors.name}</p>
+          <p className="text-xs text-destructive mt-1" data-testid="error-name" id="error-name-msg" role="alert">{fieldErrors.name}</p>
         )}
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="email" className="text-[#003467] font-semibold">E-mail</Label>
+        <Label htmlFor="register-email" className="text-[#003467] font-semibold">E-mail</Label>
         <Input
-          id="email"
+          id="register-email"
           type="email"
           value={email}
           onChange={(e) => handleFieldChange("email", e.target.value, setEmail)}
@@ -143,19 +145,21 @@ export default function SignupPage() {
           placeholder="nome@empresa.com.br"
           required
           data-testid="input-register-email"
+          aria-describedby={touched.email && fieldErrors.email ? "error-email-msg" : undefined}
+          aria-invalid={!!(touched.email && fieldErrors.email)}
           className="h-12 bg-gray-50 border-gray-200 focus:border-[#3DDE59] focus:ring-[#3DDE59] rounded-sm"
         />
         {touched.email && fieldErrors.email && (
-          <p className="text-xs text-destructive mt-1" data-testid="error-email">{fieldErrors.email}</p>
+          <p className="text-xs text-destructive mt-1" data-testid="error-email" id="error-email-msg" role="alert">{fieldErrors.email}</p>
         )}
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="org" className="text-[#003467] font-semibold">
+        <Label htmlFor="register-org" className="text-[#003467] font-semibold">
           {activeTab === "buyer" ? "Organização" : "Nome da Empresa"}
         </Label>
         <Input
-          id="org"
+          id="register-org"
           value={org}
           onChange={(e) => setOrg(e.target.value)}
           placeholder={activeTab === "buyer" ? "Nome da organização" : "Nome da empresa"}
@@ -166,12 +170,12 @@ export default function SignupPage() {
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="cnpj" className="text-[#003467] font-semibold">
+        <Label htmlFor="register-cnpj" className="text-[#003467] font-semibold">
           CNPJ {activeTab === "buyer" && <span className="text-muted-foreground font-normal">(opcional)</span>}
           {activeTab === "supplier" && <span className="text-muted-foreground font-normal">(opcional)</span>}
         </Label>
         <Input
-          id="cnpj"
+          id="register-cnpj"
           value={cnpj}
           onChange={(e) => setCnpj(e.target.value)}
           placeholder="00.000.000/0000-00"
@@ -181,10 +185,10 @@ export default function SignupPage() {
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="password" className="text-[#003467] font-semibold">Senha</Label>
+        <Label htmlFor="register-password" className="text-[#003467] font-semibold">Senha</Label>
         <div className="relative">
           <Input
-            id="password"
+            id="register-password"
             type={showPassword ? "text" : "password"}
             value={password}
             onChange={(e) => handleFieldChange("password", e.target.value, setPassword)}
@@ -192,6 +196,8 @@ export default function SignupPage() {
             required
             minLength={6}
             data-testid="input-register-password"
+            aria-describedby={touched.password && fieldErrors.password ? "error-password-msg" : undefined}
+            aria-invalid={!!(touched.password && fieldErrors.password)}
             className="h-12 pr-10 bg-gray-50 border-gray-200 focus:border-[#3DDE59] focus:ring-[#3DDE59] rounded-sm"
           />
           <Button
@@ -205,15 +211,15 @@ export default function SignupPage() {
           </Button>
         </div>
         {touched.password && fieldErrors.password && (
-          <p className="text-xs text-destructive mt-1" data-testid="error-password">{fieldErrors.password}</p>
+          <p className="text-xs text-destructive mt-1" data-testid="error-password" id="error-password-msg" role="alert">{fieldErrors.password}</p>
         )}
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="confirmPassword" className="text-[#003467] font-semibold">Confirmar senha</Label>
+        <Label htmlFor="register-confirm-password" className="text-[#003467] font-semibold">Confirmar senha</Label>
         <div className="relative">
           <Input
-            id="confirmPassword"
+            id="register-confirm-password"
             type={showConfirmPassword ? "text" : "password"}
             value={confirmPassword}
             onChange={(e) => handleFieldChange("confirmPassword", e.target.value, setConfirmPassword)}
@@ -221,6 +227,8 @@ export default function SignupPage() {
             required
             minLength={6}
             data-testid="input-register-confirm-password"
+            aria-describedby={touched.confirmPassword && fieldErrors.confirmPassword ? "error-confirm-password-msg" : undefined}
+            aria-invalid={!!(touched.confirmPassword && fieldErrors.confirmPassword)}
             className="h-12 pr-10 bg-gray-50 border-gray-200 focus:border-[#3DDE59] focus:ring-[#3DDE59] rounded-sm"
           />
           <Button
@@ -234,7 +242,7 @@ export default function SignupPage() {
           </Button>
         </div>
         {touched.confirmPassword && fieldErrors.confirmPassword && (
-          <p className="text-xs text-destructive mt-1" data-testid="error-confirm-password">{fieldErrors.confirmPassword}</p>
+          <p className="text-xs text-destructive mt-1" data-testid="error-confirm-password" id="error-confirm-password-msg" role="alert">{fieldErrors.confirmPassword}</p>
         )}
       </div>
 
