@@ -1978,6 +1978,7 @@ export class DatabaseStorage implements IStorage {
   async listOrders(organizationId: string, filters?: { 
     status?: string; 
     buyerId?: string;
+    supplierId?: string;
     limit?: number;
     offset?: number;
   }): Promise<Order[]> {
@@ -1988,6 +1989,9 @@ export class DatabaseStorage implements IStorage {
     }
     if (filters?.buyerId) {
       conditions.push(eq(orders.buyerId, filters.buyerId));
+    }
+    if (filters?.supplierId) {
+      conditions.push(eq(orders.supplierId, filters.supplierId));
     }
 
     let query = db.select().from(orders).where(and(...conditions)).orderBy(desc(orders.createdAt));

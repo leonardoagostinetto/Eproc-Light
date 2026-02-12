@@ -14,9 +14,12 @@ import {
   AlertTriangle,
   Send,
   Loader2,
-  Calendar
+  Calendar,
+  MessageSquare
 } from "lucide-react";
 import { useLocation, useRoute } from "wouter";
+import ChatPanel from "@/components/chat/ChatPanel";
+import { useAuth } from "@/hooks/use-auth";
 
 interface RequestItem {
   id: number;
@@ -50,6 +53,7 @@ interface Opportunity {
 export default function SupplierOpportunityDetailsPage() {
   const [, setLocation] = useLocation();
   const [match, params] = useRoute("/supplier/opportunities/:id");
+  const { user } = useAuth();
   
   const [opportunity, setOpportunity] = useState<Opportunity | null>(null);
   const [loading, setLoading] = useState(true);
@@ -373,6 +377,27 @@ export default function SupplierOpportunityDetailsPage() {
             </Card>
           )}
         </div>
+      </div>
+
+      <div data-testid="section-messages">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-[#003467] flex items-center gap-2">
+              <MessageSquare className="h-5 w-5" /> Mensagens
+            </CardTitle>
+            <CardDescription>
+              Comunicação bidirecional sobre esta requisição
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ChatPanel
+              requestId={opportunity.id}
+              userId={(user as any)?.id || ""}
+              userRole={(user as any)?.role || "supplier"}
+              companyId={(user as any)?.companyId}
+            />
+          </CardContent>
+        </Card>
       </div>
     </div>
   );

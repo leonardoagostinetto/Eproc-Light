@@ -18,7 +18,9 @@ import {
   Clock, 
   Calendar,
   Eye,
-  Loader2
+  Loader2,
+  RefreshCw,
+  ShieldAlert
 } from "lucide-react";
 
 interface SupplierDocument {
@@ -74,8 +76,22 @@ export default function SupplierDocumentsPage() {
     expiresAt: "",
   });
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [renewingDocId, setRenewingDocId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
+
+  function getEffectiveStatus(doc: SupplierDocument): string {
+    if (doc.status === "archived") return "archived";
+    if (doc.expiresAt && new Date(doc.expiresAt) < new Date()) return "expired";
+    return doc.status;
+  }
+
+  function handleRenew(doc: SupplierDocument) {
+    setUploadForm({ type: doc.type, name: doc.name + " (Renovação)", expiresAt: "" });
+    setRenewingDocId(doc.id);
+    setSelectedFile(null);
+    setShowUploadDialog(true);
+  }
 
   useEffect(() => {
     fetchDocuments();
@@ -165,7 +181,18 @@ export default function SupplierDocumentsPage() {
         throw new Error(err.error || "Falha ao salvar documento");
       }
 
-      toast({ title: "Sucesso", description: "Documento enviado com sucesso" });
+      if (renewingDocId) {
+        await fetch(`/api/supplier-documents/${renewingDocId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ status: "archived" }),
+        });
+        toast({ title: "Sucesso", description: "Documento renovado com sucesso" });
+        setRenewingDocId(null);
+      } else {
+        toast({ title: "Sucesso", description: "Documento enviado com sucesso" });
+      }
       setShowUploadDialog(false);
       setSelectedFile(null);
       setUploadForm({ type: "certification", name: "", expiresAt: "" });
@@ -234,7 +261,7 @@ export default function SupplierDocumentsPage() {
           <h1 className="text-2xl font-bold text-[#003467]">Meus Documentos</h1>
           <p className="text-gray-600">Gerencie certidões, licenças e documentos de conformidade</p>
         </div>
-        <Dialog open={showUploadDialog} onOpenChange={setShowUploadDialog}>
+        <Dialog open={showUploadDialog} onOpenChange={(open) => { setShowUploadDialog(open); if (!open) setRenewingDocId(null); }}>
           <DialogTrigger asChild>
             <Button data-testid="btn-upload-document" className="bg-[#003467] hover:bg-[#002347]">
               <Upload className="h-4 w-4 mr-2" />
@@ -335,6 +362,32 @@ export default function SupplierDocumentsPage() {
         </Dialog>
       </div>
 
+      {!loading && documents.length > 0 && (() => {
+        const expiredCount = documents.filter(d => getEffectiveStatus(d) === "expired").length;
+        const expiringSoonCount = documents.filter(d => getEffectiveStatus(d) !== "expired" && getEffectiveStatus(d) !== "archived" && isExpiringSoon(d.expiresAt)).length;
+        if (expiredCount === 0 && expiringSoonCount === 0) return null;
+        return (
+          <div className="space-y-2 mb-6" data-testid="alerts-banner">
+            {expiredCount > 0 && (
+              <div className="flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3">
+                <ShieldAlert className="h-5 w-5 text-[#ef4444] flex-shrink-0" />
+                <span className="text-sm font-medium text-red-800">
+                  {expiredCount} documento(s) expirado(s) — ação necessária para evitar bloqueio
+                </span>
+              </div>
+            )}
+            {expiringSoonCount > 0 && (
+              <div className="flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
+                <AlertTriangle className="h-5 w-5 text-[#f59e0b] flex-shrink-0" />
+                <span className="text-sm font-medium text-amber-800">
+                  {expiringSoonCount} documento(s) vencendo nos próximos 30 dias
+                </span>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
       {loading ? (
         <div className="flex justify-center items-center py-12">
           <Loader2 className="h-8 w-8 animate-spin text-[#003467]" />
@@ -374,8 +427,10 @@ export default function SupplierDocumentsPage() {
               </TableHeader>
               <TableBody>
                 {documents.map((doc) => {
-                  const statusConfig = STATUS_CONFIG[doc.status] || STATUS_CONFIG.active;
+                  const effectiveStatus = getEffectiveStatus(doc);
+                  const statusConfig = STATUS_CONFIG[effectiveStatus] || STATUS_CONFIG.active;
                   const expiringSoon = isExpiringSoon(doc.expiresAt);
+                  const isExpired = effectiveStatus === "expired";
                   return (
                     <TableRow key={doc.id} data-testid={`doc-row-${doc.id}`}>
                       <TableCell>
@@ -393,7 +448,7 @@ export default function SupplierDocumentsPage() {
                           {doc.expiresAt ? (
                             <>
                               <Calendar className="h-3 w-3 text-gray-400" />
-                              <span className={expiringSoon ? "text-amber-600 font-medium" : ""}>
+                              <span className={expiringSoon ? "text-amber-600 font-medium" : isExpired ? "text-red-600 font-medium" : ""}>
                                 {formatDate(doc.expiresAt)}
                               </span>
                               {expiringSoon && (
@@ -406,11 +461,32 @@ export default function SupplierDocumentsPage() {
                         </div>
                       </TableCell>
                       <TableCell>
-                        <Badge className={statusConfig.className}>{statusConfig.label}</Badge>
+                        <div className="flex flex-col gap-1">
+                          <Badge className={statusConfig.className}>{statusConfig.label}</Badge>
+                          {isExpired && (
+                            <div>
+                              <Badge data-testid={`badge-blocked-${doc.id}`} className="bg-red-100 text-[#ef4444] border-red-300 text-xs">
+                                <ShieldAlert className="h-3 w-3 mr-1" />
+                                Bloqueado
+                              </Badge>
+                              <p className="text-xs text-red-600 mt-1">Documento expirado. Renove para manter conformidade.</p>
+                            </div>
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell>{formatDate(doc.createdAt)}</TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-1">
+                          <Button 
+                            variant="ghost" 
+                            size="icon"
+                            onClick={() => handleRenew(doc)}
+                            title="Renovar"
+                            className="text-[#003467] hover:text-[#002347]"
+                            data-testid={`btn-renew-${doc.id}`}
+                          >
+                            <RefreshCw className="h-4 w-4" />
+                          </Button>
                           <Button 
                             variant="ghost" 
                             size="icon"

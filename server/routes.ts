@@ -6203,9 +6203,10 @@ Determine a melhor estratégia de negociação.`;
     try {
       if (!requireOrgContext(req, res)) return;
       const organizationId = req.organizationId!;
-      const { status, limit, offset } = req.query;
+      const { status, limit, offset, supplierId } = req.query;
       const ordersList = await storage.listOrders(organizationId, {
         status: status as string | undefined,
+        supplierId: supplierId as string | undefined,
         limit: limit ? parseInt(limit as string) : 50,
         offset: offset ? parseInt(offset as string) : 0,
       });
@@ -6238,6 +6239,26 @@ Determine a melhor estratégia de negociação.`;
     } catch (error) {
       console.error("Error getting order:", error);
       res.status(500).json({ error: "Falha ao buscar pedido" });
+    }
+  });
+
+  app.put("/api/orders/:id/status", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      if (!requireOrgContext(req, res)) return;
+      const order = await storage.getOrder(req.params.id);
+      if (!order || order.organizationId !== req.organizationId) {
+        return res.status(404).json({ error: "Pedido não encontrado" });
+      }
+      const { status } = req.body;
+      const validStatuses = ["pending", "confirmed", "in_production", "shipped", "delivered", "cancelled"];
+      if (!validStatuses.includes(status)) {
+        return res.status(400).json({ error: "Status inválido" });
+      }
+      const updated = await storage.updateOrder(order.id, { status });
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating order status:", error);
+      res.status(500).json({ error: "Falha ao atualizar status" });
     }
   });
 
