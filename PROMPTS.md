@@ -1711,3 +1711,31 @@ auth_users, sessions
 **Próximos passos:**
 - Implementar módulos restantes (RF-97+)
 - Criar página de detalhe do pedido (/orders/:id)
+
+---
+
+### 5.5 Correção de Bugs Críticos no Módulo de Unidades de Negócio
+**Data:** 12/02/2026
+
+**Prompt:** Corrigir 3 bugs críticos no módulo de Business Units: budget-summary retorna formato errado, admin bloqueado em canUserAccessUnit, mapeamento de campos das approval policies
+
+**Decisões tomadas:**
+- Budget-summary endpoint: resposta reestruturada de `{unit, children, consolidated}` para `{unitId, unitName, total, allocated, spent, available, utilizationPercent, childrenBudget[]}` conforme interface `BusinessUnitBudgetSummary` do frontend
+- Admin access: adicionado bypass `const isAdmin = req.appUser!.role === 'admin'` antes de `canUserAccessUnit` nos endpoints budget-summary e dashboard
+- Approval policies: mapeamento bidirecional nos endpoints GET/POST/PUT entre campos do form (approverType, approverRole, approverUserId) e campos do DB (approverRoles[], approverUserIds[])
+
+**Arquivos alterados:**
+- `server/routes.ts`: budget-summary response shape, admin bypass, policy field mapping nos 3 endpoints (GET/POST/PUT)
+
+**Resultados de testes E2E:**
+- Listagem de unidades de negócio ✅
+- Criação de unidade "Matriz Teste E2E" (POST 201) ✅
+- Navegação para página de detalhe com 5 abas ✅
+- Aba Orçamento com dados carregados ✅
+- Criação de política "Aprovação Gerente" R$1.000–R$50.000 (POST 201) ✅
+- Aba Usuários com dialog de adicionar ✅
+- Aba Transferências com estado vazio ✅
+
+**Próximos passos:**
+- Implementar módulos restantes (RF-97+)
+- Criar página de detalhe do pedido (/orders/:id)
