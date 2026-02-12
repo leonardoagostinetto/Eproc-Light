@@ -2141,6 +2141,71 @@ Extraia todos os itens necessários, sugira quantidades razoáveis se não espec
     }
   });
 
+  // ============ AI CHAT ASSISTANT ============
+
+  const aiChatSchema = z.object({
+    messages: z.array(z.object({
+      role: z.enum(['user', 'ai']),
+      content: z.string(),
+    })),
+  });
+
+  app.post("/api/ai/chat", protectedRoute, async (req: Request, res: Response) => {
+    try {
+      if (!requireOrgContext(req, res)) return;
+      const { messages } = aiChatSchema.parse(req.body);
+
+      const systemPrompt = `Você é o Ahlex AI, assistente inteligente de compras corporativas da plataforma Ahlex E-proc.
+Seu papel é ajudar compradores e gestores brasileiros com tarefas de procurement.
+
+CAPACIDADES:
+- Ajudar a criar requisições de compra (RFP, RFQ, RFI)
+- Sugerir especificações técnicas de produtos
+- Orientar sobre processos de licitação e compras
+- Responder dúvidas sobre funcionalidades da plataforma
+- Auxiliar na análise de propostas de fornecedores
+- Dar dicas sobre negociação com fornecedores
+- Explicar códigos NCM e regulamentações fiscais brasileiras
+
+REGRAS:
+- Sempre responda em português brasileiro
+- Seja conciso e direto nas respostas
+- Use linguagem profissional mas acessível
+- Quando o usuário pedir para criar uma requisição, oriente-o passo a passo
+- Sugira usar a página "Nova Requisição" quando apropriado
+- Forneça exemplos práticos quando possível
+- Se não souber algo específico, seja honesto e sugira alternativas`;
+
+      const openaiMessages = [
+        { role: "system" as const, content: systemPrompt },
+        ...messages.map(m => ({
+          role: (m.role === 'ai' ? 'assistant' : 'user') as 'assistant' | 'user',
+          content: m.content,
+        })),
+      ];
+
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: openaiMessages,
+        temperature: 0.7,
+        max_tokens: 1000,
+      });
+
+      const responseContent = completion.choices[0]?.message?.content;
+      if (!responseContent) {
+        return res.status(500).json({ error: "Não foi possível gerar resposta" });
+      }
+
+      res.json({ response: responseContent });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Dados inválidos", details: error.errors });
+      }
+      console.error("AI chat error:", error);
+      res.status(500).json({ error: "Erro ao processar mensagem" });
+    }
+  });
+
   // ============ AI NEGOTIATION ENDPOINTS ============
 
   const analyzeProposalSchema = z.object({

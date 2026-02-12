@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Bot, Send, X, Sparkles, Loader2 } from "lucide-react";
+import { apiRequest } from "@/lib/queryClient";
 
 export function AIChatWidget() {
   const [isOpen, setIsOpen] = useState(false);
@@ -12,23 +13,37 @@ export function AIChatWidget() {
   ]);
   const [inputValue, setInputValue] = useState("");
   const [isTyping, setIsTyping] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
-  const handleSend = () => {
-    if (!inputValue.trim()) return;
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [messages, isTyping]);
+
+  const handleSend = async () => {
+    if (!inputValue.trim() || isTyping) return;
     
     const userMsg = inputValue;
-    setMessages(prev => [...prev, { role: 'user', content: userMsg }]);
+    const newMessages = [...messages, { role: 'user' as const, content: userMsg }];
+    setMessages(newMessages);
     setInputValue("");
     setIsTyping(true);
 
-    // Simulate AI response
-    setTimeout(() => {
-      setIsTyping(false);
+    try {
+      const res = await apiRequest("POST", "/api/ai/chat", {
+        messages: newMessages,
+      });
+      const data = await res.json();
+      setMessages(prev => [...prev, { role: 'ai', content: data.response }]);
+    } catch (error) {
       setMessages(prev => [...prev, { 
         role: 'ai', 
-        content: 'Entendido. Estou analisando sua solicitação e buscando os melhores templates para essa categoria. Um momento...' 
+        content: 'Desculpe, ocorreu um erro ao processar sua mensagem. Por favor, tente novamente.' 
       }]);
-    }, 1500);
+    } finally {
+      setIsTyping(false);
+    }
   };
 
   if (!isOpen) {
@@ -36,6 +51,7 @@ export function AIChatWidget() {
       <Button 
         onClick={() => setIsOpen(true)}
         className="fixed bottom-6 right-6 h-14 w-14 rounded-full shadow-xl bg-gradient-to-tr from-[#3DDE59] to-emerald-400 hover:scale-105 transition-transform z-50 p-0"
+        data-testid="button-ai-chat-open"
       >
         <Bot className="h-7 w-7 text-white" />
         <span className="absolute -top-1 -right-1 flex h-3 w-3">
@@ -58,24 +74,25 @@ export function AIChatWidget() {
             <p className="text-xs text-white/60">Assistente Inteligente</p>
           </div>
         </div>
-        <Button variant="ghost" size="icon" onClick={() => setIsOpen(false)} className="text-white hover:bg-white/10 h-8 w-8">
+        <Button variant="ghost" size="icon" onClick={() => setIsOpen(false)} className="text-white hover:bg-white/10 h-8 w-8" data-testid="button-ai-chat-close">
           <X className="h-4 w-4" />
         </Button>
       </CardHeader>
       
       <CardContent className="flex-1 p-0 overflow-hidden bg-gray-50/50">
-        <ScrollArea className="h-full p-4">
+        <ScrollArea className="h-full p-4" ref={scrollRef}>
           <div className="space-y-4">
             {messages.map((msg, i) => (
               <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                 <div 
                   className={`
-                    max-w-[80%] rounded-2xl p-3 text-sm 
+                    max-w-[80%] rounded-2xl p-3 text-sm whitespace-pre-wrap
                     ${msg.role === 'user' 
                       ? 'bg-[#003467] text-white rounded-tr-none' 
                       : 'bg-white border shadow-sm text-foreground rounded-tl-none'
                     }
                   `}
+                  data-testid={`text-ai-message-${i}`}
                 >
                   {msg.content}
                 </div>
@@ -104,9 +121,11 @@ export function AIChatWidget() {
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
             className="flex-1 border-gray-200 focus-visible:ring-[#3DDE59]"
+            disabled={isTyping}
+            data-testid="input-ai-chat"
           />
-          <Button type="submit" size="icon" disabled={!inputValue.trim()} className="bg-[#3DDE59] hover:bg-[#32c94d] text-white">
-            <Send className="h-4 w-4" />
+          <Button type="submit" size="icon" disabled={!inputValue.trim() || isTyping} className="bg-[#3DDE59] hover:bg-[#32c94d] text-white" data-testid="button-ai-chat-send">
+            {isTyping ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
           </Button>
         </form>
       </CardFooter>
