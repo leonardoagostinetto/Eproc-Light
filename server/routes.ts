@@ -9830,7 +9830,10 @@ Determine a melhor estratégia de negociação.`;
       if (existing.organizationId && existing.organizationId !== req.organizationId) {
         return res.status(403).json({ error: "Access denied" });
       }
-      const topic = await storage.updateHelpTopic(req.params.id as string, req.body);
+      const topic = await storage.updateHelpTopic(req.params.id as string, {
+        ...req.body,
+        updatedBy: req.appUser!.id,
+      });
       if (!topic) {
         return res.status(404).json({ error: "Help topic not found" });
       }

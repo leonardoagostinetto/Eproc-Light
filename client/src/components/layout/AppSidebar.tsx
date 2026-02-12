@@ -87,6 +87,7 @@ export function AppSidebar({ onNavigate }: AppSidebarProps) {
     { title: "Questionários", icon: ClipboardList, url: "/admin/questionnaires" },
     { title: "Auditoria", icon: ScrollText, url: "/admin/audit" },
     { title: "Widget Embarcável", icon: SquareCode, url: "/admin/widget" },
+    { title: "Conteúdo de Ajuda", icon: HelpCircle, url: "/admin/help" },
     { title: "Config. Fiscais", icon: Settings, url: "/admin/fiscal" },
     { title: "Configurações", icon: Settings, url: "/admin/settings" },
   ];

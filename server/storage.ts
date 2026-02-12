@@ -3629,7 +3629,7 @@ export class DatabaseStorage implements IStorage {
 
   async updateHelpTopic(id: string, data: Partial<InsertHelpTopic>): Promise<HelpTopic | undefined> {
     const [updated] = await db.update(helpTopics)
-      .set({ ...data, updatedAt: new Date() })
+      .set({ ...data, updatedAt: new Date(), version: sql`version + 1` })
       .where(eq(helpTopics.id, id))
       .returning();
     return updated || undefined;
