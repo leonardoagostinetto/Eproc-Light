@@ -11,7 +11,7 @@ import { isAuthenticated, authStorage } from "./replit_integrations/auth";
 import OpenAI from "openai";
 import { z } from "zod";
 import multer from "multer";
-import * as XLSX from "xlsx";
+import ExcelJS from "exceljs";
 import { 
   insertUserSchema, 
   insertOrganizationSchema,
@@ -7100,7 +7100,7 @@ Determine a melhor estratégia de negociação.`;
     validationResults: ValidationResult[];
   }
 
-  function parseImportFile(file: Express.Multer.File): ParseFileResult {
+  async function parseImportFile(file: Express.Multer.File): Promise<ParseFileResult> {
     const ext = '.' + file.originalname.split('.').pop()?.toLowerCase();
     let rows: Record<string, string>[] = [];
     let headers: string[] = [];
@@ -7124,25 +7124,33 @@ Determine a melhor estratégia de negociação.`;
         rows.push(row);
       }
     } else {
-      const workbook = XLSX.read(file.buffer, { type: 'buffer' });
-      const sheetName = workbook.SheetNames[0];
-      if (!sheetName) {
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(file.buffer as unknown as Buffer);
+      const worksheet = workbook.worksheets[0];
+      if (!worksheet || worksheet.rowCount < 1) {
         return { validItems: [], validationErrors: [], totalLines: 0, validLines: 0, invalidLines: 0, validationResults: [] };
       }
-      const sheet = workbook.Sheets[sheetName];
-      const jsonRows = XLSX.utils.sheet_to_json<Record<string, any>>(sheet, { defval: '' });
-      if (jsonRows.length === 0) {
-        return { validItems: [], validationErrors: [], totalLines: 0, validLines: 0, invalidLines: 0, validationResults: [] };
-      }
-      headers = Object.keys(jsonRows[0]).map(h => h.trim().toLowerCase());
-      rows = jsonRows.map((row, idx) => {
-        const mapped: Record<string, string> = {};
-        Object.entries(row).forEach(([key, value]) => {
-          mapped[key.trim().toLowerCase()] = String(value ?? '').trim();
-        });
-        mapped._line = String(idx + 2);
-        return mapped;
+      const headerRow = worksheet.getRow(1);
+      headerRow.eachCell((cell, colNumber) => {
+        headers[colNumber - 1] = String(cell.value ?? '').trim().toLowerCase();
       });
+      if (headers.length === 0) {
+        return { validItems: [], validationErrors: [], totalLines: 0, validLines: 0, invalidLines: 0, validationResults: [] };
+      }
+      for (let i = 2; i <= worksheet.rowCount; i++) {
+        const row = worksheet.getRow(i);
+        const mapped: Record<string, string> = {};
+        let hasData = false;
+        headers.forEach((header, idx) => {
+          const cellValue = row.getCell(idx + 1).value;
+          const strValue = String(cellValue ?? '').trim();
+          mapped[header] = strValue;
+          if (strValue) hasData = true;
+        });
+        if (!hasData) continue;
+        mapped._line = String(i);
+        rows.push(mapped);
+      }
     }
 
     const validItems: ParsedItem[] = [];
@@ -7208,21 +7216,29 @@ Determine a melhor estratégia de negociação.`;
   });
 
   // GET /api/import/template/excel - Download Excel template for bulk import (RF-77)
-  app.get("/api/import/template/excel", protectedRoute, (_req: Request, res: Response) => {
+  app.get("/api/import/template/excel", protectedRoute, async (_req: Request, res: Response) => {
     try {
-      const templateData = [
+      const workbook = new ExcelJS.Workbook();
+      const worksheet = workbook.addWorksheet('Itens');
+      worksheet.columns = [
+        { header: 'nome', key: 'nome' },
+        { header: 'descricao', key: 'descricao' },
+        { header: 'categoria', key: 'categoria' },
+        { header: 'ncm_code', key: 'ncm_code' },
+        { header: 'quantidade', key: 'quantidade' },
+        { header: 'unidade', key: 'unidade' },
+        { header: 'especificacoes', key: 'especificacoes' },
+      ];
+      worksheet.addRows([
         { nome: 'Papel A4 500 folhas', descricao: 'Resma de papel sulfite A4 branco 75g/m²', categoria: 'Material de Escritório', ncm_code: '4802.56.10', quantidade: 10, unidade: 'pacote', especificacoes: 'Gramatura: 75g/m², Cor: Branco' },
         { nome: 'Caneta esferográfica azul', descricao: 'Caneta BIC Cristal ponta média', categoria: 'Material de Escritório', ncm_code: '9608.10.00', quantidade: 100, unidade: 'unidade', especificacoes: 'Cor: Azul, Ponta: Média' },
         { nome: 'Toner HP 85A', descricao: 'Cartucho de toner original HP LaserJet', categoria: 'Suprimentos de TI', ncm_code: '8443.99.33', quantidade: 5, unidade: 'unidade', especificacoes: 'Modelo: CE285A, Rendimento: 1600 páginas' },
-      ];
-      const worksheet = XLSX.utils.json_to_sheet(templateData);
-      const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, worksheet, 'Itens');
-      const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+      ]);
+      const buffer = await workbook.xlsx.writeBuffer();
       
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', 'attachment; filename="template_importacao_itens.xlsx"');
-      res.send(buffer);
+      res.send(Buffer.from(buffer));
     } catch (error) {
       console.error("Error generating Excel template:", error);
       res.status(500).json({ error: "Failed to generate Excel template" });
@@ -7236,7 +7252,7 @@ Determine a melhor estratégia de negociação.`;
         return res.status(400).json({ error: "Arquivo é obrigatório" });
       }
 
-      const result = parseImportFile(req.file);
+      const result = await parseImportFile(req.file);
 
       res.json({
         success: true,
@@ -7260,7 +7276,7 @@ Determine a melhor estratégia de negociação.`;
       }
 
       const { targetType, targetId } = req.body;
-      const result = parseImportFile(req.file);
+      const result = await parseImportFile(req.file);
 
       if (result.validItems.length === 0) {
         return res.json({
