@@ -127,19 +127,11 @@ export const requestsApi = {
   },
   get: (id: string) => fetch(`${API_BASE}/requests/${id}`).then(handleResponse),
   create: (data: any) =>
-    fetch(`${API_BASE}/requests`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data),
-    }).then(handleResponse),
+    apiJsonFetch(`${API_BASE}/requests`, "POST", data),
   update: (id: string, data: any) =>
-    fetch(`${API_BASE}/requests/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data),
-    }).then(handleResponse),
+    apiJsonFetch(`${API_BASE}/requests/${id}`, "PATCH", data),
   publish: (id: string) =>
-    fetch(`${API_BASE}/requests/${id}/publish`, {
+    apiFetch(`${API_BASE}/requests/${id}/publish`, {
       method: "POST",
     }).then(handleResponse),
   getItems: (requestId: string) =>

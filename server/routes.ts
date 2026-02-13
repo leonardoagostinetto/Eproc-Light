@@ -7,7 +7,7 @@ import { openApiSpec } from "./openapi";
 import { storage } from "./storage";
 import { db } from "./db";
 import { sql, eq, and, gt, lt, gte, lte, desc, inArray } from "drizzle-orm";
-import { isAuthenticated } from "./replit_integrations/auth";
+import { isAuthenticated, authStorage } from "./replit_integrations/auth";
 import OpenAI from "openai";
 import { z } from "zod";
 import multer from "multer";
@@ -627,10 +627,18 @@ export async function registerRoutes(
       session.demoLogin = true;
       session.lastActivityAt = Date.now();
       
+      const demoSub = `demo-${profile.id}`;
+      await authStorage.upsertUser({
+        id: demoSub,
+        email: profile.email,
+        firstName: profile.name.split(' ')[0],
+        lastName: profile.name.split(' ').slice(1).join(' ') || '',
+      });
+
       // Set user object for passport compatibility
       req.login({
         claims: {
-          sub: `demo-${profile.id}`,
+          sub: demoSub,
           email: profile.email,
           first_name: profile.name.split(' ')[0],
           last_name: profile.name.split(' ').slice(1).join(' ') || '',

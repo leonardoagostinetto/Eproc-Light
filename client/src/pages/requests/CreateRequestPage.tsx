@@ -54,9 +54,6 @@ import {
 import { useAuth } from "@/hooks/use-auth";
 import { BudgetVisibility } from "@/components/budget/BudgetVisibility";
 
-const DEMO_ORG_ID = "f99cef50-e6e8-477f-8b92-964a9de1d705";
-const DEMO_USER_ID = "285b4b65-9f46-40c1-a86e-ae2579b52aaf";
-
 export default function CreateRequestPage() {
   const [step, setStep] = useState(1);
   const [method, setMethod] = useState<'manual' | 'ai' | null>(null);
@@ -268,8 +265,6 @@ export default function CreateRequestPage() {
       try {
         setSaving(true);
         const requestData = {
-          organizationId: DEMO_ORG_ID,
-          createdById: DEMO_USER_ID,
           code: generateRequestCode(),
           title: formData.title,
           description: formData.objective,

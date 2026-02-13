@@ -8,6 +8,7 @@ import { useState } from "react";
 import { Eye, EyeOff, Loader2, ArrowRight, Shield, UserCog, ShoppingCart, CheckCircle, FileText, Briefcase, Building, Users } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { demoApi } from "@/lib/api";
+import { useQueryClient } from "@tanstack/react-query";
 import { BUYER_PROFILES, SUPPLIER_PROFILES, type DemoProfile } from "@shared/demoProfiles";
 
 const iconMap: Record<string, React.ElementType> = {
@@ -62,6 +63,7 @@ export default function LoginPage() {
   const [loginPassword, setLoginPassword] = useState("");
   const [loginError, setLoginError] = useState("");
   const [, setLocation] = useLocation();
+  const queryClient = useQueryClient();
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,6 +77,7 @@ export default function LoginPage() {
       });
       const result = await res.json();
       if (!res.ok) throw new Error(result.error);
+      await queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
       setLocation(result.redirectTo || "/dashboard");
     } catch (err: any) {
       setLoginError(err.message || "Erro ao fazer login. Tente novamente.");
@@ -88,6 +91,7 @@ export default function LoginPage() {
     try {
       const response: any = await demoApi.login(profileId);
       if (response.success && response.redirectTo) {
+        await queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
         setLocation(response.redirectTo);
       }
     } catch (error) {
