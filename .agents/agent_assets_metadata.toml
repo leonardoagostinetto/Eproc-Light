@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "t8uRC4Pw7gXB9PKGPwMTq"
+uri = "file://attached_assets/Especificacao_Landing_Page_Ahlex_E-proc.md"
+type = "text"
+title = "Especificação da Landing Page - Ahlex E-proc"
